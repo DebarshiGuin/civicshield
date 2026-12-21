@@ -17,6 +17,7 @@ import {
   LoadingState,
   PriorityBadge,
   ReportStatusBadge,
+  StatGrid,
   TicketStatusBadge,
   TimestampText,
 } from "@/components/shared/status";
@@ -73,6 +74,25 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             <LoadingState label="Loading your reports and tickets…" />
           ) : (
             <div className="space-y-6">
+              <StatGrid
+                items={[
+                  { label: "Submitted reports", value: reports.length },
+                  {
+                    label: "Pending review",
+                    value: reports.filter((r) => r.status === "pending").length,
+                    tone: reports.some((r) => r.status === "pending") ? "warning" : "default",
+                  },
+                  {
+                    label: "Open tickets",
+                    value: tickets.filter((t) => t.status !== "closed").length,
+                  },
+                  {
+                    label: "Closed tickets",
+                    value: tickets.filter((t) => t.status === "closed").length,
+                    tone: tickets.some((t) => t.status === "closed") ? "success" : "default",
+                  },
+                ]}
+              />
               <Card>
                 <CardHeader>
                   <div className="flex items-center gap-2">

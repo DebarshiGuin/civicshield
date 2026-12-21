@@ -109,7 +109,9 @@ export function ReportReviewItem({
 
       {report.status === "pending" && (
         <div className="space-y-3 border-t border-border pt-3">
-          {notice && <Alert variant="info">{notice}</Alert>}
+          {notice && (
+            <Alert variant={preview ? "info" : "success"}>{notice}</Alert>
+          )}
           {error && <ApiErrorBanner error={error} context="Report review failed" />}
           <div className="space-y-1">
             <Label htmlFor={`review-reason-${report.id}`}>
@@ -223,7 +225,9 @@ export function ProofReviewForm({
 
       {canReview && proof.status === "pending" && (
         <div className="space-y-2 border-t border-border pt-3">
-          {notice && <Alert variant="info">{notice}</Alert>}
+          {notice && (
+            <Alert variant={preview ? "info" : "success"}>{notice}</Alert>
+          )}
           {error && <ApiErrorBanner error={error} context="Proof review failed" />}
           <Label htmlFor={`proof-reason-${proof.id}`}>
             Independent proof review reason (required)
@@ -328,7 +332,9 @@ export function ReopenReviewForm({
 
       {canReview && request.status === "pending" && (
         <div className="space-y-2 border-t border-border pt-3">
-          {notice && <Alert variant="info">{notice}</Alert>}
+          {notice && (
+            <Alert variant={preview ? "info" : "success"}>{notice}</Alert>
+          )}
           {error && <ApiErrorBanner error={error} context="Reopen review failed" />}
           <Label htmlFor={`reopen-reason-${request.id}`}>
             Reopen decision reason (required)

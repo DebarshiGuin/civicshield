@@ -11,12 +11,14 @@ import {
   ApiErrorBanner,
   CopyId,
   EscalationBadge,
+  LoadingState,
   PriorityBadge,
+  ReportStatusBadge,
   TicketStatusBadge,
   TimestampText,
 } from "@/components/shared/status";
 import { PhotoInput } from "@/components/shared/photo-input";
-import { TicketTimeline } from "@/components/shared/ticket-timeline";
+import { MediaPreviewButton, ReportSummary, TicketTimeline } from "@/components/shared/ticket-timeline";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label, Textarea } from "@/components/ui/form-controls";
@@ -25,12 +27,14 @@ import { Alert } from "@/components/ui/alert";
 export function StaffTicketWorkbench({
   ticket,
   detail,
+  detailLoading = false,
   detailError,
   preview,
   onUpdated,
 }: {
   ticket: Ticket;
   detail: TicketDetail | null;
+  detailLoading?: boolean;
   detailError: { code: string; message: string } | null;
   preview: boolean;
   onUpdated: () => void;
@@ -204,7 +208,9 @@ export function StaffTicketWorkbench({
           <h3 className="text-sm font-semibold text-foreground">
             Work transitions
           </h3>
-          {workNotice && <Alert variant="info">{workNotice}</Alert>}
+          {workNotice && (
+            <Alert variant={preview ? "info" : "success"}>{workNotice}</Alert>
+          )}
           {workError && <ApiErrorBanner error={workError} context="Work update failed" />}
           <div className="space-y-1">
             <Label htmlFor={`work-note-${ticket.id}`}>
@@ -259,7 +265,9 @@ export function StaffTicketWorkbench({
             </p>
           ) : (
             <form onSubmit={handleProofSubmit} className="space-y-4">
-              {proofNotice && <Alert variant="info">{proofNotice}</Alert>}
+              {proofNotice && (
+                <Alert variant={preview ? "info" : "success"}>{proofNotice}</Alert>
+              )}
               {proofError && (
                 <ApiErrorBanner error={proofError} context="Proof submission failed" />
               )}
@@ -296,11 +304,63 @@ export function StaffTicketWorkbench({
           )}
         </div>
 
+        {detail && (
+          <div className="space-y-2 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold text-foreground">
+              Original report &amp; location
+            </h3>
+            <ReportSummary report={detail.report} preview={preview} />
+          </div>
+        )}
+
+        {detail && detail.proofs.length > 0 && (
+          <div className="space-y-2 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold text-foreground">
+              Submitted proof history ({detail.proofs.length})
+            </h3>
+            <div className="space-y-2">
+              {detail.proofs.map((proof) => (
+                <div
+                  key={proof.id}
+                  className="space-y-1.5 rounded-md border border-border bg-muted/20 p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                      Proof: <CopyId id={proof.id} label="proof ID" />
+                    </span>
+                    <ReportStatusBadge status={proof.status} />
+                  </div>
+                  <p className="text-sm text-foreground break-words">
+                    {proof.description}
+                  </p>
+                  <MediaPreviewButton
+                    mediaId={proof.media_id}
+                    label="View submitted proof photo"
+                    preview={preview}
+                  />
+                  {proof.review_reason && (
+                    <p className="rounded bg-amber-50/70 px-2 py-1 text-amber-950">
+                      <span className="font-semibold">Verifier note:</span>{" "}
+                      {proof.review_reason}
+                    </p>
+                  )}
+                  <TimestampText
+                    value={proof.created_at}
+                    className="block text-muted-foreground"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="space-y-2 border-t border-border pt-4">
           <h3 className="text-sm font-semibold text-foreground">
             Ticket timeline
           </h3>
-          {detailError ? (
+          {detailLoading ? (
+            <LoadingState label="Loading ticket detail…" />
+          ) : detailError ? (
             <ApiErrorBanner error={detailError} context="Detail timeline unavailable" />
           ) : detail ? (
             <TicketTimeline events={detail.events} />

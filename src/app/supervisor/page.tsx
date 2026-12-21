@@ -12,10 +12,11 @@ import {
   EscalationBadge,
   LoadingState,
   PriorityBadge,
+  StatGrid,
   TicketStatusBadge,
   TimestampText,
 } from "@/components/shared/status";
-import { TicketTimeline } from "@/components/shared/ticket-timeline";
+import { ReportSummary, TicketTimeline } from "@/components/shared/ticket-timeline";
 import { canReassign, ManualAssignForm } from "@/components/management/assign-form";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,7 +27,7 @@ function SupervisorContent(props: WorkspaceProps) {
   const [choice, setSelectedId] = useState<string | null>(null);
   const selected = tickets.find(t => t.id === choice) ?? tickets[0];
   const selectedId = selected?.id ?? null;
-  const { detail, error: detailError } = useTicketDetail(selectedId, props, revision);
+  const { detail, loading: detailLoading, error: detailError } = useTicketDetail(selectedId, props, revision);
   const selectedTicket = detail?.ticket ?? selected;
 
 
@@ -63,7 +64,30 @@ function SupervisorContent(props: WorkspaceProps) {
               description="Tickets with escalations or complaints appear here."
             />
           ) : (
-            <div className="grid gap-6 lg:grid-cols-5">
+            <div className="space-y-6">
+              <StatGrid
+                items={[
+                  { label: "Total in queue", value: tickets.length },
+                  {
+                    label: "Escalated",
+                    value: tickets.filter((t) => t.escalated).length,
+                    tone: tickets.some((t) => t.escalated) ? "danger" : "default",
+                  },
+                  {
+                    label: "Reassignable",
+                    value: tickets.filter(canReassign).length,
+                    tone: tickets.some(canReassign) ? "warning" : "default",
+                  },
+                  {
+                    label: "Resolution overdue",
+                    value: tickets.filter((t) => isOverdue(t.resolve_due_at, t.closed_at)).length,
+                    tone: tickets.some((t) => isOverdue(t.resolve_due_at, t.closed_at))
+                      ? "danger"
+                      : "default",
+                  },
+                ]}
+              />
+              <div className="grid gap-6 lg:grid-cols-5">
               <Card className="lg:col-span-2">
                 <CardHeader>
                   <div className="flex items-center gap-2">
@@ -123,11 +147,14 @@ function SupervisorContent(props: WorkspaceProps) {
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-5">
-                        {detailError ? (
+                        {detailLoading ? (
+                          <LoadingState label="Loading escalation details…" />
+                        ) : detailError ? (
                           <ApiErrorBanner error={detailError} context="Detail unavailable" />
                         ) : detail ? (
                           <>
-                            <div className="space-y-2">
+                            <ReportSummary report={detail.report} preview={preview} />
+                            <div className="space-y-2 border-t border-border pt-4">
                               <h3 className="text-sm font-semibold text-foreground">
                                 Deadline escalations ({detail.escalations.length})
                               </h3>
@@ -226,6 +253,7 @@ function SupervisorContent(props: WorkspaceProps) {
                   </>
                 ) : null}
               </div>
+            </div>
             </div>
           )}
         </div>
