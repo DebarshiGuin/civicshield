@@ -5,12 +5,12 @@ Run through this checklist 15–30 minutes before the mentor review.
 ## Environment & backend readiness
 - [ ] Supabase Free project is **awake / healthy** (not paused) and within free-tier DB/Storage quotas.
 - [ ] `https://civicshield-pwa.vercel.app/api/health` returns `200` with `{"data":{"status":"ok","stage":"A"}}`.
-- [ ] Production environment has `DEMO_ENABLED=true` (re-check `/login` responds without `503`).
+- [ ] In a fresh signed-out profile check `/api/me` for 401 with `UNAUTHENTICATED`. Stop on 503. The login page and health endpoint can both return 200 while the demo is disabled. Sign in privately and verify that the intended dashboard loads persistent records and a fresh signed photo.
 - [ ] Cron job `civicshield-deadlines` (`*/5 * * * *`) has at least one recent successful automatic run recorded in `scheduler_runs`.
 - [ ] Keep `DEMO_ACCESS_SECRET` in a password manager (off-screen during screen sharing/recording).
 
 ## Browser profiles & synthetic assets
-- [ ] Prepare separate browser profiles (or incognito windows) for:
+- [ ] Use a separate browser profile, isolated container or device per role. Multiple incognito windows may share one session. Prepare these handles.
   - [ ] `citizen` (plus `citizen2` if demonstrating isolation)
   - [ ] `verifier`
   - [ ] `roads` (plus `drainage` if demonstrating department isolation)

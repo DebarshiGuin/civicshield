@@ -14,6 +14,10 @@ test("health and shell HTTP respond",async({request})=>{
  expect(await res.json()).toEqual({data:{status:"ok",stage:"A"}});
 });
 test("disabled demo fails closed",async({request})=>{
- expect((await request.get("/api/me")).status()).toBe(503);
+ // Public pages can load while the persistent workspace is disabled.
+ expect((await request.get("/login")).status()).toBe(200);
+ const me = await request.get("/api/me");
+ expect(me.status()).toBe(503);
+ expect((await me.json()).error.code).toBe("UNAVAILABLE");
  expect((await request.post("/api/session",{data:{handle:"admin",secret:"bad"},headers:{origin:"http://localhost:3000"}})).status()).toBe(503);
 });
