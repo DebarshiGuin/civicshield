@@ -37,7 +37,7 @@ const workflows = [
     role: "Supervisor",
     href: "/supervisor?preview=1",
     description:
-      "Monitor escalated tickets, missed SLA deadlines, citizen complaints, and assign unassigned escalated cases.",
+      "Monitor escalated tickets, missed SLA deadlines, citizen complaints, and reassign escalated work.",
     icon: AlertTriangle,
   },
   {
@@ -77,9 +77,8 @@ export default function Home() {
             Bardhaman. No municipal or government affiliation is claimed.
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Signed session authentication and scoped read endpoints run on Stage A.
-            Workflow write mutations intentionally return HTTP 501 until Stage B
-            transaction RPCs are enabled.
+            Sign in to save reports and track repairs. Synthetic preview screens use
+            sample records and do not save changes.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/login" className={buttonVariants({ size: "lg" })}>

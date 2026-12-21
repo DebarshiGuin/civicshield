@@ -191,7 +191,7 @@ function AdminContent(props: WorkspaceProps) {
     setSchedNotice(null);
     if (preview) {
       setSchedNotice(
-        "Synthetic preview only: manual escalation scheduler run (POST /api/admin/scheduler) is unavailable without Stage B backend."
+        "Synthetic preview only: the scheduler only runs in a signed-in administrator session."
       );
       return;
     }

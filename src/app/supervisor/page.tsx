@@ -16,7 +16,7 @@ import {
   TimestampText,
 } from "@/components/shared/status";
 import { TicketTimeline } from "@/components/shared/ticket-timeline";
-import { canAssign, ManualAssignForm } from "@/components/management/assign-form";
+import { canReassign, ManualAssignForm } from "@/components/management/assign-form";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -42,7 +42,7 @@ function SupervisorContent(props: WorkspaceProps) {
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Tracks escalated tickets (missed acknowledgement or resolution
-                deadlines) and complaints on those tickets.
+                deadlines) and tickets with citizen complaints.
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
@@ -56,11 +56,11 @@ function SupervisorContent(props: WorkspaceProps) {
           )}
 
           {error ? null : loading ? (
-            <LoadingState label="Loading escalated tickets…" />
+            <LoadingState label="Loading supervisor queue…" />
           ) : tickets.length === 0 ? (
             <EmptyState
-              title="No escalated tickets"
-              description="Escalated tickets (and complaint-linked tickets once Stage B is enabled) appear here."
+              title="No escalations or complaints"
+              description="Tickets with escalations or complaints appear here."
             />
           ) : (
             <div className="grid gap-6 lg:grid-cols-5">
@@ -68,7 +68,7 @@ function SupervisorContent(props: WorkspaceProps) {
                 <CardHeader>
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-danger" aria-hidden="true" />
-                    <CardTitle>Escalated queue ({tickets.length})</CardTitle>
+                    <CardTitle>Supervisor queue ({tickets.length})</CardTitle>
                   </div>
                   <CardDescription>
                     Escalation flags are independent of ticket workflow status.
@@ -203,17 +203,17 @@ function SupervisorContent(props: WorkspaceProps) {
                       </CardContent>
                     </Card>
 
-                    {catalog && selectedTicket.escalated && canAssign(selectedTicket) && (
+                    {catalog && detail && canReassign(selectedTicket) && (
                       <Card>
                         <CardHeader>
-                          <CardTitle>Manual assignment</CardTitle>
+                          <CardTitle>Reassign escalated work</CardTitle>
                           <CardDescription>
-                            Supervisors may manually assign tickets only within
-                            authorized escalated scope (enforced server-side).
+                            Changing departments starts a new deadline cycle and requires a fresh acknowledgement.
                           </CardDescription>
                         </CardHeader>
                         <CardContent>
                           <ManualAssignForm
+                            reassign
                             key={selectedTicket.id}
                             ticket={selectedTicket}
                             departments={catalog.departments}
