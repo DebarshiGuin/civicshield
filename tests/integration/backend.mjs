@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
+import { checkCron } from "./cron.mjs";
+import { createClient } from "@supabase/supabase-js";
 import { request } from "@playwright/test";
 
 const local = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8" }));
@@ -48,6 +50,8 @@ try {
   }
   const guest = await client();
   await guest("me", 401);
+  await guest("session", 403, { ...post({}), headers: { origin: "https://unrelated.invalid" } });
+  await guest("session", 413, post({ handle: "citizen", secret: "x".repeat(17000) }));
   const citizen = await login("citizen");
   const other = await login("citizen2");
   assert.equal((await citizen("reports")).length, 1);
@@ -73,6 +77,8 @@ try {
   await other(details(seed.id), 404);
   await citizen("reports", 403, { ...post({}), headers: { origin: "https://unrelated.invalid" } });
   await citizen("reports", 400, post({ citizen_id: randomUUID() }));
+  await citizen("tickets/invalid", 400);
+  await verifier("admin/departments", 403, post({ name: "Synthetic", active: true }));
   await citizen("media", 415, file("", png, "image/jpeg"));
   await citizen("media", 415, file("", Buffer.from("not a photo")));
   await citizen("media", 413, file("", Buffer.alloc(3145729)));
@@ -84,8 +90,19 @@ try {
     description: "Synthetic test pothole", location: { source: "manual", latitude: 23.52, longitude: 87.31, accuracy_m: null },
   });
   await citizen("reports", 404, post(reportBody(randomUUID())));
+  const database = createClient(local.API_URL, local.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const orphan = await citizen("media", 200, file());
+  const stale = await database.from("media").update({ created_at: "2020-01-01T00:00:00Z" })
+    .eq("id", orphan.id).select("object_key").single();
+  assert.equal(stale.error, null);
   const media = await citizen("media", 200, file());
+  const removed = await database.from("media").select("id").eq("id", orphan.id);
+  assert.equal(removed.error, null);
+  assert.deepEqual(removed.data, []);
+  assert.ok((await database.storage.from("civicshield-media").download(stale.data.object_key)).error);
   const input = reportBody(media.id);
+  await citizen("reports", 400, post({ ...input, citizen_id: randomUUID() }));
+  await citizen("reports", 400, post({ ...input, location: { ...input.location, source: "gps" } }));
   const mediaPath = "media/" + media.id;
   await citizen(mediaPath, 404);
   await other("reports", 404, post(input));
@@ -134,6 +151,7 @@ try {
   const work = action => post({ action, description: "Synthetic road repair", request_id: randomUUID() });
   await drainage(path + "/work", 404, work("acknowledge"));
   await staff(path + "/work", 409, work("start"));
+  await staff(path + "/work", 400, post({ action: "close", description: "Synthetic work", request_id: randomUUID() }));
   for (const action of ["acknowledge", "start", "update"]) {
     const request = work(action);
     const result = await staff(path + "/work", 200, request);
@@ -160,7 +178,7 @@ try {
   assert.equal((await verifier(path + "/proof-review", 200, accept)).status, "closed");
   await other(path + "/complaints", 404, post(reason()));
   await citizen(path + "/complaints", 200, post(reason()));
-  assert.equal((await supervisor(path)).escalated, false);
+  assert.equal((await supervisor(path)).ticket.escalated, false);
   assert.ok((await supervisor("tickets")).some(t => t.id === ticket.id));
   const request = await citizen(path + "/reopen", 200, post(reason()));
   await citizen(path + "/reopen", 409, post(reason()));
@@ -213,8 +231,12 @@ try {
   assert.equal((await citizen(path)).ticket.ack_due_at, reopened.ack_due_at);
   assert.deepEqual((await citizen("catalog")).rules, []);
   assert.ok((await admin("catalog")).rules.some(r => r.id === rule.id));
+  await checkCron();
   await citizen("session", 200, { method: "DELETE" });
   await citizen("me", 401);
+  // The throttle counts all well-formed requests, even with a valid demo secret.
+  for (let i = 0; i < 11; i++) await other("session", 200, post({ handle: "citizen2", secret }));
+  await other("session", 429, post({ handle: "citizen2", secret }));
   console.log(`Passed ${checks} HTTP checks against Next.js and local Supabase`);
 } finally {
   await Promise.all(clients.map(ctx => ctx.dispose()));

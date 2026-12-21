@@ -1,8 +1,8 @@
 # Demo runbook
-## Stage A rehearsal
-Run local app and check /api/health; with isolated seeded Supabase and configured env, POST /api/session with exact same origin, handles citizen, citizen2, verifier, roads, drainage, supervisor, admin and private shared secret. GET /api/me, reports, tickets, catalog. Confirm citizens and departments differ in scope. Unfinished mutations show 501. No external accounts currently configured. Never reveal secret in recording.
+## Signed-in rehearsal
+Run local app and check /api/health; with isolated seeded Supabase and configured env, POST /api/session with exact same origin, handles citizen, citizen2, verifier, roads, drainage, supervisor, admin and private shared secret. GET /api/me, reports, tickets, catalog. Confirm citizens and departments differ in scope. Use the signed-in screens for persistence and keep preview mode separate. Never reveal secret in recording.
 
-## After Stage B/C only
+## Workflow rehearsal
 1. Citizen login; photo of synthetic hazard, GPS or manual pin, demo-1, pothole, description; save reference. Reload.
 2. Verifier review/approve; route to Demo Roads, or other ward manual admin assign. Reject a separate report with reason.
 3. Roads staff acknowledge, start, update; drainage cannot see it.

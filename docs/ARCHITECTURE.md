@@ -8,7 +8,7 @@ flowchart TD
   DAL --> S[Private Storage]
   Cron[Supabase Cron] --> DB
 ```
-One npm app, Node runtime, Vercel Hobby native Git integration. PostgreSQL/PostGIS, Storage and Cron in one Supabase project. No separate server. Client never sees database credentials or signs roles. Route handlers validate input and guard session/origin. DAL is the only data access boundary. Stage B should add RPCs for atomic writes with row locking and receipt keys. UTC timestamps and UUID IDs; no local timezone stored.
+One npm app, Node runtime, Vercel Hobby native Git integration. PostgreSQL/PostGIS, Storage and Cron in one Supabase project. No separate server. Client never sees database credentials or signs roles. Route handlers validate input and guard session/origin. DAL is the only data access boundary. Stage B uses RPCs for atomic writes with row locking and receipt keys. UTC timestamps and UUID IDs; no local timezone stored.
 
 ## Layout
 - src/app: App Router, route handlers in api; foundation shell.

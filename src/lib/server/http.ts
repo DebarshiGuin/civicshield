@@ -34,7 +34,7 @@ export async function bounded(req: Request, limit: number) {
 }
 
 export async function json(req:Request){
-  if(!(req.headers.get("content-type")?.split(";")[0].trim().toLowerCase()==="application/json")) throw new ApiError("BAD_REQUEST","Expected JSON");
+  if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new ApiError("BAD_REQUEST","Expected JSON");
   const raw=(await bounded(req,16384)).toString("utf8");
   try{return JSON.parse(raw) as unknown;}catch{throw new ApiError("BAD_REQUEST","Invalid JSON");}
 }

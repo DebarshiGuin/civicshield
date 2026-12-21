@@ -4,4 +4,4 @@
 - Why transaction? Approval creates linked records together; row locks and receipts avoid race/retry duplicates in Stage B.
 - Why two proof steps? Staff propose closure with evidence; independent verifier decides. Escalation flag preserves work status.
 - Privacy: predefined synthetic roles, shared access secret, signed HttpOnly session, scoped server access, private files, RLS default deny. A production pilot would use real Auth and least-privilege RLS, municipality consent and field validation.
-- Explain limits truthfully: foundation is not full workflow, no real government partner/results, no duplicate matching or performance claims. Proposal research targets remain future work.
+- Explain limits truthfully: deployment and field performance are unverified, no real government partner/results, no duplicate matching or performance claims. Proposal research targets remain future work.
