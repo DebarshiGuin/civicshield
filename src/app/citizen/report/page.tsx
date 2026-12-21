@@ -2,7 +2,6 @@
 
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -18,13 +17,12 @@ import {
 import {
   CATEGORY_LABELS,
   CITY_CENTERS,
-  isPreviewParam,
   withPreview,
 } from "@/lib/ui/format";
 import { postForm, postJson } from "@/lib/ui/api";
 import { useRequestId } from "@/lib/ui/request-id";
-import { useSession } from "@/lib/ui/use-session";
-import { AppShell, RoleGate } from "@/components/shared/shell";
+import { Workspace } from "@/components/shared/shell";
+import { type WorkspaceProps } from "@/lib/ui/use-workspace";
 import { ApiErrorBanner, CopyId, LoadingState } from "@/components/shared/status";
 import { PhotoInput } from "@/components/shared/photo-input";
 import { LocationPicker } from "@/components/citizen/location-picker";
@@ -44,16 +42,12 @@ const FormSchema = z.object({
 type ReportFormValues = z.infer<typeof FormSchema>;
 
 const WARD_OPTIONS = [
-  { value: "demo-1", label: "demo-1 (auto-routing configured)" },
-  { value: "demo-2", label: "demo-2 (manual assignment fallback)" },
+  { value: "demo-1", label: "demo-1" },
+  { value: "demo-2", label: "demo-2" },
   { value: "other", label: "Other manual ward" },
 ];
 
-function ReportFormContent() {
-  const searchParams = useSearchParams();
-  const preview = isPreviewParam(searchParams.get("preview"));
-  const { identity, loading: sessionLoading, error: sessionError, refresh: refreshSession, logout } =
-    useSession({ preview, previewRole: "citizen" });
+function ReportFormContent({ preview }: WorkspaceProps) {
 
   const { getRequestId, reset: resetRequestId } = useRequestId();
 
@@ -65,6 +59,7 @@ function ReportFormContent() {
   const [submitError, setSubmitError] = useState<{ code: string; message: string } | null>(null);
   const [submittedReport, setSubmittedReport] = useState<Report | null>(null);
   const [previewNote, setPreviewNote] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const {
@@ -92,6 +87,7 @@ function ReportFormContent() {
   const city = useWatch({ control, name: "city" });
 
   function handleCityChange(nextCity: "durgapur" | "bardhaman") {
+    setLocating(false);
     setValue("city", nextCity, { shouldValidate: true });
     const center = CITY_CENTERS[nextCity];
     setValue(
@@ -107,6 +103,7 @@ function ReportFormContent() {
   }
 
   async function onSubmit(values: ReportFormValues) {
+    if (locating || submitting) return;
     setSubmitError(null);
     setSubmittedReport(null);
     setPreviewNote(null);
@@ -116,16 +113,7 @@ function ReportFormContent() {
       return;
     }
 
-    const finalWard =
-      selectedWardMode === "other" ? customWard.trim() : selectedWardMode;
-    if (!finalWard) {
-      setSubmitError({
-        code: "BAD_REQUEST",
-        message: "Please enter a ward identifier.",
-      });
-      return;
-    }
-
+    const finalWard = values.ward;
     if (preview) {
       setPreviewNote(
         `Synthetic preview only: validated CreateReport payload for ${values.city}/${finalWard} (${values.category}). Nothing was uploaded or persisted.`
@@ -187,15 +175,7 @@ function ReportFormContent() {
   }
 
   return (
-    <AppShell identity={identity} preview={preview} onLogout={logout}>
-      <RoleGate
-        identity={identity}
-        loading={sessionLoading}
-        error={sessionError}
-        requiredRole="citizen"
-        preview={preview}
-        onRetry={refreshSession}
-      >
+    <>
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -307,7 +287,7 @@ function ReportFormContent() {
                         setSelectedWardMode(val);
                         setValue(
                           "ward",
-                          val === "other" ? customWard || "custom" : val,
+                          val === "other" ? customWard : val,
                           { shouldValidate: true }
                         );
                       }}
@@ -327,6 +307,8 @@ function ReportFormContent() {
                       </Label>
                       <Input
                         id="report-ward-custom"
+                        aria-invalid={Boolean(errors.ward)}
+                        aria-describedby={errors.ward ? "ward-error" : undefined}
                         placeholder="e.g. demo-3"
                         maxLength={40}
                         value={customWard}
@@ -337,6 +319,7 @@ function ReportFormContent() {
                           });
                         }}
                       />
+                      {errors.ward && <p id="ward-error" role="alert" className="text-xs text-danger">{errors.ward.message}</p>}
                     </div>
                   )}
                 </div>
@@ -364,15 +347,19 @@ function ReportFormContent() {
                   name="location"
                   render={({ field }) => (
                     <LocationPicker
+                      key={city}
+                      locating={locating}
+                      setLocating={setLocating}
                       city={city}
                       value={field.value}
                       onChange={field.onChange}
-                      error={errors.location?.message}
+                      error={errors.location ? "Enter latitude from −90 to 90 and longitude from −180 to 180." : undefined}
                     />
                   )}
                 />
 
                 <PhotoInput
+                  key={submittedReport?.id ?? "draft"}
                   id="report-photo"
                   label="Hazard photo (required)"
                   file={photo}
@@ -393,7 +380,7 @@ function ReportFormContent() {
                   >
                     Cancel
                   </Link>
-                  <Button type="submit" disabled={submitting}>
+                  <Button type="submit" disabled={submitting || locating}>
                     <Send className="h-4 w-4" aria-hidden="true" />
                     {submitting ? "Uploading & submitting…" : "Submit report"}
                   </Button>
@@ -402,15 +389,14 @@ function ReportFormContent() {
             </CardContent>
           </Card>
         </div>
-      </RoleGate>
-    </AppShell>
+    </>
   );
 }
 
 export default function CitizenReportPage() {
   return (
     <Suspense fallback={<LoadingState label="Loading report form…" />}>
-      <ReportFormContent />
+      <Workspace role="citizen" content={ReportFormContent} />
     </Suspense>
   );
 }

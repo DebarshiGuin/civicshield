@@ -108,3 +108,27 @@ describe("UI synthetic fixtures conform to shared contracts", () => {
     expect(Object.keys(uiTicketDetails).length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe("UI trust boundaries", () => {
+  it.each([
+    ["me", { data: { ...uiIdentities.admin, role: "unknown" } }],
+    ["tickets", { data: null }],
+    ["reports", { error: null }],
+    ["me", { data: uiIdentities.staff, error: { code: "FORBIDDEN", message: "Denied" } }],
+  ] as const)("rejects malformed %s responses", async (path, body) => {
+    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(body));
+    try {
+      expect(await safeApi(path)).toMatchObject({ error: { code: "INTERNAL" } });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("only resolves actual preview ticket IDs and models one ticket per approved report", () => {
+    expect(getPreviewDetail("constructor")).toBeNull();
+    expect(getPreviewDetail("missing")).toBeNull();
+    const details = uiTickets.map(ticket => getPreviewDetail(ticket.id));
+    expect(details.every(d => d?.report.status === "approved")).toBe(true);
+    expect(new Set(details.map(d => d?.report.id)).size).toBe(uiTickets.length);
+  });
+});

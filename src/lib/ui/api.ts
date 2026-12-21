@@ -1,5 +1,37 @@
 import { api } from "@/lib/contracts/client";
-import type { ErrorCode, Result } from "@/lib/contracts";
+import { z } from "zod";
+import {
+  Catalog, Deadline, Department, ErrorCode, Identity, MediaLink, Report,
+  RoutingRule, SchedulerResult, Ticket, TicketDetail, UploadResult, type Result,
+} from "@/lib/contracts";
+
+export const sessionExpired = "civicshield:session-expired";
+
+const successSchemas: Record<string, z.ZodType> = {
+  me: Identity,
+  session: Identity,
+  reports: Report.array(),
+  tickets: Ticket.array(),
+  catalog: Catalog,
+  media: UploadResult,
+  "admin/departments": Department,
+  "admin/rules": RoutingRule,
+  "admin/deadlines": Deadline,
+  "admin/scheduler": SchedulerResult,
+};
+
+function responseSchema(path: string, method: string) {
+  if (path === "session" && method === "DELETE") return z.object({ signedOut: z.literal(true) });
+  if (path === "reports" && method === "POST") return Report;
+  if (path.startsWith("reports/")) return z.object({ report: Report, ticket: Ticket.nullable() });
+  if (path.startsWith("media/")) return MediaLink;
+  if (path.startsWith("tickets/")) {
+    if (method === "GET") return TicketDetail;
+    if (path.endsWith("/complaints") || path.endsWith("/reopen")) return UploadResult;
+    return Ticket;
+  }
+  return successSchemas[path];
+}
 
 export interface ApiMeta {
   code?: ErrorCode;
@@ -30,13 +62,19 @@ export async function safeApi<T>(
   options: RequestInit = {}
 ): Promise<Result<T>> {
   try {
-    const result = await api<T>(path, options);
-    if (
-      result &&
-      typeof result === "object" &&
-      ("data" in result || "error" in result)
-    ) {
-      return result;
+    const result = await api<unknown>(path, options);
+    const schema = responseSchema(path, options.method ?? "GET");
+    const parsed = z.union([
+      z.strictObject({ data: schema }),
+      z.strictObject({ error: z.object({ code: ErrorCode, message: z.string() }) }),
+    ]).safeParse(result);
+    if (parsed.success) {
+      const envelope = parsed.data as Result<T>;
+      if ("error" in envelope && envelope.error.code === "UNAUTHENTICATED" &&
+          path !== "session" && path !== "me" && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(sessionExpired, { detail: envelope.error }));
+      }
+      return envelope;
     }
     return {
       error: {

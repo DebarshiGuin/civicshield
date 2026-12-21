@@ -1,21 +1,19 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
 import { ArrowLeft, MessageSquareWarning, RotateCcw } from "lucide-react";
-import { CitizenAction, type TicketDetail } from "@/lib/contracts";
+import { CitizenAction } from "@/lib/contracts";
 import {
   CATEGORY_LABELS,
   isOverdue,
-  isPreviewParam,
   withPreview,
 } from "@/lib/ui/format";
-import { postJson, safeApi } from "@/lib/ui/api";
+import { postJson } from "@/lib/ui/api";
 import { useRequestId } from "@/lib/ui/request-id";
-import { useSession } from "@/lib/ui/use-session";
-import { getPreviewDetail } from "@/fixtures/ui";
-import { AppShell, RoleGate } from "@/components/shared/shell";
+import { Workspace } from "@/components/shared/shell";
+import { type WorkspaceProps, useTicketDetail } from "@/lib/ui/use-workspace";
 import {
   ApiErrorBanner,
   CopyId,
@@ -34,25 +32,14 @@ import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from
 import { Label, Textarea } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
 
-function CitizenTicketDetailContent() {
-  const params = useParams<{ id: string }>();
-  const ticketId = params.id;
-  const searchParams = useSearchParams();
-  const preview = isPreviewParam(searchParams.get("preview"));
-  const { identity, loading: sessionLoading, error: sessionError, refresh: refreshSession, logout } =
-    useSession({ preview, previewRole: "citizen" });
+function CitizenTicketDetailContent(props: WorkspaceProps) {
+  const { preview } = props;
 
   const { getRequestId: getComplaintReqId, reset: resetComplaintReqId } = useRequestId();
   const { getRequestId: getReopenReqId, reset: resetReopenReqId } = useRequestId();
 
-  const previewSample = preview ? getPreviewDetail(ticketId) : null;
-  const [detail, setDetail] = useState<TicketDetail | null>(previewSample);
-  const [loading, setLoading] = useState(!preview);
-  const [error, setError] = useState<{ code: string; message: string } | null>(
-    preview && !previewSample
-      ? { code: "NOT_FOUND", message: "No synthetic preview ticket matches this ID." }
-      : null
-  );
+  const { id: ticketId } = useParams<{ id: string }>();
+  const { detail, loading, error, reload: loadDetail } = useTicketDetail(ticketId, props);
 
   const [complaintReason, setComplaintReason] = useState("");
   const [complaintMsg, setComplaintMsg] = useState<string | null>(null);
@@ -63,54 +50,6 @@ function CitizenTicketDetailContent() {
   const [reopenMsg, setReopenMsg] = useState<string | null>(null);
   const [reopenError, setReopenError] = useState<{ code: string; message: string } | null>(null);
   const [submittingReopen, setSubmittingReopen] = useState(false);
-
-  const loadDetail = useCallback(async () => {
-    if (preview) {
-      const sample = getPreviewDetail(ticketId);
-      if (sample) {
-        setDetail(sample);
-        setError(null);
-      } else {
-        setDetail(null);
-        setError({ code: "NOT_FOUND", message: "No synthetic preview ticket matches this ID." });
-      }
-      setLoading(false);
-      return;
-    }
-    if (!identity) return;
-    setLoading(true);
-    setError(null);
-    const res = await safeApi<TicketDetail>(`tickets/${ticketId}`);
-    if ("data" in res) {
-      setDetail(res.data);
-    } else {
-      setDetail(null);
-      setError(res.error);
-    }
-    setLoading(false);
-  }, [identity, preview, ticketId]);
-
-  useEffect(() => {
-    if (preview || sessionLoading || !identity) return;
-    let active = true;
-    (async () => {
-      const res = await safeApi<TicketDetail>(`tickets/${ticketId}`);
-      if (!active) return;
-      if ("data" in res) {
-        setDetail(res.data);
-        setError(null);
-      } else {
-        setDetail(null);
-        setError(res.error);
-      }
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [preview, sessionLoading, identity, ticketId]);
-
-  const effectiveLoading = !preview && !sessionLoading && !identity ? false : loading;
 
   async function submitComplaint(e: React.FormEvent) {
     e.preventDefault();
@@ -179,15 +118,7 @@ function CitizenTicketDetailContent() {
   }
 
   return (
-    <AppShell identity={identity} preview={preview} onLogout={logout}>
-      <RoleGate
-        identity={identity}
-        loading={sessionLoading}
-        error={sessionError}
-        requiredRole="citizen"
-        preview={preview}
-        onRetry={refreshSession}
-      >
+    <>
         <div className="space-y-6">
           <div>
             <Link
@@ -205,7 +136,7 @@ function CitizenTicketDetailContent() {
             </div>
           </div>
 
-          {effectiveLoading ? (
+          {loading ? (
             <LoadingState label="Loading ticket detail and audit timeline…" />
           ) : error ? (
             <ApiErrorBanner
@@ -380,6 +311,8 @@ function CitizenTicketDetailContent() {
                         Reopening applies only after a ticket reaches{" "}
                         <strong>Closed</strong> status.
                       </p>
+                    ) : detail.reopen_requests.some(r => r.status === "pending") ? (
+                      <p role="status">A reopen request is awaiting review.</p>
                     ) : (
                       <>
                         {reopenMsg && <Alert variant="info">{reopenMsg}</Alert>}
@@ -437,15 +370,14 @@ function CitizenTicketDetailContent() {
             </div>
           ) : null}
         </div>
-      </RoleGate>
-    </AppShell>
+    </>
   );
 }
 
 export default function CitizenTicketDetailPage() {
   return (
     <Suspense fallback={<LoadingState label="Loading ticket detail…" />}>
-      <CitizenTicketDetailContent />
+      <Workspace role="citizen" content={CitizenTicketDetailContent} />
     </Suspense>
   );
 }

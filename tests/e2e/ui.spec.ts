@@ -20,7 +20,7 @@ test.describe("UI preview and mocked API flows", () => {
     await page.getByLabel("Handle").fill("citizen");
     await page.getByLabel("Access secret").fill("wrong-secret");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByText(/UNAVAILABLE|Sign-in failed/i)).toBeVisible();
+    await expect(page.getByText("Sign-in failed (UNAVAILABLE)", { exact: true })).toBeVisible();
   });
 
   test("explicit preview mode shows banner across role screens", async ({ page }) => {
@@ -131,7 +131,7 @@ test.describe("UI preview and mocked API flows", () => {
     await expect(page.getByText("Detail reserved for Stage B")).toBeVisible();
   });
 
-  test("mocked verifier review shows real 501 error and never fakes success", async ({ page }) => {
+  test("mocked verifier review shows mocked 501 error and never fakes success", async ({ page }) => {
     await page.route("**/api/me", (route) =>
       route.fulfill({
         status: 200,

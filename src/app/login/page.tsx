@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LogIn, ArrowRight, LogOut } from "lucide-react";
+import { notifySessionChange } from "@/lib/ui/use-session";
 import { Login, type Identity } from "@/lib/contracts";
 import { ROLE_LABELS, ROLE_ROUTES, withPreview } from "@/lib/ui/format";
 import { postJson, safeApi } from "@/lib/ui/api";
@@ -66,6 +67,7 @@ export default function LoginPage() {
   }, []);
 
   async function onSubmit(values: LoginValues) {
+    setSessionError(null);
     setSubmitError(null);
     const res = await postJson<Identity>("session", {
       handle: values.handle.trim(),
@@ -77,12 +79,14 @@ export default function LoginPage() {
     }
     setValue("secret", "");
     setSession(res.data);
-    router.push(ROLE_ROUTES[res.data.role]);
+    notifySessionChange();
+    router.replace(ROLE_ROUTES[res.data.role]);
   }
 
   async function handleLogout() {
     const res = await safeApi<{ signedOut: true }>("session", { method: "DELETE" });
     if ("data" in res) {
+      notifySessionChange();
       setSession(null);
       setSessionError(null);
     } else {
@@ -143,6 +147,7 @@ export default function LoginPage() {
           </CardHeader>
           <CardContent>
             <form
+              method="post"
               onSubmit={handleSubmit(onSubmit)}
               className="space-y-4"
               noValidate
@@ -186,7 +191,7 @@ export default function LoginPage() {
                 <ApiErrorBanner error={submitError} context="Sign-in failed" />
               )}
 
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
+              <Button type="submit" className="w-full" disabled={checking || isSubmitting}>
                 <LogIn className="h-4 w-4" aria-hidden="true" />
                 {isSubmitting ? "Signing in…" : "Sign in"}
               </Button>

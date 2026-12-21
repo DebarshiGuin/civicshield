@@ -1,14 +1,10 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useState } from "react";
 import { AlertTriangle, MessageSquareWarning, RefreshCw } from "lucide-react";
-import type { Catalog, Ticket, TicketDetail } from "@/lib/contracts";
-import { isOverdue, isPreviewParam } from "@/lib/ui/format";
-import { safeApi } from "@/lib/ui/api";
-import { useSession } from "@/lib/ui/use-session";
-import { getPreviewDetail, uiCatalog, uiTickets } from "@/fixtures/ui";
-import { AppShell, RoleGate } from "@/components/shared/shell";
+import { isOverdue } from "@/lib/ui/format";
+import { Workspace } from "@/components/shared/shell";
+import { type WorkspaceProps, useQueue, useTicketDetail } from "@/lib/ui/use-workspace";
 import {
   ApiErrorBanner,
   CopyId,
@@ -20,134 +16,24 @@ import {
   TimestampText,
 } from "@/components/shared/status";
 import { TicketTimeline } from "@/components/shared/ticket-timeline";
-import { ManualAssignForm } from "@/components/management/assign-form";
+import { canAssign, ManualAssignForm } from "@/components/management/assign-form";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-function SupervisorContent() {
-  const searchParams = useSearchParams();
-  const preview = isPreviewParam(searchParams.get("preview"));
-  const { identity, loading: sessionLoading, error: sessionError, refresh: refreshSession, logout } =
-    useSession({ preview, previewRole: "supervisor" });
+function SupervisorContent(props: WorkspaceProps) {
+  const { preview } = props;
+  const { tickets, catalog, revision, loading, error, reload: loadData } = useQueue(props);
+  const [choice, setSelectedId] = useState<string | null>(null);
+  const selected = tickets.find(t => t.id === choice) ?? tickets[0];
+  const selectedId = selected?.id ?? null;
+  const { detail, error: detailError } = useTicketDetail(selectedId, props, revision);
+  const selectedTicket = detail?.ticket ?? selected;
 
-  const initialEscalated = preview ? uiTickets.filter((t) => t.escalated) : [];
-  const [tickets, setTickets] = useState<Ticket[]>(initialEscalated);
-  const [catalog, setCatalog] = useState<Catalog | null>(preview ? uiCatalog : null);
-  const [loading, setLoading] = useState(!preview);
-  const [error, setError] = useState<{ code: string; message: string } | null>(null);
 
-  const [selectedId, setSelectedId] = useState<string | null>(
-    initialEscalated[0]?.id ?? null
-  );
-  const [detail, setDetail] = useState<TicketDetail | null>(
-    preview && initialEscalated[0]
-      ? getPreviewDetail(initialEscalated[0].id)
-      : null
-  );
-  const [detailError, setDetailError] = useState<{ code: string; message: string } | null>(null);
 
-  const loadData = useCallback(async () => {
-    if (preview) {
-      const escalated = uiTickets.filter((t) => t.escalated);
-      setTickets(escalated);
-      setCatalog(uiCatalog);
-      setSelectedId((prev) => prev ?? escalated[0]?.id ?? null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-    if (!identity) return;
-    setLoading(true);
-    setError(null);
-    const [tRes, cRes] = await Promise.all([
-      safeApi<Ticket[]>("tickets"),
-      safeApi<Catalog>("catalog"),
-    ]);
-    if ("error" in tRes) {
-      setError(tRes.error);
-    } else {
-      setTickets(tRes.data);
-      setSelectedId((prev) => prev ?? tRes.data[0]?.id ?? null);
-    }
-    if ("data" in cRes) setCatalog(cRes.data);
-    setLoading(false);
-  }, [identity, preview]);
-
-  const loadDetail = useCallback(
-    async (ticketId: string) => {
-      setDetailError(null);
-      if (preview) {
-        setDetail(getPreviewDetail(ticketId));
-        return;
-      }
-      const res = await safeApi<TicketDetail>(`tickets/${ticketId}`);
-      if ("data" in res) {
-        setDetail(res.data);
-      } else {
-        setDetail(null);
-        setDetailError(res.error);
-      }
-    },
-    [preview]
-  );
-
-  useEffect(() => {
-    if (preview || sessionLoading || !identity) return;
-    let active = true;
-    (async () => {
-      const [tRes, cRes] = await Promise.all([
-        safeApi<Ticket[]>("tickets"),
-        safeApi<Catalog>("catalog"),
-      ]);
-      if (!active) return;
-      if ("error" in tRes) {
-        setError(tRes.error);
-      } else {
-        setTickets(tRes.data);
-        setSelectedId((prev) => prev ?? tRes.data[0]?.id ?? null);
-        setError(null);
-      }
-      if ("data" in cRes) setCatalog(cRes.data);
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [preview, sessionLoading, identity]);
-
-  useEffect(() => {
-    if (!selectedId || preview || !identity) return;
-    let active = true;
-    (async () => {
-      const res = await safeApi<TicketDetail>(`tickets/${selectedId}`);
-      if (!active) return;
-      if ("data" in res) {
-        setDetail(res.data);
-        setDetailError(null);
-      } else {
-        setDetail(null);
-        setDetailError(res.error);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [selectedId, preview, identity]);
-
-  const effectiveLoading = !preview && !sessionLoading && !identity ? false : loading;
-
-  const selectedTicket = tickets.find((t) => t.id === selectedId) ?? null;
 
   return (
-    <AppShell identity={identity} preview={preview} onLogout={logout}>
-      <RoleGate
-        identity={identity}
-        loading={sessionLoading}
-        error={sessionError}
-        requiredRole="supervisor"
-        preview={preview}
-        onRetry={refreshSession}
-      >
+    <>
         <div className="space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -156,7 +42,7 @@ function SupervisorContent() {
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
                 Tracks escalated tickets (missed acknowledgement or resolution
-                deadlines) and independent citizen complaints.
+                deadlines) and complaints on those tickets.
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
@@ -169,7 +55,7 @@ function SupervisorContent() {
             <ApiErrorBanner error={error} context="Failed to load supervisor queue" onRetry={loadData} />
           )}
 
-          {effectiveLoading ? (
+          {error ? null : loading ? (
             <LoadingState label="Loading escalated tickets…" />
           ) : tickets.length === 0 ? (
             <EmptyState
@@ -195,13 +81,8 @@ function SupervisorContent() {
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => {
-                          setSelectedId(t.id);
-                          if (preview) {
-                            setDetail(getPreviewDetail(t.id));
-                            setDetailError(null);
-                          }
-                        }}
+                        aria-pressed={active}
+                        onClick={() => setSelectedId(t.id)}
                         className={`w-full rounded-md border p-3 text-left transition-colors cursor-pointer ${
                           active
                             ? "border-primary bg-emerald-50/40"
@@ -214,7 +95,7 @@ function SupervisorContent() {
                           <PriorityBadge priority={t.priority} />
                         </div>
                         <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-                          <CopyId id={t.id} label="ticket ID" />
+                          <span className="font-mono text-xs">{t.id.slice(0, 8)}…{t.id.slice(-4)}</span>
                           {isOverdue(t.resolve_due_at, t.closed_at) && (
                             <Badge variant="danger">Resolution overdue</Badge>
                           )}
@@ -322,10 +203,10 @@ function SupervisorContent() {
                       </CardContent>
                     </Card>
 
-                    {catalog && (
+                    {catalog && selectedTicket.escalated && canAssign(selectedTicket) && (
                       <Card>
                         <CardHeader>
-                          <CardTitle>Manual reassignment</CardTitle>
+                          <CardTitle>Manual assignment</CardTitle>
                           <CardDescription>
                             Supervisors may manually assign tickets only within
                             authorized escalated scope (enforced server-side).
@@ -337,10 +218,7 @@ function SupervisorContent() {
                             ticket={selectedTicket}
                             departments={catalog.departments}
                             preview={preview}
-                            onAssigned={() => {
-                              void loadData();
-                              void loadDetail(selectedTicket.id);
-                            }}
+                            onAssigned={loadData}
                           />
                         </CardContent>
                       </Card>
@@ -351,15 +229,14 @@ function SupervisorContent() {
             </div>
           )}
         </div>
-      </RoleGate>
-    </AppShell>
+    </>
   );
 }
 
 export default function SupervisorPage() {
   return (
     <Suspense fallback={<LoadingState label="Loading supervisor console…" />}>
-      <SupervisorContent />
+      <Workspace role="supervisor" content={SupervisorContent} />
     </Suspense>
   );
 }

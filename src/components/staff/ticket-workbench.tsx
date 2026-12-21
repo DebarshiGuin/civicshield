@@ -101,10 +101,10 @@ export function StaffTicketWorkbench({
       setProofFileError("Upload an after-repair photo (JPEG, PNG, or WebP, max 3 MiB).");
       return;
     }
-    if (proofDescription.trim().length < 3) {
+    if (!Proof.shape.description.safeParse(proofDescription).success) {
       setProofError({
         code: "BAD_REQUEST",
-        message: "Provide a repair description (minimum 3 characters).",
+        message: "Provide a repair description (3–1000 characters).",
       });
       return;
     }
@@ -215,13 +215,13 @@ export function StaffTicketWorkbench({
               placeholder="Document acknowledgement, start time, or work progress…"
               value={workNote}
               onChange={(e) => setWorkNote(e.target.value)}
-              disabled={submittingWork || (!canAck && !canStart && !canUpdate)}
+              disabled={submittingWork || submittingProof || (!canAck && !canStart && !canUpdate)}
             />
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={!canAck || submittingWork}
+              disabled={!canAck || submittingWork || submittingProof}
               onClick={() => handleWorkAction("acknowledge")}
             >
               <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -230,7 +230,7 @@ export function StaffTicketWorkbench({
             <Button
               size="sm"
               variant="secondary"
-              disabled={!canStart || submittingWork}
+              disabled={!canStart || submittingWork || submittingProof}
               onClick={() => handleWorkAction("start")}
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
@@ -239,7 +239,7 @@ export function StaffTicketWorkbench({
             <Button
               size="sm"
               variant="outline"
-              disabled={!canUpdate || submittingWork}
+              disabled={!canUpdate || submittingWork || submittingProof}
               onClick={() => handleWorkAction("update")}
             >
               <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -268,7 +268,7 @@ export function StaffTicketWorkbench({
                 label="After-repair photo (required)"
                 file={proofFile}
                 error={proofFileError}
-                disabled={submittingProof}
+                disabled={submittingProof || submittingWork}
                 onChange={(file, err) => {
                   setProofFile(file);
                   setProofFileError(err);
@@ -285,10 +285,10 @@ export function StaffTicketWorkbench({
                   placeholder="Describe the completed repair work…"
                   value={proofDescription}
                   onChange={(e) => setProofDescription(e.target.value)}
-                  disabled={submittingProof}
+                  disabled={submittingProof || submittingWork}
                 />
               </div>
-              <Button type="submit" size="sm" disabled={submittingProof}>
+              <Button type="submit" size="sm" disabled={submittingProof || submittingWork}>
                 <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
                 {submittingProof ? "Uploading proof…" : "Upload & submit proof"}
               </Button>

@@ -75,8 +75,10 @@ export function PhotoInput({
           accept="image/jpeg,image/png,image/webp"
           onChange={handleSelect}
           disabled={disabled}
+          tabIndex={-1}
           className="sr-only"
-          aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
+          aria-invalid={Boolean(error)}
+          aria-describedby={file ? undefined : `${id}-help${error ? ` ${id}-error` : ""}`}
         />
 
         {file && previewUrl ? (
@@ -136,6 +138,7 @@ export function PhotoInput({
               variant="outline"
               size="sm"
               disabled={disabled}
+              aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
               onClick={() => inputRef.current?.click()}
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />

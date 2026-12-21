@@ -1,19 +1,14 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { Plus, RefreshCw, ArrowRight, FileText, Ticket as TicketIcon } from "lucide-react";
-import type { Catalog, Report, Ticket } from "@/lib/contracts";
 import {
   CATEGORY_LABELS,
-  isPreviewParam,
   withPreview,
 } from "@/lib/ui/format";
-import { safeApi } from "@/lib/ui/api";
-import { useSession } from "@/lib/ui/use-session";
-import { uiCatalog, uiReports, uiTickets } from "@/fixtures/ui";
-import { AppShell, RoleGate } from "@/components/shared/shell";
+import { Workspace } from "@/components/shared/shell";
+import { type WorkspaceProps, useQueue } from "@/lib/ui/use-workspace";
 import {
   ApiErrorBanner,
   CopyId,
@@ -28,68 +23,10 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-function CitizenDashboardContent() {
-  const searchParams = useSearchParams();
-  const preview = isPreviewParam(searchParams.get("preview"));
-  const { identity, loading: sessionLoading, error: sessionError, refresh: refreshSession, logout } =
-    useSession({ preview, previewRole: "citizen" });
+function CitizenDashboardContent(props: WorkspaceProps) {
+  const { preview } = props;
+  const { reports, tickets, catalog, loading, error, reload: loadData } = useQueue(props);
 
-  const [reports, setReports] = useState<Report[]>(preview ? uiReports : []);
-  const [tickets, setTickets] = useState<Ticket[]>(preview ? uiTickets : []);
-  const [catalog, setCatalog] = useState<Catalog | null>(preview ? uiCatalog : null);
-  const [loading, setLoading] = useState(!preview);
-  const [error, setError] = useState<{ code: string; message: string } | null>(null);
-
-  const loadData = useCallback(async () => {
-    if (preview) return;
-    if (!identity) return;
-    setLoading(true);
-    setError(null);
-    const [rRes, tRes, cRes] = await Promise.all([
-      safeApi<Report[]>("reports"),
-      safeApi<Ticket[]>("tickets"),
-      safeApi<Catalog>("catalog"),
-    ]);
-    if ("error" in rRes) {
-      setError(rRes.error);
-    } else if ("error" in tRes) {
-      setError(tRes.error);
-    } else {
-      setReports(rRes.data);
-      setTickets(tRes.data);
-      if ("data" in cRes) setCatalog(cRes.data);
-    }
-    setLoading(false);
-  }, [identity, preview]);
-
-  useEffect(() => {
-    if (preview || sessionLoading || !identity) return;
-    let active = true;
-    (async () => {
-      const [rRes, tRes, cRes] = await Promise.all([
-        safeApi<Report[]>("reports"),
-        safeApi<Ticket[]>("tickets"),
-        safeApi<Catalog>("catalog"),
-      ]);
-      if (!active) return;
-      if ("error" in rRes) {
-        setError(rRes.error);
-      } else if ("error" in tRes) {
-        setError(tRes.error);
-      } else {
-        setReports(rRes.data);
-        setTickets(tRes.data);
-        if ("data" in cRes) setCatalog(cRes.data);
-        setError(null);
-      }
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [preview, sessionLoading, identity]);
-
-  const effectiveLoading = !preview && !sessionLoading && !identity ? false : loading;
 
   const deptName = (deptId: string | null) => {
     if (!deptId) return "Unassigned";
@@ -97,15 +34,7 @@ function CitizenDashboardContent() {
   };
 
   return (
-    <AppShell identity={identity} preview={preview} onLogout={logout}>
-      <RoleGate
-        identity={identity}
-        loading={sessionLoading}
-        error={sessionError}
-        requiredRole="citizen"
-        preview={preview}
-        onRetry={refreshSession}
-      >
+    <>
         <div className="space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -140,7 +69,7 @@ function CitizenDashboardContent() {
             />
           )}
 
-          {effectiveLoading ? (
+          {error ? null : loading ? (
             <LoadingState label="Loading your reports and tickets…" />
           ) : (
             <div className="space-y-6">
@@ -273,15 +202,14 @@ function CitizenDashboardContent() {
             </div>
           )}
         </div>
-      </RoleGate>
-    </AppShell>
+    </>
   );
 }
 
 export default function CitizenPage() {
   return (
     <Suspense fallback={<LoadingState label="Loading citizen workspace…" />}>
-      <CitizenDashboardContent />
+      <Workspace role="citizen" content={CitizenDashboardContent} />
     </Suspense>
   );
 }

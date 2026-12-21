@@ -1,4 +1,5 @@
 import {
+  Id,
   Catalog,
   Identity,
   Report,
@@ -136,6 +137,18 @@ export const uiReports: Report[] = [
     review_reason: "Synthetic approval.",
     created_at: "2026-12-10T08:00:00Z",
   }),
+  Report.parse({
+    ...demoReport,
+    id: "30000000-0000-4000-8000-000000000014",
+    description: "Synthetic pothole awaiting proof review.",
+    created_at: "2026-12-16T08:00:00Z",
+  }),
+  Report.parse({
+    ...demoReport,
+    id: "30000000-0000-4000-8000-000000000015",
+    description: "Synthetic pothole repair in progress.",
+    created_at: "2026-12-19T07:00:00Z",
+  }),
 ];
 
 export const uiTickets: Ticket[] = [
@@ -232,7 +245,7 @@ export const uiTicketDetails: Record<string, TicketDetail> = {
   }),
   "50000000-0000-4000-8000-000000000013": TicketDetail.parse({
     ticket: uiTickets[2],
-    report: uiReports[0],
+    report: uiReports[4],
     events: [
       {
         id: "60000000-0000-4000-8000-000000000031",
@@ -358,7 +371,7 @@ export const uiTicketDetails: Record<string, TicketDetail> = {
   }),
   "50000000-0000-4000-8000-000000000015": TicketDetail.parse({
     ticket: uiTickets[4],
-    report: uiReports[0],
+    report: uiReports[5],
     events: [
       {
         id: "60000000-0000-4000-8000-000000000051",
@@ -390,5 +403,5 @@ export const uiTicketDetails: Record<string, TicketDetail> = {
 };
 
 export function getPreviewDetail(ticketId: string): TicketDetail | null {
-  return uiTicketDetails[ticketId] ?? null;
+  return Id.safeParse(ticketId).success ? uiTicketDetails[ticketId] ?? null : null;
 }

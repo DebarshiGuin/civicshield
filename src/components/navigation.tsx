@@ -68,10 +68,10 @@ export function Navigation({
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur">
+    <header className="border-b border-border bg-surface/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
-          href={withPreview("/", preview)}
+          href="/"
           className="inline-flex items-center gap-2 font-semibold tracking-tight text-foreground"
         >
           <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -83,7 +83,7 @@ export function Navigation({
 
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-1 md:flex"
+          className="hidden items-center gap-1 lg:flex"
         >
           {items.map((item) => {
             const baseHref = item.href.split("?")[0];
@@ -106,7 +106,7 @@ export function Navigation({
           })}
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-3 lg:flex">
           {identity ? (
             <>
               <div className="text-right text-xs leading-tight">
@@ -147,7 +147,7 @@ export function Navigation({
 
         <button
           type="button"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground md:hidden cursor-pointer"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground lg:hidden cursor-pointer"
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
           onClick={() => setOpen((prev) => !prev)}
@@ -163,7 +163,7 @@ export function Navigation({
       {open && (
         <nav
           aria-label="Mobile navigation"
-          className="border-t border-border bg-surface px-4 py-3 md:hidden"
+          className="max-h-[65dvh] overflow-y-auto border-t border-border bg-surface px-4 py-3 lg:hidden"
         >
           <div className="flex flex-col gap-1">
             {items.map((item) => {

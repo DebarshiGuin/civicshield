@@ -1,14 +1,10 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useState } from "react";
 import { RefreshCw, ClipboardCheck, ShieldCheck } from "lucide-react";
-import type { Report, Ticket, TicketDetail } from "@/lib/contracts";
-import { isPreviewParam } from "@/lib/ui/format";
-import { safeApi } from "@/lib/ui/api";
-import { useSession } from "@/lib/ui/use-session";
-import { getPreviewDetail, uiReports, uiTickets } from "@/fixtures/ui";
-import { AppShell, RoleGate } from "@/components/shared/shell";
+import { transitions } from "@/lib/contracts/permissions";
+import { Workspace } from "@/components/shared/shell";
+import { type WorkspaceProps, useQueue, useTicketDetail } from "@/lib/ui/use-workspace";
 import {
   ApiErrorBanner,
   CopyId,
@@ -27,117 +23,23 @@ import { TicketTimeline } from "@/components/shared/ticket-timeline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-function VerifierContent() {
-  const searchParams = useSearchParams();
-  const preview = isPreviewParam(searchParams.get("preview"));
-  const { identity, loading: sessionLoading, error: sessionError, refresh: refreshSession, logout } =
-    useSession({ preview, previewRole: "verifier" });
+function VerifierContent(props: WorkspaceProps) {
+  const { preview } = props;
+  const { reports, tickets, revision, loading, error, reload: loadData } = useQueue(props);
+  const [choice, setChoice] = useState<string | null>(null);
 
-  const [reports, setReports] = useState<Report[]>(preview ? uiReports : []);
-  const [tickets, setTickets] = useState<Ticket[]>(preview ? uiTickets : []);
-  const [loading, setLoading] = useState(!preview);
-  const [error, setError] = useState<{ code: string; message: string } | null>(null);
-
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<TicketDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<{ code: string; message: string } | null>(null);
-
-  const loadData = useCallback(async () => {
-    if (preview) {
-      setReports(uiReports);
-      setTickets(uiTickets);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-    if (!identity) return;
-    setLoading(true);
-    setError(null);
-    const [rRes, tRes] = await Promise.all([
-      safeApi<Report[]>("reports"),
-      safeApi<Ticket[]>("tickets"),
-    ]);
-    if ("error" in rRes) {
-      setError(rRes.error);
-    } else if ("error" in tRes) {
-      setError(tRes.error);
-    } else {
-      setReports(rRes.data);
-      setTickets(tRes.data);
-    }
-    setLoading(false);
-  }, [identity, preview]);
-
-  const loadTicketDetail = useCallback(
-    async (ticketId: string) => {
-      setSelectedTicketId(ticketId);
-      setDetailError(null);
-      if (preview) {
-        const d = getPreviewDetail(ticketId);
-        if (d) {
-          setDetail(d);
-        } else {
-          setDetail(null);
-          setDetailError({ code: "NOT_FOUND", message: "No synthetic detail found." });
-        }
-        return;
-      }
-      setDetailLoading(true);
-      const res = await safeApi<TicketDetail>(`tickets/${ticketId}`);
-      setDetailLoading(false);
-      if ("data" in res) {
-        setDetail(res.data);
-      } else {
-        setDetail(null);
-        setDetailError(res.error);
-      }
-    },
-    [preview]
-  );
-
-  useEffect(() => {
-    if (preview || sessionLoading || !identity) return;
-    let active = true;
-    (async () => {
-      const [rRes, tRes] = await Promise.all([
-        safeApi<Report[]>("reports"),
-        safeApi<Ticket[]>("tickets"),
-      ]);
-      if (!active) return;
-      if ("error" in rRes) {
-        setError(rRes.error);
-      } else if ("error" in tRes) {
-        setError(tRes.error);
-      } else {
-        setReports(rRes.data);
-        setTickets(tRes.data);
-        setError(null);
-      }
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [preview, sessionLoading, identity]);
-
-  const effectiveLoading = !preview && !sessionLoading && !identity ? false : loading;
 
   const pendingReports = reports.filter((r) => r.status === "pending");
   const reviewableTickets = tickets.filter(
     (t) => t.status === "proof_pending" || t.status === "closed"
   );
 
+  const selectedTicketId = reviewableTickets.find(t => t.id === choice)?.id ?? null;
+  const { detail, loading: detailLoading, error: detailError, reload: retryDetail } =
+    useTicketDetail(selectedTicketId, props, revision);
+
   return (
-    <AppShell identity={identity} preview={preview} onLogout={logout}>
-      <RoleGate
-        identity={identity}
-        loading={sessionLoading}
-        error={sessionError}
-        requiredRole="verifier"
-        preview={preview}
-        onRetry={refreshSession}
-      >
+    <>
         <div className="space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -161,7 +63,7 @@ function VerifierContent() {
             <ApiErrorBanner error={error} context="Failed to load verifier queues" onRetry={loadData} />
           )}
 
-          {effectiveLoading ? (
+          {error ? null : loading ? (
             <LoadingState label="Loading pending reports and tickets…" />
           ) : (
             <div className="grid gap-6 lg:grid-cols-2">
@@ -223,7 +125,8 @@ function VerifierContent() {
                           <button
                             key={t.id}
                             type="button"
-                            onClick={() => void loadTicketDetail(t.id)}
+                            aria-pressed={selected}
+                            onClick={() => setChoice(t.id)}
                             className={`w-full rounded-md border p-3 text-left transition-colors cursor-pointer ${
                               selected
                                 ? "border-primary bg-emerald-50/40"
@@ -236,7 +139,7 @@ function VerifierContent() {
                                 <EscalationBadge escalated={t.escalated} />
                                 <PriorityBadge priority={t.priority} />
                               </div>
-                              <CopyId id={t.id} label="ticket ID" />
+                              <span className="font-mono text-xs">{t.id.slice(0, 8)}…{t.id.slice(-4)}</span>
                             </div>
                           </button>
                         );
@@ -260,7 +163,7 @@ function VerifierContent() {
                         <ApiErrorBanner
                           error={detailError}
                           context="Unable to load ticket review detail"
-                          onRetry={() => void loadTicketDetail(selectedTicketId)}
+                          onRetry={retryDetail}
                         />
                       ) : detail ? (
                         <>
@@ -277,12 +180,10 @@ function VerifierContent() {
                                 <ProofReviewForm
                                   key={p.id}
                                   ticketId={detail.ticket.id}
+                                  canReview={detail.ticket.status === transitions.acceptProof.from[0] && p.uploader_id !== props.identity.id}
                                   proof={p}
                                   preview={preview}
-                                  onReviewed={() => {
-                                    void loadTicketDetail(detail.ticket.id);
-                                    void loadData();
-                                  }}
+                                  onReviewed={loadData}
                                 />
                               ))
                             )}
@@ -301,12 +202,10 @@ function VerifierContent() {
                                 <ReopenReviewForm
                                   key={rr.id}
                                   ticketId={detail.ticket.id}
+                                  canReview={detail.ticket.status === transitions.approveReopen.from[0]}
                                   request={rr}
                                   preview={preview}
-                                  onReviewed={() => {
-                                    void loadTicketDetail(detail.ticket.id);
-                                    void loadData();
-                                  }}
+                                  onReviewed={loadData}
                                 />
                               ))
                             )}
@@ -327,15 +226,14 @@ function VerifierContent() {
             </div>
           )}
         </div>
-      </RoleGate>
-    </AppShell>
+    </>
   );
 }
 
 export default function VerifierPage() {
   return (
     <Suspense fallback={<LoadingState label="Loading verifier workspace…" />}>
-      <VerifierContent />
+      <Workspace role="verifier" content={VerifierContent} />
     </Suspense>
   );
 }

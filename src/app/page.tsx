@@ -37,7 +37,7 @@ const workflows = [
     role: "Supervisor",
     href: "/supervisor?preview=1",
     description:
-      "Monitor escalated tickets, missed SLA deadlines, citizen complaints, and reassign escalated cases manually.",
+      "Monitor escalated tickets, missed SLA deadlines, citizen complaints, and assign unassigned escalated cases.",
     icon: AlertTriangle,
   },
   {

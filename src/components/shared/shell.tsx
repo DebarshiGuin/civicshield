@@ -1,5 +1,9 @@
 "use client";
 
+import { usePathname, useSearchParams } from "next/navigation";
+import { isPreviewParam } from "@/lib/ui/format";
+import { useSession } from "@/lib/ui/use-session";
+import type { WorkspaceProps } from "@/lib/ui/use-workspace";
 import React from "react";
 import Link from "next/link";
 import { ShieldAlert, LogIn } from "lucide-react";
@@ -39,9 +43,12 @@ export function AppShell({
 }) {
   return (
     <div className="flex min-h-screen flex-col">
-      <PreviewBanner show={preview} />
-      <Navigation identity={identity} preview={preview} onLogout={onLogout} />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+
+      <div className="sticky top-0 z-30">
+        <PreviewBanner show={preview} />
+        <Navigation identity={identity} preview={preview} onLogout={onLogout} />
+      </div>
+      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {children}
       </main>
       <footer className="border-t border-border bg-surface px-4 py-4 text-center text-xs text-muted-foreground">
@@ -57,7 +64,6 @@ export function RoleGate({
   loading,
   error,
   requiredRole,
-  preview,
   onRetry,
   children,
 }: {
@@ -65,7 +71,6 @@ export function RoleGate({
   loading: boolean;
   error: { code: string; message: string } | null;
   requiredRole: Role | Role[];
-  preview: boolean;
   onRetry?: () => void;
   children: React.ReactNode;
 }) {
@@ -117,7 +122,7 @@ export function RoleGate({
   const allowedRoles = Array.isArray(requiredRole)
     ? requiredRole
     : [requiredRole];
-  if (!preview && !allowedRoles.includes(identity.role)) {
+  if (!allowedRoles.includes(identity.role)) {
     return (
       <Alert variant="error" title="Role mismatch (access controlled by server)">
         <p>
@@ -142,4 +147,26 @@ export function RoleGate({
   }
 
   return <>{children}</>;
+}
+
+type WorkspaceOptions = { role: Role; content: React.ComponentType<WorkspaceProps> };
+
+// Remount all session, form and queue state when switching between live and
+// synthetic screens, even on same-path client navigation.
+export function Workspace(props: WorkspaceOptions) {
+  const preview = isPreviewParam(useSearchParams().get("preview"));
+  const path = usePathname();
+  return <SessionGate key={path + ":" + preview} {...props} preview={preview} />;
+}
+
+function SessionGate({ role, content: Content, preview }: WorkspaceOptions & { preview: boolean }) {
+  const { identity, loading, error, refresh, logout, logoutError } = useSession(preview, role);
+  return (
+    <AppShell identity={identity} preview={preview} onLogout={logout}>
+      {logoutError && <Alert variant="error" title="Sign-out failed">{logoutError}</Alert>}
+      <RoleGate identity={identity} loading={loading} error={error} requiredRole={role} onRetry={refresh}>
+        {identity && <Content key={identity.id} identity={identity} preview={preview} />}
+      </RoleGate>
+    </AppShell>
+  );
 }

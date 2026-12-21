@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { UserCheck } from "lucide-react";
 import { Assign, type Catalog, type Ticket } from "@/lib/contracts";
+import { transitions } from "@/lib/contracts/permissions";
 import { PRIORITY_LABELS } from "@/lib/ui/format";
 import { postJson } from "@/lib/ui/api";
 import { useRequestId } from "@/lib/ui/request-id";
@@ -10,6 +11,10 @@ import { ApiErrorBanner } from "@/components/shared/status";
 import { Button } from "@/components/ui/button";
 import { Label, Select, Textarea } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
+
+export function canAssign(ticket: Ticket) {
+  return transitions.assign.from.some(status => status === ticket.status);
+}
 
 export function ManualAssignForm({
   ticket,
@@ -26,7 +31,7 @@ export function ManualAssignForm({
   const { getRequestId, reset } = useRequestId();
 
   const [departmentId, setDepartmentId] = useState(
-    ticket.department_id ?? activeDepts[0]?.id ?? ""
+    activeDepts[0]?.id ?? ""
   );
   const [priority, setPriority] = useState<"low" | "medium" | "high">(
     ticket.priority
@@ -37,6 +42,9 @@ export function ManualAssignForm({
     null
   );
   const [notice, setNotice] = useState<string | null>(null);
+
+  if (!canAssign(ticket)) return null;
+  if (!activeDepts.length) return <p role="status">No active departments available.</p>;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

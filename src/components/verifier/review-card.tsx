@@ -150,11 +150,13 @@ export function ReportReviewItem({
 
 export function ProofReviewForm({
   ticketId,
+  canReview,
   proof,
   preview,
   onReviewed,
 }: {
   ticketId: string;
+  canReview: boolean;
   proof: TicketDetail["proofs"][number];
   preview: boolean;
   onReviewed: () => void;
@@ -197,7 +199,7 @@ export function ProofReviewForm({
     }
     reset();
     setReason("");
-    setNotice(`Proof ${decision}d; ticket status is now ${res.data.status}.`);
+    setNotice(`Proof ${decision === "approve" ? "approved" : "rejected"}; ticket status is now ${res.data.status}.`);
     onReviewed();
   }
 
@@ -219,7 +221,7 @@ export function ProofReviewForm({
         <TimestampText value={proof.created_at} className="text-xs text-muted-foreground" />
       </div>
 
-      {proof.status === "pending" && (
+      {canReview && proof.status === "pending" && (
         <div className="space-y-2 border-t border-border pt-3">
           {notice && <Alert variant="info">{notice}</Alert>}
           {error && <ApiErrorBanner error={error} context="Proof review failed" />}
@@ -260,11 +262,13 @@ export function ProofReviewForm({
 
 export function ReopenReviewForm({
   ticketId,
+  canReview,
   request,
   preview,
   onReviewed,
 }: {
   ticketId: string;
+  canReview: boolean;
   request: TicketDetail["reopen_requests"][number];
   preview: boolean;
   onReviewed: () => void;
@@ -307,7 +311,7 @@ export function ReopenReviewForm({
     }
     reset();
     setReason("");
-    setNotice(`Reopen request ${decision}d; ticket status is now ${res.data.status}.`);
+    setNotice(`Reopen request ${decision === "approve" ? "approved" : "rejected"}; ticket status is now ${res.data.status}.`);
     onReviewed();
   }
 
@@ -322,7 +326,7 @@ export function ReopenReviewForm({
       <p className="text-sm text-foreground">{request.reason}</p>
       <TimestampText value={request.created_at} className="text-xs text-muted-foreground" />
 
-      {request.status === "pending" && (
+      {canReview && request.status === "pending" && (
         <div className="space-y-2 border-t border-border pt-3">
           {notice && <Alert variant="info">{notice}</Alert>}
           {error && <ApiErrorBanner error={error} context="Reopen review failed" />}

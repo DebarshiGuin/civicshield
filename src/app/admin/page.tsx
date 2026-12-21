@@ -1,7 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useState } from "react";
 import {
   Building2,
   Clock,
@@ -14,14 +13,11 @@ import {
   DeadlineInput,
   DepartmentUpsert,
   RoutingUpsert,
-  type Catalog,
-  type Ticket,
 } from "@/lib/contracts";
-import { CATEGORY_LABELS, isPreviewParam } from "@/lib/ui/format";
-import { postJson, safeApi } from "@/lib/ui/api";
-import { useSession } from "@/lib/ui/use-session";
-import { uiCatalog, uiTickets } from "@/fixtures/ui";
-import { AppShell, RoleGate } from "@/components/shared/shell";
+import { CATEGORY_LABELS } from "@/lib/ui/format";
+import { postJson } from "@/lib/ui/api";
+import { Workspace } from "@/components/shared/shell";
+import { type WorkspaceProps, useQueue } from "@/lib/ui/use-workspace";
 import {
   ApiErrorBanner,
   CopyId,
@@ -29,23 +25,19 @@ import {
   LoadingState,
   TicketStatusBadge,
 } from "@/components/shared/status";
-import { ManualAssignForm } from "@/components/management/assign-form";
+import { canAssign, ManualAssignForm } from "@/components/management/assign-form";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
 
-function AdminContent() {
-  const searchParams = useSearchParams();
-  const preview = isPreviewParam(searchParams.get("preview"));
-  const { identity, loading: sessionLoading, error: sessionError, refresh: refreshSession, logout } =
-    useSession({ preview, previewRole: "admin" });
-
-  const [catalog, setCatalog] = useState<Catalog | null>(preview ? uiCatalog : null);
-  const [tickets, setTickets] = useState<Ticket[]>(preview ? uiTickets : []);
-  const [loading, setLoading] = useState(!preview);
-  const [error, setError] = useState<{ code: string; message: string } | null>(null);
-
+function AdminContent(props: WorkspaceProps) {
+  const { preview } = props;
+  const { tickets: allTickets, catalog, loading, error, reload: loadData } = useQueue(props);
+  const tickets = allTickets.filter(canAssign);
+  const [saving, setSaving] = useState(false);
+  const [deptId, setDeptId] = useState("");
+  const [ruleId, setRuleId] = useState("");
   const [deptName, setDeptName] = useState("");
   const [deptActive, setDeptActive] = useState(true);
   const [deptMsg, setDeptMsg] = useState<string | null>(null);
@@ -56,15 +48,18 @@ function AdminContent() {
   const [ruleCategory, setRuleCategory] = useState<
     "pothole" | "manhole" | "drain" | "wiring" | "other"
   >("pothole");
-  const [ruleDeptId, setRuleDeptId] = useState(
-    preview ? uiCatalog.departments[0]?.id ?? "" : ""
-  );
+  const [chosenDept, setRuleDeptId] = useState("");
+  const activeDepartments = catalog?.departments.filter(d => d.active) ?? [];
+  const ruleDeptId = chosenDept || activeDepartments[0]?.id || "";
   const [ruleMsg, setRuleMsg] = useState<string | null>(null);
   const [ruleErr, setRuleErr] = useState<{ code: string; message: string } | null>(null);
 
   const [dlPriority, setDlPriority] = useState<"low" | "medium" | "high">("medium");
-  const [dlAck, setDlAck] = useState(24);
-  const [dlResolve, setDlResolve] = useState(168);
+  const [dlAck, setDlAck] = useState<string | null>(null);
+  const [dlResolve, setDlResolve] = useState<string | null>(null);
+  const deadline = catalog?.deadlines.find(d => d.priority === dlPriority);
+  const ack = dlAck ?? deadline?.ack_hours ?? "";
+  const resolve = dlResolve ?? deadline?.resolve_hours ?? "";
   const [dlMsg, setDlMsg] = useState<string | null>(null);
   const [dlErr, setDlErr] = useState<{ code: string; message: string } | null>(null);
 
@@ -77,98 +72,16 @@ function AdminContent() {
   const [schedErr, setSchedErr] = useState<{ code: string; message: string } | null>(null);
   const [schedNotice, setSchedNotice] = useState<string | null>(null);
 
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(
-    preview
-      ? uiTickets.find((t) => t.status === "unassigned")?.id ?? uiTickets[0]?.id ?? null
-      : null
-  );
+  const [choice, setSelectedTicketId] = useState<string | null>(null);
+  const selectedTicket = tickets.find(t => t.id === choice) ?? tickets[0];
 
-  const loadData = useCallback(async () => {
-    if (preview) {
-      setCatalog(uiCatalog);
-      setTickets(uiTickets);
-      setRuleDeptId((prev) => prev || uiCatalog.departments[0]?.id || "");
-      setSelectedTicketId(
-        (prev) =>
-          prev ??
-          uiTickets.find((t) => t.status === "unassigned")?.id ??
-          uiTickets[0]?.id ??
-          null
-      );
-      setError(null);
-      setLoading(false);
-      return;
-    }
-    if (!identity) return;
-    setLoading(true);
-    setError(null);
-    const [cRes, tRes] = await Promise.all([
-      safeApi<Catalog>("catalog"),
-      safeApi<Ticket[]>("tickets"),
-    ]);
-    if ("error" in cRes) {
-      setError(cRes.error);
-    } else {
-      setCatalog(cRes.data);
-      setRuleDeptId((prev) => prev || cRes.data.departments[0]?.id || "");
-    }
-    if ("error" in tRes) {
-      setError((prev) => prev ?? tRes.error);
-    } else {
-      setTickets(tRes.data);
-      setSelectedTicketId(
-        (prev) =>
-          prev ??
-          tRes.data.find((t) => t.status === "unassigned")?.id ??
-          tRes.data[0]?.id ??
-          null
-      );
-    }
-    setLoading(false);
-  }, [identity, preview]);
-
-  useEffect(() => {
-    if (preview || sessionLoading || !identity) return;
-    let active = true;
-    (async () => {
-      const [cRes, tRes] = await Promise.all([
-        safeApi<Catalog>("catalog"),
-        safeApi<Ticket[]>("tickets"),
-      ]);
-      if (!active) return;
-      if ("error" in cRes) {
-        setError(cRes.error);
-      } else {
-        setCatalog(cRes.data);
-        setRuleDeptId((prev) => prev || cRes.data.departments[0]?.id || "");
-        setError(null);
-      }
-      if ("error" in tRes) {
-        setError((prev) => prev ?? tRes.error);
-      } else {
-        setTickets(tRes.data);
-        setSelectedTicketId(
-          (prev) =>
-            prev ??
-            tRes.data.find((t) => t.status === "unassigned")?.id ??
-            tRes.data[0]?.id ??
-            null
-        );
-      }
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [preview, sessionLoading, identity]);
-
-  const effectiveLoading = !preview && !sessionLoading && !identity ? false : loading;
 
   async function saveDepartment(e: React.FormEvent) {
     e.preventDefault();
     setDeptErr(null);
     setDeptMsg(null);
     const parsed = DepartmentUpsert.safeParse({
+      id: deptId || undefined,
       name: deptName.trim(),
       active: deptActive,
     });
@@ -185,12 +98,16 @@ function AdminContent() {
       );
       return;
     }
+    setSaving(true);
     const res = await postJson("admin/departments", parsed.data);
+    setSaving(false);
     if ("error" in res) {
       setDeptErr(res.error);
     } else {
       setDeptMsg("Department saved.");
       setDeptName("");
+      setDeptId("");
+      setDeptActive(true);
       void loadData();
     }
   }
@@ -199,7 +116,12 @@ function AdminContent() {
     e.preventDefault();
     setRuleErr(null);
     setRuleMsg(null);
+    if (!activeDepartments.some(d => d.id === ruleDeptId)) {
+      setRuleErr({ code: "BAD_REQUEST", message: "Choose an active department." });
+      return;
+    }
     const parsed = RoutingUpsert.safeParse({
+      id: ruleId || undefined,
       city: ruleCity,
       ward: ruleWard.trim(),
       category: ruleCategory,
@@ -218,7 +140,9 @@ function AdminContent() {
       );
       return;
     }
+    setSaving(true);
     const res = await postJson("admin/rules", parsed.data);
+    setSaving(false);
     if ("error" in res) {
       setRuleErr(res.error);
     } else {
@@ -233,8 +157,8 @@ function AdminContent() {
     setDlMsg(null);
     const parsed = DeadlineInput.safeParse({
       priority: dlPriority,
-      ack_hours: Number(dlAck),
-      resolve_hours: Number(dlResolve),
+      ack_hours: Number(ack),
+      resolve_hours: Number(resolve),
     });
     if (!parsed.success) {
       setDlErr({
@@ -250,7 +174,9 @@ function AdminContent() {
       );
       return;
     }
+    setSaving(true);
     const res = await postJson("admin/deadlines", parsed.data);
+    setSaving(false);
     if ("error" in res) {
       setDlErr(res.error);
     } else {
@@ -289,18 +215,10 @@ function AdminContent() {
       ? catalog?.departments.find((d) => d.id === id)?.name ?? id.slice(0, 8)
       : "Unassigned";
 
-  const selectedTicket = tickets.find((t) => t.id === selectedTicketId) ?? null;
+
 
   return (
-    <AppShell identity={identity} preview={preview} onLogout={logout}>
-      <RoleGate
-        identity={identity}
-        loading={sessionLoading}
-        error={sessionError}
-        requiredRole="admin"
-        preview={preview}
-        onRetry={refreshSession}
-      >
+    <>
         <div className="space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -322,7 +240,7 @@ function AdminContent() {
             <ApiErrorBanner error={error} context="Failed to load admin catalog" onRetry={loadData} />
           )}
 
-          {effectiveLoading ? (
+          {error ? null : loading ? (
             <LoadingState label="Loading configuration and tickets…" />
           ) : catalog ? (
             <div className="space-y-6">
@@ -352,7 +270,19 @@ function AdminContent() {
                       {deptMsg && <Alert variant="info">{deptMsg}</Alert>}
                       {deptErr && <ApiErrorBanner error={deptErr} context="Department upsert failed" />}
                       <div className="space-y-1">
-                        <Label htmlFor="dept-name">Add / upsert department</Label>
+                        <Label htmlFor="edit-dept">Department to edit</Label>
+                        <Select id="edit-dept" value={deptId} onChange={e => {
+                          const dept = catalog.departments.find(d => d.id === e.target.value);
+                          setDeptId(dept?.id ?? "");
+                          setDeptName(dept?.name ?? "");
+                          setDeptActive(dept?.active ?? true);
+                          setDeptMsg(null);
+                          setDeptErr(null);
+                        }}>
+                          <option value="">New department</option>
+                          {catalog.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                        </Select>
+                        <Label htmlFor="dept-name">Department name</Label>
                         <Input
                           id="dept-name"
                           placeholder="e.g. Demo Parks"
@@ -368,7 +298,7 @@ function AdminContent() {
                         />
                         Active for routing
                       </label>
-                      <Button type="submit" size="sm">Save department</Button>
+                      <Button type="submit" size="sm" disabled={saving}>Save department</Button>
                     </form>
                   </CardContent>
                 </Card>
@@ -413,9 +343,11 @@ function AdminContent() {
                           <Select
                             id="dl-priority"
                             value={dlPriority}
-                            onChange={(e) =>
-                              setDlPriority(e.target.value as "low" | "medium" | "high")
-                            }
+                            onChange={(e) => {
+                              setDlPriority(e.target.value as typeof dlPriority);
+                              setDlAck(null);
+                              setDlResolve(null);
+                            }}
                           >
                             <option value="low">Low</option>
                             <option value="medium">Medium</option>
@@ -427,8 +359,8 @@ function AdminContent() {
                           <Input
                             id="dl-ack"
                             type="number"
-                            value={dlAck}
-                            onChange={(e) => setDlAck(Number(e.target.value))}
+                            value={ack}
+                            onChange={(e) => setDlAck(e.target.value)}
                           />
                         </div>
                         <div className="space-y-1">
@@ -436,12 +368,12 @@ function AdminContent() {
                           <Input
                             id="dl-resolve"
                             type="number"
-                            value={dlResolve}
-                            onChange={(e) => setDlResolve(Number(e.target.value))}
+                            value={resolve}
+                            onChange={(e) => setDlResolve(e.target.value)}
                           />
                         </div>
                       </div>
-                      <Button type="submit" size="sm">Update deadline rule</Button>
+                      <Button type="submit" size="sm" disabled={saving}>Update deadline rule</Button>
                     </form>
                   </CardContent>
                 </Card>
@@ -482,6 +414,20 @@ function AdminContent() {
                     </table>
                   </div>
                   <form onSubmit={saveRule} className="space-y-3 border-t border-border pt-4">
+                    <Label htmlFor="edit-rule">Routing rule to edit</Label>
+                    <Select id="edit-rule" value={ruleId} onChange={e => {
+                      const rule = catalog.rules.find(r => r.id === e.target.value);
+                      setRuleId(rule?.id ?? "");
+                      setRuleCity(rule?.city ?? "durgapur");
+                      setRuleWard(rule?.ward ?? "demo-1");
+                      setRuleCategory(rule?.category ?? "pothole");
+                      setRuleDeptId(rule?.department_id ?? "");
+                      setRuleMsg(null);
+                      setRuleErr(null);
+                    }}>
+                      <option value="">New routing rule</option>
+                      {catalog.rules.map(r => <option key={r.id} value={r.id}>{r.city} / {r.ward} / {r.category}</option>)}
+                    </Select>
                     {ruleMsg && <Alert variant="info">{ruleMsg}</Alert>}
                     {ruleErr && <ApiErrorBanner error={ruleErr} context="Routing rule failed" />}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -524,16 +470,17 @@ function AdminContent() {
                         <Label htmlFor="rule-dept">Department</Label>
                         <Select
                           id="rule-dept"
-                          value={ruleDeptId}
+                          value={activeDepartments.some(d => d.id === ruleDeptId) ? ruleDeptId : ""}
                           onChange={(e) => setRuleDeptId(e.target.value)}
                         >
-                          {catalog.departments.map((d) => (
+                          <option value="" disabled>Choose an active department</option>
+                          {activeDepartments.map((d) => (
                             <option key={d.id} value={d.id}>{d.name}</option>
                           ))}
                         </Select>
                       </div>
                     </div>
-                    <Button type="submit" size="sm">Save routing rule</Button>
+                    <Button type="submit" size="sm" disabled={saving}>Save routing rule</Button>
                   </form>
                 </CardContent>
               </Card>
@@ -546,8 +493,7 @@ function AdminContent() {
                       <CardTitle>Manual ticket assignment</CardTitle>
                     </div>
                     <CardDescription>
-                      Includes unassigned tickets when no exact routing rule
-                      matched.
+                      Only unassigned tickets can be assigned.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
@@ -555,12 +501,14 @@ function AdminContent() {
                       <Label htmlFor="admin-ticket-select">Select ticket</Label>
                       <Select
                         id="admin-ticket-select"
-                        value={selectedTicketId ?? ""}
+                        disabled={!tickets.length}
+                        value={selectedTicket?.id ?? ""}
                         onChange={(e) => setSelectedTicketId(e.target.value)}
                       >
+                        {!tickets.length && <option value="">No unassigned tickets</option>}
                         {tickets.map((t) => (
                           <option key={t.id} value={t.id}>
-                            {t.id.slice(0, 8)} · {t.status} · {deptNameById(t.department_id)}
+                            {t.id.slice(0, 8)}…{t.id.slice(-4)} · {t.status} · {deptNameById(t.department_id)}
                             {t.escalated ? " [ESCALATED]" : ""}
                           </option>
                         ))}
@@ -624,15 +572,14 @@ function AdminContent() {
             </div>
           ) : null}
         </div>
-      </RoleGate>
-    </AppShell>
+    </>
   );
 }
 
 export default function AdminPage() {
   return (
     <Suspense fallback={<LoadingState label="Loading admin console…" />}>
-      <AdminContent />
+      <Workspace role="admin" content={AdminContent} />
     </Suspense>
   );
 }

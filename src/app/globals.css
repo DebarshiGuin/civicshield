@@ -42,3 +42,16 @@ body {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+
+/* Keep long references and form controls inside narrow dashboard columns. */
+main {
+  overflow-wrap: anywhere;
+}
+
+main .grid > *, main select, main input, main textarea {
+  min-width: 0;
+}
+
+html {
+  scroll-padding-top: 7rem;
+}

@@ -1,17 +1,11 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useState } from "react";
 import { RefreshCw, Wrench } from "lucide-react";
-import type { Ticket, TicketDetail } from "@/lib/contracts";
-import { isPreviewParam } from "@/lib/ui/format";
-import { safeApi } from "@/lib/ui/api";
-import { useSession } from "@/lib/ui/use-session";
-import { getPreviewDetail, uiIdentities, uiTickets } from "@/fixtures/ui";
-import { AppShell, RoleGate } from "@/components/shared/shell";
+import { Workspace } from "@/components/shared/shell";
+import { type WorkspaceProps, useQueue, useTicketDetail } from "@/lib/ui/use-workspace";
 import {
   ApiErrorBanner,
-  CopyId,
   EmptyState,
   EscalationBadge,
   LoadingState,
@@ -23,123 +17,17 @@ import { StaffTicketWorkbench } from "@/components/staff/ticket-workbench";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-function StaffContent() {
-  const searchParams = useSearchParams();
-  const preview = isPreviewParam(searchParams.get("preview"));
-  const { identity, loading: sessionLoading, error: sessionError, refresh: refreshSession, logout } =
-    useSession({ preview, previewRole: "staff" });
-
-  const initialPreviewTickets = preview
-    ? uiTickets.filter((t) => t.department_id === uiIdentities.staff.department_id)
-    : [];
-  const [tickets, setTickets] = useState<Ticket[]>(initialPreviewTickets);
-  const [loading, setLoading] = useState(!preview);
-  const [error, setError] = useState<{ code: string; message: string } | null>(null);
-
-  const [selectedId, setSelectedId] = useState<string | null>(
-    initialPreviewTickets[0]?.id ?? null
-  );
-  const [detail, setDetail] = useState<TicketDetail | null>(
-    preview && initialPreviewTickets[0]
-      ? getPreviewDetail(initialPreviewTickets[0].id)
-      : null
-  );
-  const [detailError, setDetailError] = useState<{ code: string; message: string } | null>(null);
-
-  const loadTickets = useCallback(async () => {
-    if (preview) {
-      const deptId = uiIdentities.staff.department_id;
-      const scoped = uiTickets.filter((t) => t.department_id === deptId);
-      setTickets(scoped);
-      setSelectedId((prev) => prev ?? scoped[0]?.id ?? null);
-      setError(null);
-      setLoading(false);
-      return;
-    }
-    if (!identity) return;
-    setLoading(true);
-    setError(null);
-    const res = await safeApi<Ticket[]>("tickets");
-    if ("data" in res) {
-      setTickets(res.data);
-      setSelectedId((prev) => prev ?? res.data[0]?.id ?? null);
-    } else {
-      setError(res.error);
-    }
-    setLoading(false);
-  }, [identity, preview]);
-
-  const loadDetail = useCallback(
-    async (ticketId: string) => {
-      setDetailError(null);
-      if (preview) {
-        setDetail(getPreviewDetail(ticketId));
-        return;
-      }
-      const res = await safeApi<TicketDetail>(`tickets/${ticketId}`);
-      if ("data" in res) {
-        setDetail(res.data);
-      } else {
-        setDetail(null);
-        setDetailError(res.error);
-      }
-    },
-    [preview]
-  );
-
-  useEffect(() => {
-    if (preview || sessionLoading || !identity) return;
-    let active = true;
-    (async () => {
-      const res = await safeApi<Ticket[]>("tickets");
-      if (!active) return;
-      if ("data" in res) {
-        setTickets(res.data);
-        setSelectedId((prev) => prev ?? res.data[0]?.id ?? null);
-        setError(null);
-      } else {
-        setError(res.error);
-      }
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [preview, sessionLoading, identity]);
-
-  useEffect(() => {
-    if (!selectedId || preview || !identity) return;
-    let active = true;
-    (async () => {
-      const res = await safeApi<TicketDetail>(`tickets/${selectedId}`);
-      if (!active) return;
-      if ("data" in res) {
-        setDetail(res.data);
-        setDetailError(null);
-      } else {
-        setDetail(null);
-        setDetailError(res.error);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [selectedId, preview, identity]);
-
-  const effectiveLoading = !preview && !sessionLoading && !identity ? false : loading;
-
-  const selectedTicket = tickets.find((t) => t.id === selectedId) ?? null;
+function StaffContent(props: WorkspaceProps) {
+  const { preview } = props;
+  const { tickets, revision, loading, error, reload: loadData } = useQueue(props);
+  const [choice, setSelectedId] = useState<string | null>(null);
+  const selected = tickets.find(t => t.id === choice) ?? tickets[0];
+  const selectedId = selected?.id ?? null;
+  const { detail, error: detailError } = useTicketDetail(selectedId, props, revision);
+  const selectedTicket = detail?.ticket ?? selected;
 
   return (
-    <AppShell identity={identity} preview={preview} onLogout={logout}>
-      <RoleGate
-        identity={identity}
-        loading={sessionLoading}
-        error={sessionError}
-        requiredRole="staff"
-        preview={preview}
-        onRetry={refreshSession}
-      >
+    <>
         <div className="space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -151,17 +39,17 @@ function StaffContent() {
                 server-side).
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={loadTickets} disabled={loading}>
+            <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               Refresh tickets
             </Button>
           </div>
 
           {error && (
-            <ApiErrorBanner error={error} context="Failed to load department tickets" onRetry={loadTickets} />
+            <ApiErrorBanner error={error} context="Failed to load department tickets" onRetry={loadData} />
           )}
 
-          {effectiveLoading ? (
+          {error ? null : loading ? (
             <LoadingState label="Loading department ticket queue…" />
           ) : tickets.length === 0 ? (
             <EmptyState
@@ -185,13 +73,8 @@ function StaffContent() {
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => {
-                          setSelectedId(t.id);
-                          if (preview) {
-                            setDetail(getPreviewDetail(t.id));
-                            setDetailError(null);
-                          }
-                        }}
+                        aria-pressed={active}
+                        onClick={() => setSelectedId(t.id)}
                         className={`w-full rounded-md border p-3 text-left transition-colors cursor-pointer ${
                           active
                             ? "border-primary bg-emerald-50/40"
@@ -204,7 +87,7 @@ function StaffContent() {
                           <PriorityBadge priority={t.priority} />
                         </div>
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                          <CopyId id={t.id} label="ticket ID" />
+                          <span className="font-mono text-xs">{t.id.slice(0, 8)}…{t.id.slice(-4)}</span>
                           <TimestampText value={t.resolve_due_at} />
                         </div>
                       </button>
@@ -221,10 +104,7 @@ function StaffContent() {
                     detail={detail}
                     detailError={detailError}
                     preview={preview}
-                    onUpdated={() => {
-                      void loadTickets();
-                      void loadDetail(selectedTicket.id);
-                    }}
+                    onUpdated={loadData}
                   />
                 ) : (
                   <EmptyState
@@ -236,15 +116,14 @@ function StaffContent() {
             </div>
           )}
         </div>
-      </RoleGate>
-    </AppShell>
+    </>
   );
 }
 
 export default function StaffPage() {
   return (
     <Suspense fallback={<LoadingState label="Loading department dashboard…" />}>
-      <StaffContent />
+      <Workspace role="staff" content={StaffContent} />
     </Suspense>
   );
 }
