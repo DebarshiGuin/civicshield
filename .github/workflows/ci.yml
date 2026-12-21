@@ -1,4 +1,4 @@
-name: Stage A CI
+name: CivicShield CI
 on:
   push:
     branches: [main, "stage-a/**", "gemini/**"]
@@ -28,11 +28,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - uses: supabase/setup-cli@v1
         with:
           version: 2.75.0
       - run: supabase start
       - run: supabase db reset
       - run: supabase test db
+      - run: node tests/integration/backend.mjs
       - if: always()
         run: supabase stop --no-backup
