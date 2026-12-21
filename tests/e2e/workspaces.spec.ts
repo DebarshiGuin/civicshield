@@ -271,3 +271,16 @@ test("supervisor sees complaint-only tickets but can move only escalated active 
   await expect(move).toBeVisible();
   await expect(page.locator("select option", { hasText: "Demo Roads" })).toHaveCount(0);
 });
+
+test("denied geolocation leaves an editable manual pin on mobile", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await context.grantPermissions([]);
+  await page.goto("/citizen/report?preview=1");
+  await page.getByRole("button", { name: "Use GPS location" }).click();
+  await expect(page.getByText(/GPS unavailable/)).toBeVisible();
+  await page.getByLabel("Latitude").fill("23.62");
+  await page.getByLabel("Longitude").fill("87.32");
+  await expect(page.getByText(/Manual pin \(accuracy: null\)/)).toBeVisible();
+  await expect(page.getByLabel("Latitude")).toHaveValue("23.62");
+  await expect(page.getByLabel("Longitude")).toHaveValue("87.32");
+});

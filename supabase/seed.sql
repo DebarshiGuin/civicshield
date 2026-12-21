@@ -1,5 +1,38 @@
--- Isolated synthetic demo data only. Apply once on a clean database or reset locally.
+-- Isolated synthetic demo only. Never mix with live records or overwrite an earlier run.
 begin;
+do $seed$
+declare
+  tbl text;
+  occupied boolean;
+begin
+  perform pg_advisory_xact_lock(21500,1); -- also used by the deadline sweep
+  if exists (select from public.demo_identities) then
+    if (select count(*) from public.demo_identities where handle in
+        ('citizen','citizen2','roads','drainage','verifier','supervisor','admin')) = 7
+      and (select count(*) from public.departments) >= 3
+      and (select count(*) from public.deadline_rules) = 3
+      and (select count(*) from public.routing_rules) >= 8
+      and exists (select from public.tickets t join public.hazards h on h.id=t.hazard_id
+                  join public.reports r on r.id=h.original_report_id
+                  where t.id='50000000-0000-4000-8000-000000000001'
+                    and r.id='30000000-0000-4000-8000-000000000001'
+                    and exists(select from public.ticket_events where ticket_id=t.id)) then
+      raise notice 'Demo seed already present. No changes made.';
+      return;
+    end if;
+    raise exception 'Unrecognized or incomplete demo seed. Stop and inspect.';
+  end if;
+
+  foreach tbl in array array['departments','routing_rules','deadline_rules','media','reports',
+      'hazards','tickets','proofs','ticket_events','escalations','complaints','reopen_requests',
+      'operation_receipts'] loop
+    execute format('select exists (select from public.%I)',tbl) into occupied;
+    if occupied then raise exception 'Refusing to seed a nonempty database'; end if;
+  end loop;
+  if exists (select from storage.objects where bucket_id='civicshield-media') then
+    raise exception 'Refusing to seed with existing media';
+  end if;
+
 insert into public.departments(id,name) values
  ('10000000-0000-4000-8000-000000000001','Demo Roads'),('10000000-0000-4000-8000-000000000002','Demo Drainage'),('10000000-0000-4000-8000-000000000003','Demo Electrical');
 insert into public.demo_identities(id,handle,name,role,department_id) values
@@ -22,4 +55,5 @@ select '40000000-0000-4000-8000-000000000001',id,city,ward,category,location fro
 insert into public.tickets(id,hazard_id,department_id,priority,status,assigned_at,ack_due_at,resolve_due_at,created_at) values
  ('50000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','medium','assigned',now()-interval '8 days',now()-interval '7 days',now()-interval '1 day',now()-interval '8 days');
 insert into public.ticket_events(ticket_id,actor_id,kind,description,created_at) values ('50000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003','assigned','Synthetic overdue ticket',now()-interval '8 days');
+end $seed$;
 commit;

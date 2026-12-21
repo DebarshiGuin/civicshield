@@ -32,3 +32,7 @@ The browser suite uses a disabled demo server plus explicit previews and interce
 ## Before any hosted demonstration
 
 Review private bucket configuration and the scheduled job in the target project, verify a completed automatic run, then confirm signed-in writes and media access on the intended origin. Test GPS fallback and image capture on a physical device. Keep preview credentials isolated, disable the demo when unused and rotate the shared secrets. Older handoff and Stage A validation documents are historical records.
+
+## Stage C verification additions
+
+For the Stage C verification sequence see [CI](../.github/workflows/ci.yml) and [hosted setup](STAGE_C.md). The database job starts the disposable CLI stack, resets **local only** without seed, verifies the deployment SQL and runs the guarded seed twice. It waits for the actual five-minute schedule and its two seed misses before the HTTP suite performs manual actions. After that suite, `node tests/integration/browser.mjs` exercises the built server on loopback port 3123 with Chromium and restarts the app to check persistence. Only third-party map tile traffic is blocked by the test. These scripts change synthetic records and have no hosted mode.
