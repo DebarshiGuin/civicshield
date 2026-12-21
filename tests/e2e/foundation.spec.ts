@@ -6,6 +6,8 @@ test("foundation shell renders",async({page})=>{
 test("health and shell HTTP respond",async({request})=>{
  const home=await request.get("/");
  expect(home.status()).toBe(200);
+ expect(home.headers()["x-content-type-options"]).toBe("nosniff");
+ expect(home.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
  expect(await home.text()).toContain("Stage A foundation");
  const res=await request.get("/api/health");
  expect(res.status()).toBe(200);
