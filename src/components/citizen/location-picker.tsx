@@ -1,0 +1,183 @@
+"use client";
+
+import { Location } from "@/lib/contracts";
+import React, { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { Crosshair, MapPin } from "lucide-react";
+import { CITY_CENTERS } from "@/lib/ui/format";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/form-controls";
+import { Alert } from "@/components/ui/alert";
+
+const DynamicLocationMap = dynamic(
+  () => import("@/components/citizen/location-map"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-64 items-center justify-center rounded-md border border-border bg-muted/40 text-sm text-muted-foreground">
+        Loading interactive map…
+      </div>
+    ),
+  }
+);
+
+export interface LocationValue {
+  latitude: number;
+  longitude: number;
+  source: "gps" | "manual";
+  accuracy_m: number | null;
+}
+
+export function LocationPicker({
+  city,
+  value,
+  onChange,
+  error,
+  locating,
+  setLocating,
+}: {
+  city: "durgapur" | "bardhaman";
+  value: LocationValue;
+  onChange: (next: LocationValue) => void;
+  error?: string;
+  locating: boolean;
+  setLocating: (value: boolean) => void;
+}) {
+  const generation = useRef(0);
+  useEffect(() => () => { generation.current++; }, []);
+  const [gpsStatus, setGpsStatus] = useState<string | null>(null);
+  const [gpsWarning, setGpsWarning] = useState<string | null>(null);
+  const center = CITY_CENTERS[city];
+
+  const position = Location.safeParse(value).success
+    ? { lat: value.latitude, lng: value.longitude }
+    : center;
+
+  function handleUseGps() {
+    const request = ++generation.current;
+    setGpsStatus(null);
+    setGpsWarning(null);
+    setLocating(true);
+
+    function fallback(reason: string) {
+      if (generation.current !== request) return;
+      setLocating(false);
+      setGpsWarning(`GPS unavailable (${reason}). Use the manual pin or enter coordinates.`);
+      onChange({ ...value, source: "manual", accuracy_m: null });
+    }
+
+    try {
+      if (!navigator.geolocation) return fallback("unsupported browser");
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          if (generation.current !== request) return;
+          const fix = Location.safeParse({
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            source: "gps",
+            accuracy_m: coords.accuracy,
+          });
+          if (!fix.success) return fallback("invalid coordinates or accuracy");
+          setLocating(false);
+          onChange(fix.data);
+          setGpsStatus(`GPS fix captured (±${coords.accuracy} m accuracy). Click the map to switch to a manual pin if needed.`);
+        },
+        err => fallback(err.message || "permission denied"),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    } catch {
+      fallback("location access denied");
+    }
+  }
+
+  function handleManualPick(lat: number, lng: number) {
+    generation.current++;
+    setLocating(false);
+    setGpsStatus(null);
+    setGpsWarning(null);
+    onChange({
+      latitude: lat,
+      longitude: lng,
+      source: "manual",
+      accuracy_m: null,
+    });
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-0.5">
+          <span className="text-sm font-medium text-foreground">
+            Hazard location
+          </span>
+          <p className="text-xs text-muted-foreground">
+            Reference pin only — map does not auto-detect municipal wards. Select
+            your ward manually above.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleUseGps}
+          disabled={locating}
+        >
+          <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
+          {locating ? "Getting GPS…" : "Use GPS location"}
+        </Button>
+      </div>
+
+      {gpsStatus && <Alert variant="success">{gpsStatus}</Alert>}
+      {gpsWarning && <Alert variant="warning">{gpsWarning}</Alert>}
+
+      <DynamicLocationMap
+        center={position}
+        position={position}
+        onPick={handleManualPick}
+      />
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="space-y-1">
+          <Label htmlFor="loc-lat">Latitude</Label>
+          <Input
+            id="loc-lat"
+            type="number"
+            step="any"
+            value={Number.isFinite(value.latitude) ? value.latitude : ""}
+            aria-describedby={error ? "location-error" : undefined}
+            onChange={e => handleManualPick(e.target.valueAsNumber, value.longitude)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="loc-lng">Longitude</Label>
+          <Input
+            id="loc-lng"
+            type="number"
+            step="any"
+            value={Number.isFinite(value.longitude) ? value.longitude : ""}
+            aria-describedby={error ? "location-error" : undefined}
+            onChange={e => handleManualPick(value.latitude, e.target.valueAsNumber)}
+          />
+        </div>
+        <div className="space-y-1">
+          <span className="text-sm font-medium">Source / accuracy</span>
+          <div
+            id="loc-source"
+            className="flex h-10 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 text-xs font-medium text-foreground"
+          >
+            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+            {value.source === "gps"
+              ? `GPS (±${value.accuracy_m ?? "?"} m)`
+              : "Manual pin (accuracy: null)"}
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <p id="location-error" role="alert" className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
