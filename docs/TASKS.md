@@ -1,7 +1,7 @@
 # Tasks and ownership
 Stage A lead: schema, seed, private storage, demo auth, scoped reads, contracts, stubs, fixture, CI, docs, check evidence. Gemini G1–G7 in GEMINI.md.
 
-## Stage B reserved for lead
+## Stage B scope (see STAGE_B.md for validation)
 - P0: media upload/download with actual existence, ownership, MIME signature, limits and orphan cleanup. Report creation + approval atomic, idempotent routing (fallback unassigned).
 - P0: assignment, ack/start/update, proof submission + independent verification and closure; transitions locked and auditable. Ticket detail read scope. Receipt retry and race tests.
 - P1: citizen complaints/reopen, verifier reopening, supervisor escalation, admin upserts, scheduled and manual escalation with source and run record. Define supervisor access on escalation/complaint; no department crossover.

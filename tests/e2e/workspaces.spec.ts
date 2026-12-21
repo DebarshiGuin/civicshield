@@ -251,3 +251,23 @@ test("mobile role screens keep controls accessible, with no duplicate reopen or 
   }
   expect(errors).toEqual([]);
 });
+
+test("supervisor sees complaint-only tickets but can move only escalated active work", async ({ page }) => {
+  await signIn(page, "supervisor");
+  const complaint = { ...uiTickets[2], escalated: false };
+  const overdue = { ...uiTickets[0], escalated: true };
+  await page.route("**/api/catalog", r => r.fulfill({ json: { data: uiCatalog } }));
+  await page.route("**/api/tickets", r => r.fulfill({ json: { data: [complaint, overdue] } }));
+  for (const ticket of [complaint, overdue]) {
+    await page.route("**/api/tickets/" + ticket.id, r => r.fulfill({
+      json: { data: { ...uiTicketDetails[ticket.id], ticket } },
+    }));
+  }
+  await page.goto("/supervisor");
+  await expect(page.getByText("Citizen complaints (1)")).toBeVisible();
+  const move = page.getByRole("button", { name: "Reassign ticket" });
+  await expect(move).toHaveCount(0);
+  await page.getByRole("button", { name: /Assigned/ }).click();
+  await expect(move).toBeVisible();
+  await expect(page.locator("select option", { hasText: "Demo Roads" })).toHaveCount(0);
+});

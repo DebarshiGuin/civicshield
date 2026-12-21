@@ -1,3 +1,13 @@
+import { Id, TicketDetail } from "@/lib/contracts";
 import { actor } from "@/lib/server/session";
-import { guard,fail } from "@/lib/server/http";
-export function GET(){return guard(async()=>{await actor();return fail("NOT_IMPLEMENTED","Detail reserved for Stage B");});}
+import { fail, guard, ok } from "@/lib/server/http";
+import { rpc } from "@/lib/server/db";
+
+export function GET(_req: Request, ctx: RouteContext<"/api/tickets/[id]">) {
+  return guard(async () => {
+    const user = await actor();
+    const id = Id.safeParse((await ctx.params).id);
+    if (!id.success) return fail("BAD_REQUEST", "Invalid ticket ID");
+    return ok(TicketDetail.parse(await rpc("civic_tickets", { subject_id: user.id, target: id.data })));
+  });
+}

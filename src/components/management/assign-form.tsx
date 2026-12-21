@@ -16,18 +16,24 @@ export function canAssign(ticket: Ticket) {
   return transitions.assign.from.some(status => status === ticket.status);
 }
 
+export function canReassign(ticket: Ticket) {
+  return ticket.escalated && ["assigned", "acknowledged", "in_progress"].includes(ticket.status);
+}
+
 export function ManualAssignForm({
+  reassign = false,
   ticket,
   departments,
   preview,
   onAssigned,
 }: {
+  reassign?: boolean;
   ticket: Ticket;
   departments: Catalog["departments"];
   preview: boolean;
   onAssigned: () => void;
 }) {
-  const activeDepts = departments.filter((d) => d.active);
+  const activeDepts = departments.filter(d => d.active && d.id !== ticket.department_id);
   const { getRequestId, reset } = useRequestId();
 
   const [departmentId, setDepartmentId] = useState(
@@ -43,7 +49,7 @@ export function ManualAssignForm({
   );
   const [notice, setNotice] = useState<string | null>(null);
 
-  if (!canAssign(ticket)) return null;
+  if (!(reassign ? canReassign(ticket) : canAssign(ticket))) return null;
   if (!activeDepts.length) return <p role="status">No active departments available.</p>;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -137,7 +143,7 @@ export function ManualAssignForm({
       </div>
       <Button type="submit" size="sm" disabled={submitting || activeDepts.length === 0}>
         <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-        {submitting ? "Assigning…" : "Assign manually"}
+        {submitting ? "Assigning…" : reassign ? "Reassign ticket" : "Assign manually"}
       </Button>
     </form>
   );

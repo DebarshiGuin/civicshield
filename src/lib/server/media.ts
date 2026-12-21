@@ -1,0 +1,69 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { MAX_IMAGE_BYTES, Upload, type Identity } from "@/lib/contracts";
+import { db, rpc } from "./db";
+import { ApiError, bounded } from "./http";
+import { imageType } from "./image";
+
+const bucket = "civicshield-media";
+
+// Mark rows unusable under lock first. A failed cleanup can safely be retried.
+async function cleanup(subject: string, failed: string | null) {
+  try {
+    const rows = z.array(z.object({ id: z.uuid(), object_key: z.string() })).parse(
+      await rpc("civic_retire", { subject_id: subject, failed_id: failed })
+    );
+    if (!rows.length) return;
+    const client = db();
+    const { error } = await client.storage.from(bucket).remove(rows.map(row => row.object_key));
+    if (error) throw error;
+    const deleted = await client.from("media").delete().eq("uploader_id", subject)
+      .eq("retiring", true).in("id", rows.map(row => row.id));
+    if (deleted.error) throw deleted.error;
+  } catch {
+    console.warn("Media cleanup deferred");
+  }
+}
+
+export async function upload(req: Request, user: Identity) {
+  if (user.role !== "staff" && user.role !== "citizen") throw new ApiError("FORBIDDEN", "Role cannot upload");
+  const type = req.headers.get("content-type") ?? "";
+  const invalid = new ApiError("BAD_REQUEST", "Expected multipart purpose, ticket_id and one image");
+  if (!/^multipart\/form-data\s*;/i.test(type)) throw invalid;
+  const bytes = await bounded(req, MAX_IMAGE_BYTES + 65536);
+  const form = await new Response(bytes, { headers: { "Content-Type": type } })
+    .formData().catch(() => { throw invalid; });
+  const target = form.get("ticket_id");
+  const file = form.get("file");
+  const parsed = Upload.safeParse({ purpose: form.get("purpose"), ticket_id: target === "" ? null : target });
+  if ([...form].length !== 3 || !form.has("ticket_id") || !(file instanceof File) || !parsed.success) throw invalid;
+  const { purpose, ticket_id } = parsed.data;
+  if ((purpose === "report") !== (user.role === "citizen")) throw new ApiError("FORBIDDEN", "Wrong upload purpose");
+  if (file.size > MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE", "Maximum photo size is 3 MiB");
+  const data = new Uint8Array(await file.arrayBuffer());
+  if (imageType(data) !== file.type) throw new ApiError("UNSUPPORTED_MEDIA", "Expected a matching JPEG, PNG or WebP signature");
+
+  const id = randomUUID();
+  const path = z.string().parse(await rpc("civic_reserve", {
+    subject_id: user.id, media_id: id, usage_type: purpose, target: ticket_id,
+    mime: file.type, bytes_count: file.size,
+  }));
+  try {
+    const result = await db().storage.from(bucket).upload(path, data, { upsert: false, contentType: file.type });
+    if (result.error) throw result.error;
+  } catch {
+    await cleanup(user.id, id);
+    throw new ApiError("UNAVAILABLE", "Photo upload failed");
+  }
+  await cleanup(user.id, null);
+  return { id };
+}
+
+export async function signedLink(user: Identity, id: string) {
+  const path = z.string().parse(await rpc("civic_media_key", { subject_id: user.id, media_id: id }));
+  const expires_at = new Date(Date.now() + 60000).toISOString();
+  const { data, error } = await db().storage.from(bucket).createSignedUrl(path, 60);
+  if (error) throw new ApiError("UNAVAILABLE", "Cannot issue media link");
+  return { url: data.signedUrl, expires_at };
+}

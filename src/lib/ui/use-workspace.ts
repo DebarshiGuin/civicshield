@@ -47,7 +47,9 @@ export function useQueue({ identity, preview }: WorkspaceProps) {
   return {
     tickets: role === "staff"
       ? tickets.filter(t => identity.department_id && t.department_id === identity.department_id)
-      : role === "supervisor" ? tickets.filter(t => t.escalated) : tickets,
+      : role === "supervisor" && preview
+        ? tickets.filter(t => t.escalated || getPreviewDetail(t.id)?.complaints.length)
+        : tickets,
     reports: (queue?.reports ?? []).filter(r => role !== "citizen" || r.citizen_id === identity.id),
     catalog: queue?.catalog ?? null,
     error: response && "error" in response ? response.error : null,
@@ -80,7 +82,7 @@ export function useTicketDetail(id: string | null, { preview, identity }: Worksp
     detail.ticket.id !== id ||
     (identity.role === "citizen" && detail.report.citizen_id !== identity.id) ||
     (identity.role === "staff" && detail.ticket.department_id !== identity.department_id) ||
-    (identity.role === "supervisor" && !detail.ticket.escalated) ||
+    (identity.role === "supervisor" && !detail.ticket.escalated && !detail.complaints.length) ||
     [detail.events, detail.proofs, detail.complaints, detail.escalations, detail.reopen_requests]
       .some(rows => rows.some(row => row.ticket_id !== id))
   );

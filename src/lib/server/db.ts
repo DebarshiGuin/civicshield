@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { Identity, Report, Ticket, Catalog, type Identity as Actor } from "@/lib/contracts";
 import { config } from "./config";
 import { ApiError } from "./http";
-function db() { const c=config();return createClient(c.url,c.key,{auth:{persistSession:false,autoRefreshToken:false}}); }
+export function db() { const c=config();return createClient(c.url,c.key,{auth:{persistSession:false,autoRefreshToken:false}}); }
 const identityColumns="id,handle,name,role,department_id";
 export async function findIdentity(value:string, by:"id"|"handle") {
   const {data,error}=await db().from("demo_identities").select(identityColumns).eq(by,value).eq("active",true).maybeSingle();
@@ -11,7 +11,6 @@ export async function findIdentity(value:string, by:"id"|"handle") {
   return data?Identity.parse(data):null;
 }
 const reportColumns="id,citizen_id,city,ward,category,description,latitude,longitude,source,accuracy_m,photo_id,status,review_reason,created_at";
-const ticketColumns="id,hazard_id,department_id,priority,status,assigned_at,ack_due_at,resolve_due_at,acknowledged_at,closed_at,escalated,created_at";
 export async function listReports(actor:Actor){
   if(!["citizen","verifier"].includes(actor.role))throw new ApiError("FORBIDDEN","Role cannot list reports");
   let query=db().from("reports").select(reportColumns);
@@ -20,22 +19,30 @@ export async function listReports(actor:Actor){
   if(error)throw new ApiError("UNAVAILABLE","Report lookup failed");
   return Report.array().parse(data);
 }
-export async function listTickets(actor:Actor){
-  if(actor.role==="citizen") {
-    const {data,error}=await db().from("tickets").select(ticketColumns+",hazards!inner(reports!inner(citizen_id))").eq("hazards.reports.citizen_id",actor.id).order("created_at",{ascending:false}).limit(100);
-    if(error)throw new ApiError("UNAVAILABLE","Ticket lookup failed");
-    return Ticket.array().parse(data);
+const messages = {
+  UNAUTHENTICATED: "Sign in required",
+  FORBIDDEN: "Role cannot perform this action",
+  NOT_FOUND: "Record or evidence not found",
+  CONFLICT: "Conflicting operation or ticket state. Refresh before retrying.",
+  BAD_REQUEST: "Invalid workflow input",
+} as const;
+
+export async function rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await db().rpc(name, args);
+  if (!error) return data;
+  if (error.code === "P0001" && Object.hasOwn(messages, error.message)) {
+    const code = error.message as keyof typeof messages;
+    throw new ApiError(code, messages[code]);
   }
-  let query=db().from("tickets").select(ticketColumns);
-  if(actor.role==="staff"){
-    if(!actor.department_id)throw new ApiError("FORBIDDEN","No department");
-    query=query.eq("department_id",actor.department_id);
-  }
-  if(actor.role==="supervisor")query=query.eq("escalated",true);
-  const {data,error}=await query.order("created_at",{ascending:false}).limit(100);
-  if(error)throw new ApiError("UNAVAILABLE","Ticket lookup failed");
-  return Ticket.array().parse(data);
+  if (["23505", "40001", "40P01"].includes(error.code)) throw new ApiError("CONFLICT", messages.CONFLICT);
+  if (["23514", "22P02", "23502"].includes(error.code)) throw new ApiError("BAD_REQUEST", messages.BAD_REQUEST);
+  throw new ApiError("UNAVAILABLE", "Database operation unavailable");
 }
+
+export async function listTickets(actor: Actor) {
+  return Ticket.array().parse(await rpc("civic_tickets", { subject_id: actor.id, target: null }));
+}
+
 export async function getCatalog(actor:Actor){
   const client=db();
   const departments=await client.from("departments").select("id,name,active").order("name");
