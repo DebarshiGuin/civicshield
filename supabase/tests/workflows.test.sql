@@ -1,0 +1,60 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select no_plan();
+
+select ok(not has_function_privilege('anon','public.civic_workflow(uuid,text,uuid,jsonb)','execute'),'anonymous workflow denied');
+select ok(not has_function_privilege('authenticated','public.civic_media_key(uuid,uuid)','execute'),'storage lookup server only');
+select ok(not has_schema_privilege('service_role','civic_private','USAGE'),'scheduler internals inaccessible');
+select ok(not has_table_privilege('service_role','public.ticket_events','UPDATE'),'immutable events');
+select ok(exists(select from cron.job where jobname='civicshield-deadlines' and active),'cron enabled');
+
+create function pg_temp.who(h text) returns uuid language sql as
+  $$ select id from demo_identities where handle=h $$;
+create function pg_temp.act(h text, operation text, payload jsonb) returns jsonb language sql as
+  $$ select civic_workflow(pg_temp.who(h),operation,'50000000-0000-4000-8000-000000000001',payload) $$;
+create function pg_temp.start_body() returns jsonb language sql as
+  $$ select jsonb_build_object('request_id',gen_random_uuid(),'action','start','description','Synthetic work') $$;
+
+select throws_ok($$select pg_temp.act('citizen','work',pg_temp.start_body())$$,'P0001','FORBIDDEN','role checked in transaction');
+select throws_ok($$select pg_temp.act('drainage','work',pg_temp.start_body())$$,'P0001','NOT_FOUND','department isolation');
+select throws_ok($$select pg_temp.act('roads','work',pg_temp.start_body())$$,'P0001','CONFLICT','cannot start before ack');
+select throws_ok($$select civic_tickets(pg_temp.who('citizen2'),'50000000-0000-4000-8000-000000000001')$$,
+  'P0001','NOT_FOUND','unrelated citizen denied');
+select throws_ok($$select civic_manage(pg_temp.who('supervisor'),'scheduler','{}')$$,'P0001','FORBIDDEN','only admin may run manually');
+select throws_ok($$select pg_temp.act('verifier','reportReview',jsonb_build_object('request_id',gen_random_uuid(),
+  'decision','approve','reason','  '))$$,'P0001','BAD_REQUEST','blank review rejected');
+select is((select count(*)::int from operation_receipts),0,'failed transitions do not leave receipts');
+
+create temp table fixture as select pg_temp.start_body() || '{"action":"acknowledge"}'::jsonb as body;
+select is(pg_temp.act('roads','work',(select body from fixture))->>'status','acknowledged','acknowledge');
+select is(pg_temp.act('roads','work',pg_temp.start_body())->>'status','in_progress','start');
+select is(pg_temp.act('roads','work',(select body from fixture))->>'status','acknowledged','retry returns original receipt');
+select is((select count(*)::int from ticket_events where kind='acknowledged'),1,'exactly one ack');
+select throws_ok($$select pg_temp.act('roads','work',(select body from fixture)||'{"action":"update"}'::jsonb)$$,
+  'P0001','CONFLICT','cannot reuse request with changed operation body');
+select throws_ok($$select pg_temp.act('roads','proofSubmit',jsonb_build_object('request_id',gen_random_uuid(),
+  'photo_id',gen_random_uuid(),'description','Repair'))$$,'P0001','NOT_FOUND','no proof without evidence');
+select throws_ok($$select pg_temp.act('citizen','reopen',jsonb_build_object('request_id',gen_random_uuid(),
+  'reason','Persisting'))$$,'P0001','CONFLICT','cannot reopen active ticket');
+
+-- Force an independent cycle even if the minute-based cron fired after seed.
+update tickets set cycle=11,escalated=false;
+select is(civic_manage(pg_temp.who('admin'),'scheduler','{}')->>'escalations_created','2','late ack and overdue resolution count');
+select is(civic_private.escalate(null)->>'escalations_created','0','cron deduplicates manual work');
+select is((select count(*)::int from escalations where cycle=11),2,'one per deadline');
+select ok((select escalated and status='in_progress' from tickets),'escalation independent of status');
+select is(pg_temp.act('supervisor','assign',jsonb_build_object('request_id',gen_random_uuid(),
+ 'reason','Drainage needed','priority','medium','department_id',(select department_id from demo_identities where handle='drainage')))
+ ->>'status','assigned','supervisor can move escalated work');
+select ok((select cycle=12 and not escalated and acknowledged_at is null from tickets),'fresh cycle after move');
+select throws_ok($$select pg_temp.act('roads','work',pg_temp.start_body())$$,'P0001','NOT_FOUND','previous staff loses access');
+update tickets set assigned_at=now()-interval '10 days',ack_due_at=now()-interval '9 days',
+ resolve_due_at=now()-interval '3 days', acknowledged_at=now()-interval '9 days',
+ closed_at=now()-interval '1 day',status='closed';
+select is(civic_private.escalate(null)->>'escalations_created','1','late closure counts but exact ack does not');
+select ok(exists(select from escalations where cycle=12 and source='cron' and deadline_kind='resolution'),'cron source persisted');
+select ok(exists(select from scheduler_runs where source='manual' and actor_id=pg_temp.who('admin') and finished_at is not null),'manual run persisted');
+select is((select count(*)::int from generate_series(1,13) where civic_login_allowed('roads')),12,'durable per-handle throttle');
+select * from finish();
+rollback;
