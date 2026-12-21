@@ -1,0 +1,136 @@
+"use client";
+
+import React, { useState } from "react";
+import { UserCheck } from "lucide-react";
+import { Assign, type Catalog, type Ticket } from "@/lib/contracts";
+import { PRIORITY_LABELS } from "@/lib/ui/format";
+import { postJson } from "@/lib/ui/api";
+import { useRequestId } from "@/lib/ui/request-id";
+import { ApiErrorBanner } from "@/components/shared/status";
+import { Button } from "@/components/ui/button";
+import { Label, Select, Textarea } from "@/components/ui/form-controls";
+import { Alert } from "@/components/ui/alert";
+
+export function ManualAssignForm({
+  ticket,
+  departments,
+  preview,
+  onAssigned,
+}: {
+  ticket: Ticket;
+  departments: Catalog["departments"];
+  preview: boolean;
+  onAssigned: () => void;
+}) {
+  const activeDepts = departments.filter((d) => d.active);
+  const { getRequestId, reset } = useRequestId();
+
+  const [departmentId, setDepartmentId] = useState(
+    ticket.department_id ?? activeDepts[0]?.id ?? ""
+  );
+  const [priority, setPriority] = useState<"low" | "medium" | "high">(
+    ticket.priority
+  );
+  const [reason, setReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<{ code: string; message: string } | null>(
+    null
+  );
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const sig = `assign:${ticket.id}:${departmentId}:${priority}:${reason.trim()}`;
+    const parsed = Assign.safeParse({
+      request_id: getRequestId(sig),
+      department_id: departmentId,
+      priority,
+      reason: reason.trim(),
+    });
+    if (!parsed.success) {
+      setError({
+        code: "BAD_REQUEST",
+        message:
+          parsed.error.issues[0]?.message ??
+          "Select an active department, priority, and enter a reason (3+ chars).",
+      });
+      return;
+    }
+    if (preview) {
+      setNotice(
+        `Synthetic preview only: validated manual assignment for ticket ${ticket.id.slice(0, 8)} (${priority}). Not persisted.`
+      );
+      return;
+    }
+    setSubmitting(true);
+    const res = await postJson<Ticket>(`tickets/${ticket.id}/assign`, parsed.data);
+    setSubmitting(false);
+    if ("error" in res) {
+      setError(res.error);
+      return;
+    }
+    reset();
+    setReason("");
+    setNotice(`Assigned ticket to selected department (${res.data.status}).`);
+    onAssigned();
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3">
+      {notice && <Alert variant="info">{notice}</Alert>}
+      {error && <ApiErrorBanner error={error} context="Assignment failed" />}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor={`assign-dept-${ticket.id}`}>Department</Label>
+          <Select
+            id={`assign-dept-${ticket.id}`}
+            value={departmentId}
+            onChange={(e) => setDepartmentId(e.target.value)}
+            disabled={activeDepts.length === 0 || submitting}
+          >
+            {activeDepts.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`assign-priority-${ticket.id}`}>Priority</Label>
+          <Select
+            id={`assign-priority-${ticket.id}`}
+            value={priority}
+            onChange={(e) =>
+              setPriority(e.target.value as "low" | "medium" | "high")
+            }
+            disabled={submitting}
+          >
+            {Object.entries(PRIORITY_LABELS).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor={`assign-reason-${ticket.id}`}>
+          Assignment reason (required)
+        </Label>
+        <Textarea
+          id={`assign-reason-${ticket.id}`}
+          placeholder="Document why this ticket is being manually assigned…"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          disabled={submitting}
+        />
+      </div>
+      <Button type="submit" size="sm" disabled={submitting || activeDepts.length === 0}>
+        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+        {submitting ? "Assigning…" : "Assign manually"}
+      </Button>
+    </form>
+  );
+}
