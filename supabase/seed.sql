@@ -1,0 +1,25 @@
+-- Isolated synthetic demo data only. Apply once on a clean database or reset locally.
+begin;
+insert into public.departments(id,name) values
+ ('10000000-0000-4000-8000-000000000001','Demo Roads'),('10000000-0000-4000-8000-000000000002','Demo Drainage'),('10000000-0000-4000-8000-000000000003','Demo Electrical');
+insert into public.demo_identities(id,handle,name,role,department_id) values
+ ('20000000-0000-4000-8000-000000000001','citizen','Demo Citizen','citizen',null),
+ ('20000000-0000-4000-8000-000000000002','citizen2','Other Demo Citizen','citizen',null),
+ ('20000000-0000-4000-8000-000000000003','verifier','Demo Verifier','verifier',null),
+ ('20000000-0000-4000-8000-000000000004','roads','Demo Roads Staff','staff','10000000-0000-4000-8000-000000000001'),
+ ('20000000-0000-4000-8000-000000000005','drainage','Demo Drainage Staff','staff','10000000-0000-4000-8000-000000000002'),
+ ('20000000-0000-4000-8000-000000000006','supervisor','Demo Supervisor','supervisor',null),
+ ('20000000-0000-4000-8000-000000000007','admin','Demo Admin','admin',null);
+insert into public.routing_rules(city,ward,category,department_id)
+select city, 'demo-1', category, department_id from (values ('durgapur'::public.city),('bardhaman'::public.city)) c(city)
+cross join (values ('pothole'::public.category,'10000000-0000-4000-8000-000000000001'::uuid),('manhole','10000000-0000-4000-8000-000000000002'),('drain','10000000-0000-4000-8000-000000000002'),('wiring','10000000-0000-4000-8000-000000000003')) r(category,department_id);
+insert into public.deadline_rules values ('low',48,336),('medium',24,168),('high',4,24);
+-- Seeded historical overdue case has no photo. Clearly labeled fixture; live submissions must have real media.
+insert into public.reports(id,citizen_id,request_id,city,ward,category,description,latitude,longitude,source,status,reviewed_by,review_reason,reviewed_at,created_at) values
+ ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','durgapur','demo-1','pothole','Synthetic overdue example (no photo).',23.52,87.31,'manual','approved','20000000-0000-4000-8000-000000000003','Demo seed',now()-interval '8 days',now()-interval '9 days');
+insert into public.hazards(id,original_report_id,city,ward,category,location)
+select '40000000-0000-4000-8000-000000000001',id,city,ward,category,location from public.reports where id='30000000-0000-4000-8000-000000000001';
+insert into public.tickets(id,hazard_id,department_id,priority,status,assigned_at,ack_due_at,resolve_due_at,created_at) values
+ ('50000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','medium','assigned',now()-interval '8 days',now()-interval '7 days',now()-interval '1 day',now()-interval '8 days');
+insert into public.ticket_events(ticket_id,actor_id,kind,description,created_at) values ('50000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000003','assigned','Synthetic overdue ticket',now()-interval '8 days');
+commit;
