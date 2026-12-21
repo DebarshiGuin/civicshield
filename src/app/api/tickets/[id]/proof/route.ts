@@ -1,2 +1,2 @@
-import { pending } from "@/lib/server/pending";
-export const POST = pending("proofSubmit");
+import { mutation } from "@/lib/server/workflow";
+export const POST = mutation("proofSubmit");
