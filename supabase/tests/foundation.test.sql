@@ -1,0 +1,16 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path=public,extensions;
+select plan(10);
+select has_table('public','reports','reports table exists');
+select has_table('public','hazards','hazards table exists');
+select has_table('public','tickets','tickets table exists');
+select is((select count(*)::int from public.demo_identities),7,'demo identities seeded');
+select is((select count(*)::int from public.tickets where ack_due_at<now() and resolve_due_at<now()),1,'seed overdue');
+select is((select resolve_hours from public.deadline_rules where priority='medium'),168,'medium deadline');
+select ok(not has_table_privilege('anon','public.reports','SELECT'),'anon denied');
+select ok(not has_table_privilege('authenticated','public.tickets','SELECT'),'authenticated denied');
+select ok((select relrowsecurity from pg_class where oid='public.reports'::regclass),'RLS enabled');
+select ok((select not public from storage.buckets where id='civicshield-media'),'private bucket');
+select * from finish();
+rollback;
