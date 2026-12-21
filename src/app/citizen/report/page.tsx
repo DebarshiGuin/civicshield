@@ -169,6 +169,7 @@ function ReportFormContent({ preview }: WorkspaceProps) {
       resetRequestId();
       setUploadedPhotoId(null);
       setPhoto(null);
+      setValue("description", "", { shouldValidate: false });
     } finally {
       setSubmitting(false);
     }

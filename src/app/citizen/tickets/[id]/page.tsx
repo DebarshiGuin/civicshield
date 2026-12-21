@@ -20,6 +20,7 @@ import {
   EscalationBadge,
   LoadingState,
   PriorityBadge,
+  ReportStatusBadge,
   TicketStatusBadge,
   TimestampText,
 } from "@/components/shared/status";
@@ -224,6 +225,94 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
 
                 <Card>
                   <CardHeader>
+                    <CardTitle>Repair proofs ({detail.proofs.length})</CardTitle>
+                    <CardDescription>
+                      Submitted by department staff and reviewed independently by
+                      a verifier.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {detail.proofs.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        No repair proofs have been submitted yet.
+                      </p>
+                    ) : (
+                      detail.proofs.map((proof) => (
+                        <div
+                          key={proof.id}
+                          className="space-y-2 rounded-md border border-border bg-muted/20 p-3.5 text-sm"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                              Proof: <CopyId id={proof.id} label="proof ID" />
+                            </span>
+                            <ReportStatusBadge status={proof.status} />
+                          </div>
+                          <p className="text-foreground break-words">
+                            {proof.description}
+                          </p>
+                          <MediaPreviewButton
+                            mediaId={proof.media_id}
+                            label="Load repair proof photo"
+                            preview={preview}
+                          />
+                          {proof.review_reason && (
+                            <p className="text-xs text-muted-foreground">
+                              <span className="font-medium text-foreground">
+                                Verifier note:
+                              </span>{" "}
+                              {proof.review_reason}
+                            </p>
+                          )}
+                          <TimestampText
+                            value={proof.created_at}
+                            className="block text-xs text-muted-foreground"
+                          />
+                        </div>
+                      ))
+                    )}
+                  </CardContent>
+                </Card>
+
+                {detail.escalations.length > 0 && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>
+                        Deadline escalations ({detail.escalations.length})
+                      </CardTitle>
+                      <CardDescription>
+                        Escalations record missed SLA deadlines separately from
+                        work status.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                      {detail.escalations.map((esc) => (
+                        <div
+                          key={esc.id}
+                          className="space-y-1 rounded-md border border-red-200 bg-red-50/40 p-3 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="danger">
+                              {esc.deadline_kind.toUpperCase()} · cycle {esc.cycle}
+                            </Badge>
+                            <Badge
+                              variant={esc.source === "manual" ? "warning" : "info"}
+                            >
+                              source: {esc.source}
+                            </Badge>
+                          </div>
+                          <p className="text-muted-foreground">
+                            Due: <TimestampText value={esc.due_at} /> · Recorded:{" "}
+                            <TimestampText value={esc.created_at} />
+                          </p>
+                        </div>
+                      ))}
+                    </CardContent>
+                  </Card>
+                )}
+
+                <Card>
+                  <CardHeader>
                     <CardTitle>Chronological audit timeline</CardTitle>
                     <CardDescription>
                       Displayed in your local timezone; hover any timestamp for
@@ -251,7 +340,11 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    {complaintMsg && <Alert variant="info">{complaintMsg}</Alert>}
+                    {complaintMsg && (
+                      <Alert variant={preview ? "info" : "success"}>
+                        {complaintMsg}
+                      </Alert>
+                    )}
                     {complaintError && (
                       <ApiErrorBanner error={complaintError} context="Complaint failed" />
                     )}
@@ -315,7 +408,11 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                       <p role="status">A reopen request is awaiting review.</p>
                     ) : (
                       <>
-                        {reopenMsg && <Alert variant="info">{reopenMsg}</Alert>}
+                        {reopenMsg && (
+                          <Alert variant={preview ? "info" : "success"}>
+                            {reopenMsg}
+                          </Alert>
+                        )}
                         {reopenError && (
                           <ApiErrorBanner error={reopenError} context="Reopen failed" />
                         )}

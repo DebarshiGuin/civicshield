@@ -67,18 +67,19 @@ export default function Home() {
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
         <section className="max-w-3xl">
-          <Badge variant="neutral">Academic demonstration · Stage A foundation</Badge>
+          <Badge variant="success">CivicShield v0.1 · Academic demonstration</Badge>
           <h1 className="mt-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
             CivicShield
           </h1>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            Academic demonstration · Stage A foundation. Geospatial hazard-reporting
-            and verification workflow using synthetic data for Durgapur and
-            Bardhaman. No municipal or government affiliation is claimed.
+            Geospatial hazard-reporting, independent verification, and SLA
+            escalation workflow using synthetic data for Durgapur and Bardhaman.
+            No municipal or government affiliation is claimed.
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Sign in to save reports and track repairs. Synthetic preview screens use
-            sample records and do not save changes.
+            Sign in with a demo handle to persist reports, photos, reviews, and
+            escalations. Explicit preview links use local sample records and
+            never save changes.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link href="/login" className={buttonVariants({ size: "lg" })}>
@@ -92,6 +93,34 @@ export default function Home() {
               Open synthetic UI preview
             </Link>
           </div>
+        </section>
+
+        <section
+          className="mt-10 rounded-lg border border-border bg-surface p-4 sm:p-5"
+          aria-labelledby="lifecycle-heading"
+        >
+          <h2
+            id="lifecycle-heading"
+            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+          >
+            End-to-end accountability flow
+          </h2>
+          <ol className="mt-3 grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-5">
+            {[
+              "1. Report + photo",
+              "2. Independent review",
+              "3. Route & repair work",
+              "4. Proof verification",
+              "5. SLA & reopen loop",
+            ].map((step) => (
+              <li
+                key={step}
+                className="rounded-md border border-border/70 bg-muted/40 px-3 py-2 font-medium text-foreground"
+              >
+                {step}
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section className="mt-12" aria-labelledby="workspaces-heading">
@@ -134,8 +163,8 @@ export default function Home() {
       </main>
 
       <footer className="border-t border-border bg-surface px-4 py-4 text-center text-xs text-muted-foreground">
-        CivicShield v0.1 · Academic demonstration only · Synthetic data for Durgapur
-        &amp; Bardhaman.
+        CivicShield v0.1 · Academic demonstration built on the Stage A
+        foundation · Synthetic data for Durgapur &amp; Bardhaman.
       </footer>
     </div>
   );

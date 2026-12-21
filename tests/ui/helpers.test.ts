@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  formatBytes,
   formatTimestamp,
+  formatUtc,
   isOverdue,
   isPreviewParam,
   shortId,
@@ -22,6 +24,11 @@ describe("UI format & validation helpers", () => {
   it("shortens UUID references and formats UTC timestamps safely", () => {
     expect(shortId("50000000-0000-4000-8000-000000000001")).toBe("50000000");
     expect(formatTimestamp(null)).toBe("—");
+    expect(formatUtc(null)).toBe("—");
+    expect(formatUtc("2026-12-13T09:00:00Z")).toBe("2026-12-13 09:00:00 UTC");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(2048)).toBe("2.0 KiB");
+    expect(formatBytes(2 * 1024 * 1024)).toBe("2.00 MiB");
     const formatted = formatTimestamp("2026-12-13T09:00:00Z");
     expect(formatted).toContain("2026");
   });
@@ -50,10 +57,25 @@ describe("UI format & validation helpers", () => {
 
   it("handles preview query param explicitly", () => {
     expect(isPreviewParam("1")).toBe(true);
+    expect(isPreviewParam("true")).toBe(true);
     expect(isPreviewParam("0")).toBe(false);
     expect(isPreviewParam(null)).toBe(false);
     expect(withPreview("/citizen", true)).toBe("/citizen?preview=1");
+    expect(withPreview("/citizen?tab=all", true)).toBe("/citizen?tab=all&preview=1");
     expect(withPreview("/citizen", false)).toBe("/citizen");
+  });
+
+  it("returns null on extractError for valid data payloads", () => {
+    expect(extractError({ data: { ok: true } })).toBeNull();
+    const authMeta = extractError({
+      error: { code: "UNAUTHENTICATED", message: "Sign in required" },
+    });
+    expect(authMeta?.isAuthError).toBe(true);
+    expect(authMeta?.isPending).toBe(false);
+    const unavailMeta = extractError({
+      error: { code: "UNAVAILABLE", message: "Demo disabled" },
+    });
+    expect(unavailMeta?.isUnavailable).toBe(true);
   });
 });
 

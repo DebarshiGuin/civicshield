@@ -10,6 +10,7 @@ import {
   EscalationBadge,
   LoadingState,
   PriorityBadge,
+  StatGrid,
   TicketStatusBadge,
   TimestampText,
 } from "@/components/shared/status";
@@ -23,7 +24,7 @@ function StaffContent(props: WorkspaceProps) {
   const [choice, setSelectedId] = useState<string | null>(null);
   const selected = tickets.find(t => t.id === choice) ?? tickets[0];
   const selectedId = selected?.id ?? null;
-  const { detail, error: detailError } = useTicketDetail(selectedId, props, revision);
+  const { detail, loading: detailLoading, error: detailError } = useTicketDetail(selectedId, props, revision);
   const selectedTicket = detail?.ticket ?? selected;
 
   return (
@@ -57,7 +58,24 @@ function StaffContent(props: WorkspaceProps) {
               description="Once a verifier approves and routes a hazard report to your department, it will appear here."
             />
           ) : (
-            <div className="grid gap-6 lg:grid-cols-5">
+            <div className="space-y-6">
+              <StatGrid
+                items={[
+                  { label: "Assigned", value: tickets.filter((t) => t.status === "assigned").length },
+                  { label: "In progress", value: tickets.filter((t) => t.status === "in_progress").length },
+                  {
+                    label: "Proof pending",
+                    value: tickets.filter((t) => t.status === "proof_pending").length,
+                    tone: tickets.some((t) => t.status === "proof_pending") ? "warning" : "default",
+                  },
+                  {
+                    label: "Escalated",
+                    value: tickets.filter((t) => t.escalated).length,
+                    tone: tickets.some((t) => t.escalated) ? "danger" : "default",
+                  },
+                ]}
+              />
+              <div className="grid gap-6 lg:grid-cols-5">
               <Card className="lg:col-span-2">
                 <CardHeader>
                   <div className="flex items-center gap-2">
@@ -102,6 +120,7 @@ function StaffContent(props: WorkspaceProps) {
                     key={selectedTicket.id}
                     ticket={selectedTicket}
                     detail={detail}
+                    detailLoading={detailLoading}
                     detailError={detailError}
                     preview={preview}
                     onUpdated={loadData}
@@ -113,6 +132,7 @@ function StaffContent(props: WorkspaceProps) {
                   />
                 )}
               </div>
+            </div>
             </div>
           )}
         </div>

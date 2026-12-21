@@ -93,7 +93,9 @@ export function ManualAssignForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {notice && <Alert variant="info">{notice}</Alert>}
+      {notice && (
+        <Alert variant={preview ? "info" : "success"}>{notice}</Alert>
+      )}
       {error && <ApiErrorBanner error={error} context="Assignment failed" />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">

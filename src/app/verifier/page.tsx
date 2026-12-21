@@ -12,6 +12,7 @@ import {
   EscalationBadge,
   LoadingState,
   PriorityBadge,
+  StatGrid,
   TicketStatusBadge,
 } from "@/components/shared/status";
 import {
@@ -19,7 +20,7 @@ import {
   ReopenReviewForm,
   ReportReviewItem,
 } from "@/components/verifier/review-card";
-import { TicketTimeline } from "@/components/shared/ticket-timeline";
+import { ReportSummary, TicketTimeline } from "@/components/shared/ticket-timeline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -66,7 +67,32 @@ function VerifierContent(props: WorkspaceProps) {
           {error ? null : loading ? (
             <LoadingState label="Loading pending reports and tickets…" />
           ) : (
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="space-y-6">
+              <StatGrid
+                items={[
+                  {
+                    label: "Pending reports",
+                    value: pendingReports.length,
+                    tone: pendingReports.length > 0 ? "warning" : "default",
+                  },
+                  {
+                    label: "Proof pending",
+                    value: tickets.filter((t) => t.status === "proof_pending").length,
+                    tone: tickets.some((t) => t.status === "proof_pending") ? "warning" : "default",
+                  },
+                  {
+                    label: "Closed tickets",
+                    value: tickets.filter((t) => t.status === "closed").length,
+                    tone: "success",
+                  },
+                  {
+                    label: "Escalated",
+                    value: tickets.filter((t) => t.escalated).length,
+                    tone: tickets.some((t) => t.escalated) ? "danger" : "default",
+                  },
+                ]}
+              />
+              <div className="grid gap-6 lg:grid-cols-2">
               <Card>
                 <CardHeader>
                   <div className="flex items-center gap-2">
@@ -167,7 +193,8 @@ function VerifierContent(props: WorkspaceProps) {
                         />
                       ) : detail ? (
                         <>
-                          <div className="space-y-2">
+                          <ReportSummary report={detail.report} preview={preview} />
+                          <div className="space-y-2 border-t border-border pt-4">
                             <h3 className="text-sm font-semibold text-foreground">
                               Proof submissions ({detail.proofs.length})
                             </h3>
@@ -223,6 +250,7 @@ function VerifierContent(props: WorkspaceProps) {
                   </Card>
                 )}
               </div>
+            </div>
             </div>
           )}
         </div>

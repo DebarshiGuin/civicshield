@@ -79,8 +79,8 @@ export function CopyId({ id, label = "ID" }: { id: string; label?: string }) {
       <button
         type="button"
         onClick={handleCopy}
-        className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
-        aria-label={`Copy full ${label} ${id}`}
+        className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+        aria-label={copied ? `Copied ${label}` : `Copy full ${label} ${id}`}
         title={copied ? "Copied" : `Copy full ${label}`}
       >
         {copied ? (
@@ -89,7 +89,47 @@ export function CopyId({ id, label = "ID" }: { id: string; label?: string }) {
           <Copy className="h-3 w-3" aria-hidden="true" />
         )}
       </button>
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied ? `Copied full ${label}` : ""}
+      </span>
     </span>
+  );
+}
+
+export function StatGrid({
+  items,
+}: {
+  items: { label: string; value: number | string; tone?: "default" | "danger" | "warning" | "success" }[];
+}) {
+  return (
+    <dl
+      className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+      aria-label="Summary counts"
+    >
+      {items.map((item) => {
+        const valueClass =
+          item.tone === "danger"
+            ? "text-danger"
+            : item.tone === "warning"
+              ? "text-warning"
+              : item.tone === "success"
+                ? "text-emerald-700"
+                : "text-foreground";
+        return (
+          <div
+            key={item.label}
+            className="rounded-lg border border-border bg-surface px-3.5 py-3 shadow-xs"
+          >
+            <dt className="text-xs font-medium text-muted-foreground truncate">
+              {item.label}
+            </dt>
+            <dd className={`mt-1 text-xl font-semibold tabular-nums ${valueClass}`}>
+              {item.value}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 
@@ -106,6 +146,7 @@ export function TimestampText({
       dateTime={value}
       title={formatUtc(value)}
       className={className}
+      suppressHydrationWarning
     >
       {formatTimestamp(value)}
     </time>
@@ -166,8 +207,7 @@ export function ApiErrorBanner({
       <p>{error.message}</p>
       {isPending && (
         <p className="mt-1 text-xs opacity-90">
-          This action is intentionally not implemented in Stage A. No changes were
-          saved.
+          This action is not implemented on this server. No changes were saved.
         </p>
       )}
       {onRetry && (

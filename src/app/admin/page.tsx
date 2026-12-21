@@ -23,6 +23,7 @@ import {
   CopyId,
   EscalationBadge,
   LoadingState,
+  StatGrid,
   TicketStatusBadge,
 } from "@/components/shared/status";
 import { canAssign, ManualAssignForm } from "@/components/management/assign-form";
@@ -244,6 +245,24 @@ function AdminContent(props: WorkspaceProps) {
             <LoadingState label="Loading configuration and tickets…" />
           ) : catalog ? (
             <div className="space-y-6">
+              <StatGrid
+                items={[
+                  {
+                    label: "Active departments",
+                    value: catalog.departments.filter((d) => d.active).length,
+                  },
+                  { label: "Routing rules", value: catalog.rules.length },
+                  {
+                    label: "Unassigned tickets",
+                    value: tickets.length,
+                    tone: tickets.length > 0 ? "warning" : "default",
+                  },
+                  {
+                    label: "Total tracked tickets",
+                    value: allTickets.length,
+                  },
+                ]}
+              />
               <div className="grid gap-6 lg:grid-cols-2">
                 <Card>
                   <CardHeader>
@@ -267,9 +286,11 @@ function AdminContent(props: WorkspaceProps) {
                       ))}
                     </ul>
                     <form onSubmit={saveDepartment} className="space-y-3 border-t border-border pt-4">
-                      {deptMsg && <Alert variant="info">{deptMsg}</Alert>}
+                      {deptMsg && (
+                        <Alert variant={preview ? "info" : "success"}>{deptMsg}</Alert>
+                      )}
                       {deptErr && <ApiErrorBanner error={deptErr} context="Department upsert failed" />}
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         <Label htmlFor="edit-dept">Department to edit</Label>
                         <Select id="edit-dept" value={deptId} onChange={e => {
                           const dept = catalog.departments.find(d => d.id === e.target.value);
@@ -282,6 +303,8 @@ function AdminContent(props: WorkspaceProps) {
                           <option value="">New department</option>
                           {catalog.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                         </Select>
+                      </div>
+                      <div className="space-y-1.5">
                         <Label htmlFor="dept-name">Department name</Label>
                         <Input
                           id="dept-name"
@@ -290,9 +313,10 @@ function AdminContent(props: WorkspaceProps) {
                           onChange={(e) => setDeptName(e.target.value)}
                         />
                       </div>
-                      <label className="flex items-center gap-2 text-xs text-foreground">
+                      <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
                         <input
                           type="checkbox"
+                          className="h-4 w-4 accent-primary"
                           checked={deptActive}
                           onChange={(e) => setDeptActive(e.target.checked)}
                         />
@@ -335,9 +359,11 @@ function AdminContent(props: WorkspaceProps) {
                       </table>
                     </div>
                     <form onSubmit={saveDeadline} className="space-y-3 border-t border-border pt-4">
-                      {dlMsg && <Alert variant="info">{dlMsg}</Alert>}
+                      {dlMsg && (
+                        <Alert variant={preview ? "info" : "success"}>{dlMsg}</Alert>
+                      )}
                       {dlErr && <ApiErrorBanner error={dlErr} context="Deadline update failed" />}
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <div className="space-y-1">
                           <Label htmlFor="dl-priority">Priority</Label>
                           <Select
@@ -414,21 +440,25 @@ function AdminContent(props: WorkspaceProps) {
                     </table>
                   </div>
                   <form onSubmit={saveRule} className="space-y-3 border-t border-border pt-4">
-                    <Label htmlFor="edit-rule">Routing rule to edit</Label>
-                    <Select id="edit-rule" value={ruleId} onChange={e => {
-                      const rule = catalog.rules.find(r => r.id === e.target.value);
-                      setRuleId(rule?.id ?? "");
-                      setRuleCity(rule?.city ?? "durgapur");
-                      setRuleWard(rule?.ward ?? "demo-1");
-                      setRuleCategory(rule?.category ?? "pothole");
-                      setRuleDeptId(rule?.department_id ?? "");
-                      setRuleMsg(null);
-                      setRuleErr(null);
-                    }}>
-                      <option value="">New routing rule</option>
-                      {catalog.rules.map(r => <option key={r.id} value={r.id}>{r.city} / {r.ward} / {r.category}</option>)}
-                    </Select>
-                    {ruleMsg && <Alert variant="info">{ruleMsg}</Alert>}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-rule">Routing rule to edit</Label>
+                      <Select id="edit-rule" value={ruleId} onChange={e => {
+                        const rule = catalog.rules.find(r => r.id === e.target.value);
+                        setRuleId(rule?.id ?? "");
+                        setRuleCity(rule?.city ?? "durgapur");
+                        setRuleWard(rule?.ward ?? "demo-1");
+                        setRuleCategory(rule?.category ?? "pothole");
+                        setRuleDeptId(rule?.department_id ?? "");
+                        setRuleMsg(null);
+                        setRuleErr(null);
+                      }}>
+                        <option value="">New routing rule</option>
+                        {catalog.rules.map(r => <option key={r.id} value={r.id}>{r.city} / {r.ward} / {r.category}</option>)}
+                      </Select>
+                    </div>
+                    {ruleMsg && (
+                      <Alert variant={preview ? "info" : "success"}>{ruleMsg}</Alert>
+                    )}
                     {ruleErr && <ApiErrorBanner error={ruleErr} context="Routing rule failed" />}
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                       <div className="space-y-1">

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LogIn, ArrowRight, LogOut } from "lucide-react";
 import { notifySessionChange } from "@/lib/ui/use-session";
@@ -41,6 +41,7 @@ export default function LoginPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
@@ -48,6 +49,8 @@ export default function LoginPage() {
     resolver: zodResolver(Login),
     defaultValues: { handle: "", secret: "" },
   });
+
+  const activeHandle = useWatch({ control, name: "handle" });
 
   useEffect(() => {
     let active = true;
@@ -202,16 +205,24 @@ export default function LoginPage() {
                 Quick-fill predefined demo handle (secret still required):
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {DEMO_HANDLES.map((item) => (
-                  <button
-                    key={item.handle}
-                    type="button"
-                    onClick={() => setValue("handle", item.handle, { shouldValidate: true })}
-                    className="rounded border border-border bg-muted/60 px-2 py-1 text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
-                  >
-                    {item.label}
-                  </button>
-                ))}
+                {DEMO_HANDLES.map((item) => {
+                  const selected = activeHandle.trim() === item.handle;
+                  return (
+                    <button
+                      key={item.handle}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setValue("handle", item.handle, { shouldValidate: true })}
+                      className={`rounded border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        selected
+                          ? "border-primary bg-emerald-50 text-emerald-900"
+                          : "border-border bg-muted/60 text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </CardContent>
