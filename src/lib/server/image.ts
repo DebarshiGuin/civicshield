@@ -1,0 +1,17 @@
+import { MAX_IMAGE_BYTES } from "@/lib/contracts";
+
+// Header, container and end markers. No client filename or extension is used.
+export function imageType(data: Uint8Array) {
+  const b = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  if (!b.length || b.length > MAX_IMAGE_BYTES) return null;
+  if (b.length >= 33 && b.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))
+    && b.readUInt32BE(8) === 13 && b.toString("latin1", 12, 16) === "IHDR"
+    && b.readUInt32BE(16) && b.readUInt32BE(20)
+    && b.subarray(-12).equals(Buffer.from("0000000049454e44ae426082", "hex"))) return "image/png";
+  if (b.length >= 20 && b[0] === 255 && b[1] === 216 && b[2] === 255
+    && b.includes(Buffer.from([255, 218])) && b.readUInt16BE(b.length - 2) === 0xffd9) return "image/jpeg";
+  if (b.length >= 24 && b.toString("latin1", 0, 4) === "RIFF" && b.readUInt32LE(4) === b.length - 8
+    && b.toString("latin1", 8, 12) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(b.toString("latin1", 12, 16))
+    && b.readUInt32LE(16) <= b.length - 20) return "image/webp";
+  return null;
+}
