@@ -21,7 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:e2e
   database:
     runs-on: ubuntu-latest
@@ -37,7 +37,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 2.75.0
-      - run: supabase start >/dev/null
+      # Keep room for Chromium on the free runner. The app uses PostgREST and Storage.
+      - run: supabase start --exclude studio,edge-runtime,logflare,vector,supavisor >/dev/null
       - run: supabase db reset --local --no-seed
       - name: Verify migrations and repeat the guarded demo seed
         run: |
@@ -48,7 +49,7 @@ jobs:
           psql_local < supabase/seed.sql
           psql_local < supabase/seed.sql
       - run: supabase test db
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
       - name: Verify the installed five-minute Cron job before any manual sweep
         timeout-minutes: 7
         run: |
