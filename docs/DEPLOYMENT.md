@@ -1,6 +1,8 @@
-# Stage C | Hosted academic demo
+# Deployment and operations
 
 This is an operator runbook. Check off hosted results only on the actual project. Use an isolated, personal, noncommercial demo with invented records, synthetic images and test coordinates. Everyone with the shared login secret can choose **any** handle, including admin. Keep access with the presenter. Never enter municipal or personal data.
+
+The current academic deployment is https://civicshield-pwa.vercel.app/. This guide is for repeatable setup and maintenance; do not recreate or reset a working project.
 
 ## 1. Prepare Supabase Free
 
@@ -18,7 +20,7 @@ select
 
 ### Apply the reviewed migration history
 
-Use one operator and one reviewed checkout. Use the Supabase CLI version in [CI](../.github/workflows/ci.yml) on a trusted terminal with interactive authentication. Keep credentials out of command arguments, transcripts and Git. Replace the project ref placeholder. No Vercel build runs migrations.
+Use one operator and one reviewed checkout. Use a compatible Supabase CLI (the version pinned in [CI](../.github/workflows/ci.yml) uses `--linked`; newer CLI versions may use `--remote` instead) on a trusted terminal with interactive authentication. Keep credentials out of command arguments, transcripts and Git. Replace the project ref placeholder. No Vercel build runs migrations.
 
 ```sh
 supabase login
@@ -34,7 +36,7 @@ supabase db push --linked --dry-run
 | 20261221000300 | Transactional transitions, audit history and request receipts |
 | 20261221000400 | Administration, escalation and the five-minute job |
 
-A fresh project needs all four in order. An existing Stage A project needs only the last three. A matching Stage B project needs none. The dry run lists pending migrations and cannot prove schema equivalence. Stop on unexpected changes, untracked tables, a different project, drift or non-prefix history. Do not repair history, include all, reset, drop objects or run local test scripts on hosted data. **Obtain explicit owner approval for any potentially destructive migration or irreversible hosted action before proceeding.** Confirm the target and plan before accepting the CLI prompt.
+A fresh project needs all four in order. An existing project needs only migrations not present in its verified ledger. The dry run lists pending migrations and cannot prove schema equivalence. Stop on unexpected changes, untracked tables, a different project, drift or non-prefix history. Do not repair history, include all, reset, drop objects or run local test scripts on hosted data. **Obtain explicit owner approval for any potentially destructive migration or irreversible hosted action before proceeding.** Confirm the target and plan before accepting the CLI prompt.
 
 ```sh
 supabase db push --linked
@@ -53,7 +55,7 @@ Expect four matching versions and no pending changes. On error stop, inspect the
 1. On [Vercel](https://vercel.com/new) select the personal **Hobby** account. Link the repository owner's GitHub account under account Login Connections. Choose Add New → Project → Import Git Repository → GitHub → `DebarshiGuin/civicshield`. Grant repository access only as required. Confirm Hobby eligibility and that the production commit author is recognized as the Hobby owner. If blocked, check Git author linkage and the owner's merge commit. Do not change repository visibility or upgrade.
 2. Use root `./`, Next.js, Node **24.x**, default output directory. [vercel.json](../vercel.json) selects `npm ci` and `npm run build` using the committed lockfile and the existing webpack build. Keep Git auto-deploy enabled. Verify Settings → Environments → Production tracks `main` and Settings → Git shows the intended repository. No deploy token, paid add-on, Actions deployment or Vercel Cron is needed.
 3. Import with **no credentials** and the demo off. Find the stable Production domain under Domains. Use only the stable HTTPS origin, never a per-build or preview URL. In Environment Variables enable access to System Environment Variables. Do not override Vercel's environment markers. Leave Preview and Development without the demo variables. A preview must have no access to the database even if its code changes.
-4. Wait for review and owner approval of the Stage C code on `main`. Confirm the automatic production deployment matches the reviewed Git commit before adding credentials. In Supabase Connect copy the Project URL. In Project Settings → API Keys create a dedicated server **secret** key for this app. Store secrets privately. In Vercel Environment Variables add the following to **Production only**. Mark the three secrets Sensitive. Do not prefix them with `NEXT_PUBLIC_`.
+4. Wait for review and owner approval of the deployment code on `main`. Confirm the automatic production deployment matches the reviewed Git commit before adding credentials. In Supabase Connect copy the Project URL. In Project Settings → API Keys create a dedicated server **secret** key for this app. Store secrets privately. In Vercel Environment Variables add the following to **Production only**. Mark the three secrets Sensitive. Do not prefix them with `NEXT_PUBLIC_`.
 
 | Name | Value source |
 | --- | --- |
@@ -87,6 +89,6 @@ Use separate fresh browser profiles for each handle. Record only the commit, UTC
 | App regression | Stop writes. In Vercel Deployments use Instant Rollback only to the immediately previous compatible, trusted production build with still-valid environment settings. Recheck the domain and scoped reads. Check automatic production promotion settings before resuming Git releases. Otherwise redeploy a reviewed forward fix. |
 | Database or credential incident | Disable demo and redeploy. Isolate affected deployments, review previous URLs and revoke affected keys with owner approval. Vercel rollback does not restore database rows, Storage or Cron. Use preserved exports for reviewed recovery in isolation. No hosted reset. |
 
-After review disable the demo and redeploy. Verify 503 on protected APIs. Remove unused deployment access and rotate both demo secrets. Old deployments may retain their original environment. With owner approval revoke the dedicated Supabase key when retiring the demo, check previous deployment access, and allow issued links to expire. Turning off login does not stop database Cron. Monitor database, job history, Storage and bandwidth usage. Keep the isolated local fallback ready. **NO-GO** for a hosted demonstration until every gate passes.
+After review disable the demo and redeploy. Verify 503 on protected APIs. Remove unused deployment access and rotate both demo secrets. Old deployments may retain their original environment. With owner approval revoke the dedicated Supabase key when retiring the demo, check previous deployment access, and allow issued links to expire. Turning off login does not stop database Cron. Monitor database, job history, Storage and bandwidth usage. Keep the isolated local fallback ready. Confirm the relevant hosted acceptance gates before relying on the live workflow in a demonstration. Unchecked gates are not independently verified.
 
 See [Supabase CLI](https://supabase.com/docs/reference/cli/supabase-db-push), [keys](https://supabase.com/docs/guides/api/api-keys), [Cron](https://supabase.com/docs/guides/cron), [Free limits](https://supabase.com/pricing), [Vercel Git](https://vercel.com/docs/git), [Node versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions), [system variables](https://vercel.com/docs/environment-variables/system-environment-variables) and [Hobby](https://vercel.com/docs/plans/hobby).

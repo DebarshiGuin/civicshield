@@ -136,6 +136,7 @@ Use separate browser profiles (or containers/devices) per role so session cookie
 - **No duplicate/ML matching:** Multimodal hazard deduplication and proximity clustering are deferred beyond v0.1.
 - **No real municipal dispatch or notifications:** No email, SMS, or push alerts.
 - **Free-tier constraints:** Supabase Free projects pause after 7 days of inactivity; Vercel Hobby caps function request bodies at 4.5 MB (enforced as 3 MiB image + 64 KiB multipart overhead).
+- **Queue size:** Lists return at most 100 records; older actionable cases may be omitted until pagination and server-side filtering are implemented.
 - **Manual ward lookup:** Interactive Leaflet map places a reference pin only; it does not perform authoritative polygon-to-ward lookup.
 - **Short-lived image links:** Signed photo URLs expire after 60 seconds; the UI includes **Refresh link** and expiry recovery if an image fails to load.
 - **Security hygiene on images:** Container markers/MIME bytes are checked server-side, but images are not re-encoded, EXIF-stripped, or malware-scanned in v0.1 — use synthetic images only.
@@ -151,13 +152,13 @@ Use separate browser profiles (or containers/devices) per role so session cookie
 | Broken photo / expired image | 60-second signed URL expired | Click **Refresh link** next to the photo button. |
 | Map tiles blank | School/demo Wi-Fi blocks OpenStreetMap tiles | Explain tiles are external reference only; type coordinates manually into **Latitude** / **Longitude** and continue. |
 | `409 Conflict` on submit | Stale ticket state or reused `request_id` with edited body | Click **Refresh** to reload current ticket cycle/status before resubmitting. |
-| Hosted app unreachable | Internet or hosting outage | Switch to the pre-built **local fallback** (`npm run start` + local Supabase stack per `docs/STAGE_B.md`). As a last resort for UI walkthrough only, open `/citizen?preview=1` and explicitly state it is the *"Synthetic UI preview — no persistence"* mode. |
+| Hosted app unreachable | Internet or hosting outage | Switch to the pre-built **local fallback** (`npm run start` + local Supabase stack per `docs/DEVELOPMENT.md`). As a last resort for UI walkthrough only, open `/citizen?preview=1` and explicitly state it is the *"Synthetic UI preview — no persistence"* mode. |
 
 ---
 
 ## 9. Related Docs
 
 - [DEMO_CHECKLIST.md](DEMO_CHECKLIST.md) — Concise pre-presentation checklist
-- [STAGE_C.md](STAGE_C.md) — Hosted rollout, security gates, rollback, and shutdown
-- [STAGE_B.md](STAGE_B.md) — Local integration verification and workflow boundaries
+- [Deployment](DEPLOYMENT.md) — Hosted rollout, security gates, rollback, and shutdown
+- [Development](DEVELOPMENT.md) — Local integration verification and workflow boundaries
 - [API_CONTRACTS.md](API_CONTRACTS.md) · [SECURITY.md](SECURITY.md) · [VIVA_GUIDE.md](VIVA_GUIDE.md)

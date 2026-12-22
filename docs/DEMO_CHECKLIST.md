@@ -36,4 +36,4 @@ Run through this checklist 15–30 minutes before the mentor review.
 ## Post-demo cleanup (after evaluation)
 - [ ] Sign out of all demo browser profiles.
 - [ ] Set `DEMO_ENABLED=false` and redeploy Vercel Production (verify `/api/me` returns `503`).
-- [ ] Rotate `DEMO_ACCESS_SECRET` and `SESSION_SECRET` (and follow shutdown steps in [STAGE_C.md](STAGE_C.md)).
+- [ ] Rotate `DEMO_ACCESS_SECRET` and `SESSION_SECRET` (and follow shutdown steps in [deployment guide](DEPLOYMENT.md)).
