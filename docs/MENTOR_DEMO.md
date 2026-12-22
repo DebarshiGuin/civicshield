@@ -161,4 +161,4 @@ Use separate browser profiles (or containers/devices) per role so session cookie
 - [DEMO_CHECKLIST.md](DEMO_CHECKLIST.md) — Concise pre-presentation checklist
 - [Deployment](DEPLOYMENT.md) — Hosted rollout, security gates, rollback, and shutdown
 - [Development](DEVELOPMENT.md) — Local integration verification and workflow boundaries
-- [API_CONTRACTS.md](API_CONTRACTS.md) · [SECURITY.md](SECURITY.md) · [VIVA_GUIDE.md](VIVA_GUIDE.md)
+- [API_CONTRACTS.md](API_CONTRACTS.md) · [SECURITY.md](SECURITY.md)

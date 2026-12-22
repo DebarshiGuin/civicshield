@@ -13,7 +13,6 @@ These documents describe the current v0.1.0 prototype, its implementation, opera
 | Review permissions, data privacy and threat boundaries | [Security](SECURITY.md) |
 | Reproduce tests and review release evidence | [Testing](TESTING.md) |
 | Present the live workflow | [Demonstration guide](MENTOR_DEMO.md), [preflight checklist](DEMO_CHECKLIST.md), [acceptance checklist](DEMO.md) |
-| Prepare for technical questions | [Viva guide](VIVA_GUIDE.md) |
 | Review project history | [Changelog](CHANGELOG.md), [development archive](archive/README.md) |
 
 The deployed URL is https://civicshield-pwa.vercel.app/. Do not publish access secrets, real personal data, or signed image URLs in documentation.

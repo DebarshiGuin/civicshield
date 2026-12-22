@@ -2,7 +2,7 @@
 
 CivicShield is a final-year project for reporting and tracking public infrastructure hazards, such as potholes, exposed wiring and damaged drains. It connects citizen submissions to an accountable repair workflow: a verifier reviews the report, the responsible department carries out the repair, and an independent verifier checks the repair evidence before closure.
 
-[Live academic demo](https://civicshield-pwa.vercel.app/) · [Project documentation](docs/README.md) · [Source and test history](docs/CHANGELOG.md)
+[Live demo](https://civicshield-pwa.vercel.app/) · [Documentation](docs/README.md) · [Changelog](docs/CHANGELOG.md)
 
 ## Features
 
@@ -53,7 +53,7 @@ Run `npm run check` to lint, type-check, unit-test and build. Additional browser
 | [API reference](docs/API_CONTRACTS.md) | Endpoints, payloads, roles and response conventions |
 | [Development](docs/DEVELOPMENT.md) and [Deployment](docs/DEPLOYMENT.md) | Local setup, hosted environment, migrations and rollback |
 | [Security](docs/SECURITY.md) and [Testing](docs/TESTING.md) | Access control, validation and test evidence |
-| [Demonstration](docs/MENTOR_DEMO.md) and [Viva guide](docs/VIVA_GUIDE.md) | Walkthrough and technical explanations |
+| [Demonstration](docs/MENTOR_DEMO.md) | Role-by-role workflow and rehearsal checklist |
 
 ## Project status
 
