@@ -1,8 +1,9 @@
-# CivicShield contributor instructions
-- Master specification and API contracts are authoritative. Keep Stage A foundation intact; no duplicate matching or new external services.
-- Gemini implements UI on a separate branch from the validated Stage A commit. See GEMINI.md for exact ownership. No workflow backend writes during Gemini handoff.
-- Use npm and committed lockfile, Node 24, strict TypeScript, Zod contracts, App Router, Tailwind/shadcn, Lucide, React Hook Form, Leaflet. No new dependency without demonstrated need.
-- Use server-only DB and auth. Verify actor from signed session and current identity; scope every read/write. Never trust a role/owner from client, expose secret keys, commit .env or real personal data.
-- Client requests use /api, same-origin credentials, typed envelope. Render actual errors and mark fixture mode prominently. Do not silently fall back to demo fixtures.
-- Use UTC ISO timestamps, immutable audit events, idempotent transaction-based workflow writes in Stage B. No destructive migration without owner approval.
-- Before handoff run npm run check, npm run test:e2e and supabase test db where available; report actual outcomes, including unrun checks. Do not merge main without app/database checks and owner approval.
+# Contributor instructions
+
+- Read [project scope](docs/PROJECT.md), [API contracts](docs/API_CONTRACTS.md) and [security](docs/SECURITY.md) before changing behaviour. Keep the current academic prototype functional; duplicate matching and new external services require a separate approved scope.
+- Use Node.js 24, npm and the committed lockfile, strict TypeScript, Zod, App Router and existing UI libraries. Avoid unnecessary dependencies.
+- Keep database credentials and identity validation on the server. Check the active actor, ownership and department scope before every protected operation. Do not commit secrets, real personal data or real incident photos.
+- Preserve typed same-origin API envelopes, explicit errors, UTC timestamps, immutable audit events and transactional, idempotent workflow writes. Preview fixtures must be explicitly labelled and must never be the fallback for a failed live request.
+- Do not reset hosted databases or apply destructive migrations without owner approval. Test on disposable local data.
+- Before requesting merge, run `npm run check`, `npm run test:e2e` and the database suite where available. Report actual results and unrun checks. Do not merge to main without app/database checks and owner approval.
+- Keep the project documentation current. Historical implementation notes are in [docs/archive](docs/archive/README.md).

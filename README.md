@@ -1,17 +1,62 @@
-# CivicShield v0.1
+# CivicShield
 
-Academic geospatial hazard-reporting demonstration for mentor review on 23 December 2026. Synthetic data for Durgapur and Bardhaman; no municipal affiliation.
+CivicShield is a final-year project for reporting and tracking public infrastructure hazards, such as potholes, exposed wiring and damaged drains. It connects citizen submissions to an accountable repair workflow: a verifier reviews the report, the responsible department carries out the repair, and an independent verifier checks the repair evidence before closure.
 
-**Stage C deployment preparation.** The signed-in demo persists reports, tickets, evidence, independent reviews, complaints, reopen requests and deadline escalations. Explicit synthetic previews stay local. Duplicate matching is outside v0.1.
+[Live demo](https://civicshield-pwa.vercel.app/) · [Documentation](docs/README.md) · [Changelog](docs/CHANGELOG.md)
 
-## Start
+## Features
 
-1. Use Node 24 and npm. Run `npm ci`.
-2. Run `npm run dev` for the frontend at http://localhost:3000.
-3. For hosted setup follow the [Stage C runbook](docs/STAGE_C.md). For a disposable local project, use Docker and Supabase CLI with `supabase start`. Never reset a hosted project.
-4. For local development copy `.env.example` to `.env.local`. Set URL and server-only secret key (local CLI service role also works), two distinct random secrets (generate 32 bytes each in a password manager), correct origin and `DEMO_ENABLED=true`. Share the access secret privately with demo participants only.
-5. Run `npm run check`, then `npx playwright install chromium && npm run test:e2e`. With a local Supabase stack run `supabase test db`.
+- Citizen hazard reports with a photograph, category, description and GPS or manually selected location.
+- Independent report verification and rule-based assignment to departments.
+- Department work queues, status updates and repair evidence.
+- Configurable service-level deadlines, automatic escalation and supervisor oversight.
+- Citizen complaints, reopening requests and an auditable ticket history.
+- Administrative controls for departments, routing and deadline configuration.
 
-## Handoff
+## Technology
 
-See [Stage B setup and tests](docs/STAGE_B.md), [master specification](docs/MASTER_SPECIFICATION.md), [API contracts](docs/API_CONTRACTS.md), [security](docs/SECURITY.md), [demo runbook](docs/DEMO.md), and [validation](docs/VALIDATION.md). Stage C deployment and physical device acceptance are separate steps.
+| Area | Technology |
+| --- | --- |
+| Web interface | React 19, Next.js 16 App Router, TypeScript, Tailwind CSS 4 |
+| Forms and maps | React Hook Form, Zod, Leaflet, OpenStreetMap tiles |
+| Backend | Next.js route handlers on Node.js 24 |
+| Data and evidence | Supabase PostgreSQL, PostGIS, private Supabase Storage |
+| Scheduled tasks | PostgreSQL pg_cron |
+| Testing and delivery | Vitest, Playwright, pgTAP, GitHub Actions, Vercel |
+
+## Run locally
+
+Install Node.js 24, npm, Docker and the Supabase CLI. A local Supabase stack is required for persistent workflows.
+
+```sh
+npm ci
+supabase start
+```
+
+Copy `.env.example` to `.env.local` and configure the local database URL, service-side key and separate random session and demo access secrets. Follow the [development guide](docs/DEVELOPMENT.md) for database initialization and environment variables. Then run:
+
+```sh
+npm run dev
+```
+
+Open http://localhost:3000. The app also supports explicitly labelled synthetic previews without database persistence.
+
+Run `npm run check` to lint, type-check, unit-test and build. Additional browser, database and integration checks are documented in [Testing](docs/TESTING.md).
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [Project overview](docs/PROJECT.md) | Problem, objectives, roles, workflow, scope and limitations |
+| [Architecture](docs/ARCHITECTURE.md) | Application layers, data flow and repository structure |
+| [Database](docs/DATABASE.md) | Schema, relationships, routing, transactions and scheduler |
+| [API reference](docs/API_CONTRACTS.md) | Endpoints, payloads, roles and response conventions |
+| [Development](docs/DEVELOPMENT.md) and [Deployment](docs/DEPLOYMENT.md) | Local setup, hosted environment, migrations and rollback |
+| [Security](docs/SECURITY.md) and [Testing](docs/TESTING.md) | Access control, validation and test evidence |
+| [Demonstration](docs/MENTOR_DEMO.md) | Role-by-role workflow and rehearsal checklist |
+
+## Project status
+
+Version 0.1.0 is a deployed academic prototype using synthetic records for Durgapur and Bardhaman. It does not contact municipal authorities, use production identity verification or implement multimodal duplicate detection. The live demonstration uses predefined accounts and a private shared access secret; it is not a public reporting service.
+
+AI-assisted development and review were used. Historical development notes are retained separately in the [archive](docs/archive/README.md).

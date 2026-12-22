@@ -1,11 +1,21 @@
 # Changelog
-## 0.1.0 — Stage B — 2026-12-21
-- Private uploads and scoped signed evidence, atomic workflow transitions, receipt replay, management, SLA scheduler and login throttling.
-- Real local Supabase HTTP coverage in CI alongside pgTAP, unit and browser tests.
 
-## 0.1.0 — Stage A — 2026-12-21
-- New foundation branch; locked npm stack; App Router shell and shadcn configuration.
-- PostGIS schema, private media bucket, seeded synthetic identities/routes/deadlines/overdue ticket; Cron extension, no scheduled job yet.
-- Signed demo session endpoints, role/owner/department-scoped reads, typed contracts, authenticated 501 stubs, explicit fixtures.
-- CI app and Supabase database checks, Dependabot, documentation and Gemini ownership.
-- No workflow mutations, real uploads, deployed service, finished UI or duplicate detection. See VALIDATION.md for executed checks.
+## 0.1.0 — Academic prototype (21–22 December 2026)
+
+### Foundation
+- Locked Next.js, React and TypeScript stack; relational schema with PostGIS, private evidence storage and synthetic demo records.
+- Signed demo sessions, scoped read APIs, shared validation contracts, CI checks and frontend shell.
+
+### Reporting and workflow
+- Five role-based dashboards, location picker, photo uploads, persistent hazard reports and independent verification.
+- Automatic rule-based department assignment, audited work updates, repair proof review, closure, complaints and reopening.
+- Transactional workflow operations, request-ID receipts, login throttle, private signed media links and role/department access checks.
+- Configurable deadlines, database-scheduled escalation, supervisor reassignment and administration.
+
+### Integration and release
+- Hosted environment checks, guarded seed, security headers and complete integration testing with a disposable Supabase stack.
+- Responsive dashboard polish, media link refresh and improved timeline/readiness controls.
+- Vercel Git deployment and release rehearsal documentation. See [test evidence](TESTING.md).
+- Project-facing documentation reorganized independently of the application source.
+
+Implementation history is preserved in the [development archive](archive/README.md) and the repository's commit history.

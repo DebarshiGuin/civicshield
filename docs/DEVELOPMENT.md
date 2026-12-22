@@ -1,8 +1,28 @@
-# Stage B integration
+# Local development and integration testing
 
-Use a dedicated synthetic project. Apply all migrations before starting the new server. Seed only a clean demo database. A project with the Stage A schema and seed needs only the three new migrations. Do not reset a hosted project. The five-minute scheduler starts with the management migration and can process the historical seeded ticket before the first manual run.
+Use a dedicated synthetic project. Apply all migrations before starting the new server. Seed only a clean demo database. A fresh local database needs all four ordered migrations. An existing database needs only migrations missing from its ledger. Do not reset a hosted project. The five-minute scheduler starts with the management migration and can process the historical seeded ticket before the first manual run.
 
-## Verification
+## Local application setup
+
+Prerequisites: Node.js 24, npm, Docker, Supabase CLI (the CI workflow pins 2.75.0), and Git. Start from a reviewed checkout of the repository.
+
+```sh
+npm ci
+supabase start
+supabase status
+```
+
+The first start initializes the disposable local database from the migration and seed files. For a previously used local stack, confirm the migration history and use a local-only reset only if its data can be discarded.
+
+Copy `.env.example` to `.env.local` in the project root. Use the local API URL and local service-side key printed by the Supabase CLI, **not** a publishable/anon key. Set `APP_ORIGIN=http://localhost:3000`, `DEMO_ENABLED=true`, and generate two distinct random 32-byte secrets for `SESSION_SECRET` and `DEMO_ACCESS_SECRET`. The demo access secret is the private login password. Never commit the file or paste secrets in a test report.
+
+```sh
+npm run dev
+```
+
+Open http://localhost:3000. Sign in with one of the seeded demo handles from [the demonstration guide](MENTOR_DEMO.md). To inspect the UI without a configured database, leave the demo disabled and use the explicitly labelled preview pages. Preview records are not persistent.
+
+## Integration verification
 
 Use Node 24, Docker, Supabase CLI and the committed npm lockfile. For local integration tests use a fresh, disposable local stack. The reset and HTTP suite change its data.
 
@@ -12,7 +32,7 @@ npm run check
 npx playwright install chromium
 npm run test:e2e
 supabase start
-supabase db reset
+supabase db reset --local
 supabase test db
 node tests/integration/backend.mjs
 ```
@@ -31,8 +51,8 @@ The browser suite uses a disabled demo server plus explicit previews and interce
 
 ## Before any hosted demonstration
 
-Review private bucket configuration and the scheduled job in the target project, verify a completed automatic run, then confirm signed-in writes and media access on the intended origin. Test GPS fallback and image capture on a physical device. Keep preview credentials isolated, disable the demo when unused and rotate the shared secrets. Older handoff and Stage A validation documents are historical records.
+Review private bucket configuration and the scheduled job in the target project, verify a completed automatic run, then confirm signed-in writes and media access on the intended origin. Test GPS fallback and image capture on a physical device. Keep preview credentials isolated, disable the demo when unused and rotate the shared secrets. Historical implementation and validation notes are preserved in the [archive](archive/README.md).
 
-## Stage C verification additions
+## Full CI sequence
 
-For the Stage C verification sequence see [CI](../.github/workflows/ci.yml) and [hosted setup](STAGE_C.md). The database job starts the disposable CLI stack, resets **local only** without seed, verifies the deployment SQL and runs the guarded seed twice. It waits for the actual five-minute schedule and its two seed misses before the HTTP suite performs manual actions. After that suite, `node tests/integration/browser.mjs` exercises the built server on loopback port 3123 with Chromium and restarts the app to check persistence. Only third-party map tile traffic is blocked by the test. These scripts change synthetic records and have no hosted mode.
+For the full verification sequence see [CI](../.github/workflows/ci.yml) and [hosted setup](DEPLOYMENT.md). The database job starts the disposable CLI stack, resets **local only** without seed, verifies the deployment SQL and runs the guarded seed twice. It waits for the actual five-minute schedule and its two seed misses before the HTTP suite performs manual actions. After that suite, `node tests/integration/browser.mjs` exercises the built server on loopback port 3123 with Chromium and restarts the app to check persistence. Only third-party map tile traffic is blocked by the test. These scripts change synthetic records and have no hosted mode.
