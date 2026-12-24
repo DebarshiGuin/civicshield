@@ -174,7 +174,7 @@ select option {
 }
 
 /* Keep Leaflet controls subordinate to app headers and drawers */
-.leaflet-container {
+:root .leaflet-container {
   font-family: inherit;
   z-index: 0;
   background: var(--map-bg);

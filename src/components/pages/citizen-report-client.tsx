@@ -302,6 +302,12 @@ function ReportFormContent() {
 
       const res = await postJson<Report>("reports", parsed.data);
       if ("error" in res) {
+        // A polygon miss and a recently disabled city share BAD_REQUEST.
+        // Refresh the flag without changing the draft, evidence or request ID.
+        if (res.error.code === "BAD_REQUEST" && res.error.message.includes("enabled service area")) {
+          setAreasLoading(true);
+          setAreasTick(t => t + 1);
+        }
         const target = mapServerErrorToField(res.error.message);
         if (target === "photo") {
           setPhotoError(res.error.message);

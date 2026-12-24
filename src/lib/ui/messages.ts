@@ -63,7 +63,7 @@ export const messages = {
     reportingAreasError:
       "Reporting is temporarily unavailable because service area coverage could not be verified. You can still browse the map.",
     reportingDisabled: (cityName: string) =>
-      `New hazard reporting is currently disabled for ${cityName}. You can still browse approved hazards.`,
+      `New hazard reporting is currently disabled for ${cityName}. Choose another enabled city to report a hazard.`,
     reportingUnconfigured: (cityName: string) =>
       `No active reporting area is configured for ${cityName}.`,
     publicPrivacyNote:

@@ -6,7 +6,8 @@ CivicShield is a final-year project for reporting and tracking public infrastruc
 
 ## Features
 
-- Browse approved public hazards in Durgapur and Bardhaman without signing in. Move the map or choose a city, filter by status or category and load more results.
+- Browse approved public hazards in Durgapur and Burdwan without signing in. Move the map or choose a city, filter by status or category and load more results.
+- Choose System, Light or Dark. Theme overrides persist across visits. The selected city follows the report sign-in flow in the same browser tab when session storage is available.
 - Sign in through Google to use protected workspaces. The project owner provisions authority roles. Public markers require explicit verifier approval and use generalized locations.
 - Citizen hazard reports with a photograph, category, description and GPS or manually selected location.
 - Independent report verification and rule-based assignment to departments.
@@ -35,7 +36,7 @@ npm ci
 supabase start
 ```
 
-Copy `.env.example` to `.env.local` and supply server variables following [local setup](docs/DEVELOPMENT.md). Run `npm run dev` and open http://localhost:3000. Both cities start with reporting disabled. The owner must approve the geographic coverage. The [operator guide](docs/V02_BACKEND.md) covers Google OAuth, migrations and role provisioning.
+Copy `.env.example` to `.env.local` and supply server variables following [local setup](docs/DEVELOPMENT.md). Run `npm run dev` and open http://localhost:3000. Both cities start with reporting disabled. Burdwan uses the stable API identifier `bardhaman`. A disabled city also hides its public markers. The owner must approve the geographic coverage. The [operator guide](docs/V02_BACKEND.md) covers Google OAuth, migrations and role provisioning.
 
 Run `npm run check` to lint, type-check, unit-test and build. Additional browser, database and integration checks are documented in [Testing](docs/TESTING.md).
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -48,6 +48,21 @@ function AuthorityFrame({
 }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const drawer = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = drawer.current;
+    if (!menuOpen || !dialog) return;
+    const wide = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => { if (wide.matches) setMenuOpen(false); };
+    dialog.showModal();
+    dialog.querySelector("button")?.focus();
+    wide.addEventListener("change", closeOnDesktop);
+    return () => {
+      wide.removeEventListener("change", closeOnDesktop);
+      dialog.close();
+    };
+  }, [menuOpen]);
 
   const authorityRole =
     identity && identity.role !== "citizen" ? identity.role : null;
@@ -150,13 +165,14 @@ function AuthorityFrame({
       </aside>
 
       {menuOpen && (
-        <div
-          className="fixed inset-0 z-50 flex lg:hidden"
-          role="dialog"
+        <dialog
+          ref={drawer}
+          onCancel={() => setMenuOpen(false)}
+          className="fixed inset-0 m-0 flex h-dvh max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-transparent"
           aria-modal="true"
           aria-label="Authority navigation menu"
         >
-          <div className="h-full w-64 max-w-[82vw] shadow-lg">
+          <div className="h-full w-64 max-w-[82vw] overflow-y-auto shadow-lg">
             {sidebarContent}
           </div>
           <button
@@ -165,7 +181,7 @@ function AuthorityFrame({
             className="flex-1 cursor-pointer bg-black/50"
             onClick={() => setMenuOpen(false)}
           />
-        </div>
+        </dialog>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">

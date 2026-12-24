@@ -2,10 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   samplePublicHazards,
   sampleServiceAreas,
-  uiIdentities,
-  uiReports,
-  uiTickets,
-  uiTicketDetails,
 } from "../fixtures/ui";
 
 const unauth = {
@@ -109,7 +105,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     expect(requests.length).toBeGreaterThanOrEqual(3);
   });
 
-  test("consistent disabled reporting state across header, map, and report form", async ({
+  test("consistent disabled reporting state across header and map", async ({
     page,
   }) => {
     await page.route("**/api/me", (r) => r.fulfill(unauth));
@@ -284,6 +280,19 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     await page.route("**/api/me", (r) => r.fulfill(unauth));
     await mockPublicApis(page);
 
+    const errors: string[] = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", msg => {
+      if (/hydrat|Minified React error/i.test(msg.text())) errors.push(msg.text());
+    });
+    await page.addInitScript(() => {
+      // Sample the first rendering opportunity with visible body content.
+      requestAnimationFrame(function sample() {
+        if (!document.body?.firstElementChild) return requestAnimationFrame(sample);
+        Object.assign(window, { firstTheme: document.documentElement.dataset.theme ?? "unset" });
+      });
+    });
+    const firstTheme = () => page.evaluate(() => Reflect.get(window, "firstTheme"));
     // System mode follows OS light -> dark live
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
@@ -305,9 +314,8 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     await expect(page.getByLabel("Category")).toHaveValue("wiring");
 
     // Cold reload with OS still dark keeps explicit Light override before first paint
-    const earlyTheme = await page.evaluate(() => document.documentElement.dataset.theme);
-    expect(earlyTheme).toBe("light");
     await page.reload();
+    await expect.poll(firstTheme).toBe("light");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "light");
 
@@ -321,10 +329,22 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
+    await expect.poll(firstTheme).toBe("dark");
     const tileFilter = await page
       .locator(".leaflet-tile-pane")
       .evaluate((el) => getComputedStyle(el).filter);
     expect(tileFilter).toContain("invert");
+    await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(16, 24, 31)");
+    await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
+    await expect(page.locator(".leaflet-overlay-pane")).toHaveCSS("filter", "none");
+    const marker = page.getByRole("button", { name: /Pothole —/ }).first();
+    await marker.focus();
+    await expect(marker).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.goto("/login");
+    await expect.poll(firstTheme).toBe("dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
+    expect(errors).toEqual([]);
   });
 
   test("mobile, tablet, and desktop layouts have no horizontal overflow or nested buttons", async ({
@@ -354,6 +374,11 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
         path: test.info().outputPath(vp.name + ".png"),
         animations: "disabled",
       });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
+      await page.screenshot({path:test.info().outputPath(vp.name + "-dark.png"),animations:"disabled"});
+      await page.emulateMedia({ colorScheme: "light" });
+      await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", "none");
       if (vp.width < 1024) {
         await page.getByRole("button", { name: /Hazards \(/ }).click();
         await expect(
@@ -373,81 +398,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     expect(errors).toEqual([]);
   });
 
-  test("report form shows coverage warning, preserves manual pin on denied GPS, and keeps state across theme switch", async ({
-    page,
-  }) => {
-    await page.route("**/api/me", (r) =>
-      r.fulfill({ json: { data: uiIdentities.citizen } })
-    );
-    await mockPublicApis(page);
-    await page.addInitScript(() => {
-      navigator.geolocation.getCurrentPosition = (_s, error) => {
-        error?.({ code: 1, message: "Denied" } as GeolocationPositionError);
-      };
-    });
 
-    await page.goto("/citizen/report?city=bardhaman");
-    if (new URL(page.url()).pathname === "/login") {
-      // Server guard redirects unauthenticated browser sessions when no real Supabase cookie exists.
-      return;
-    }
-    await expect(page).toHaveTitle("Report a hazard — CivicShield");
-    await expect(page.locator("#report-city")).toHaveValue("bardhaman");
-
-    await page.getByRole("button", { name: "Use GPS location" }).click();
-    await expect(page.getByText(/permission denied/i)).toBeVisible();
-
-    await page.locator("#loc-lat").fill("22.57");
-    await page.locator("#loc-lng").fill("88.36");
-    await expect(
-      page.getByText(/outside supported reporting areas \(Burdwan\)/i)
-    ).toBeVisible();
-
-    await page.locator("#report-description").fill("Large pothole near crossing");
-    await page
-      .locator("fieldset:visible")
-      .first()
-      .getByRole("radio", { name: "Dark" })
-      .check({ force: true });
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.locator("#report-description")).toHaveValue(
-      "Large pothole near crossing"
-    );
-    await expect(page.locator("#loc-lat")).toHaveValue("22.57");
-  });
-
-  test("authority verifier page renders cleanly when APIs respond", async ({
-    page,
-  }) => {
-    await page.route("**/api/me", (r) =>
-      r.fulfill({ json: { data: uiIdentities.verifier } })
-    );
-    await page.route("**/api/reports**", (r) =>
-      r.fulfill({ json: { data: uiReports } })
-    );
-    await page.route("**/api/tickets", (r) =>
-      r.fulfill({ json: { data: uiTickets } })
-    );
-    await page.route("**/api/tickets/*", (r) => {
-      const id = r.request().url().split("/").pop() ?? "";
-      const detail = uiTicketDetails[id];
-      return detail
-        ? r.fulfill({ json: { data: detail } })
-        : r.fulfill({
-            status: 404,
-            json: { error: { code: "NOT_FOUND", message: "Missing" } },
-          });
-    });
-
-    await page.goto("/authority/verifier");
-    if (new URL(page.url()).pathname === "/login") {
-      return;
-    }
-    await expect(page).toHaveTitle("Verifier queue — CivicShield");
-    await expect(
-      page.getByRole("heading", { name: "Verifier queue" })
-    ).toBeVisible();
-  });
 });
 
 test("shows loading and empty results when the filtered map is empty", async ({

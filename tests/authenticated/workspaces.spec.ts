@@ -342,3 +342,98 @@ test("workspace follows independent cursors and clears sensitive records on revo
   await expect(page.getByText("Account disabled")).toBeVisible();
   await expect(page.getByText(uiReports[1].description)).toHaveCount(0);
 });
+
+test("report form shows coverage warning, preserves manual pin on denied GPS, and keeps state across theme switch", async ({
+  page,
+}) => {
+  await signIn(page, "citizen");
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (_s, error) => {
+      error?.({ code: 1, message: "Denied" } as GeolocationPositionError);
+    };
+  });
+
+  await page.goto("/citizen/report?city=bardhaman");
+  await expect(page).toHaveTitle("Report a hazard — CivicShield");
+  await expect(page.locator("#report-city")).toHaveValue("bardhaman");
+
+  await page.locator("#loc-lat").fill("23.22");
+  await page.getByRole("button", { name: "Use GPS location" }).click();
+  await expect(page.locator("#loc-lat")).toHaveValue("23.22");
+  await expect(page.getByText(/permission denied/i)).toBeVisible();
+
+  await page.locator("#loc-lat").fill("22.57");
+  await page.locator("#loc-lng").fill("88.36");
+  await expect(
+    page.getByText(/outside supported reporting areas \(Burdwan\)/i)
+  ).toBeVisible();
+
+  await page.locator("#report-description").fill("Large pothole near crossing");
+  await page
+    .locator("fieldset:visible")
+    .first()
+    .getByRole("radio", { name: "Dark" })
+    .check({ force: true });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
+  await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(16, 24, 31)");
+  await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
+  await expect(page.locator(".leaflet-control-zoom-in")).toHaveCSS("filter", "none");
+  await expect(page.locator("#report-description")).toHaveValue(
+    "Large pothole near crossing"
+  );
+  await expect(page.locator("#loc-lat")).toHaveValue("22.57");
+});
+
+
+test("authority verifier queue loads with a real session and the drawer supports keyboard dismissal", async ({page}) => {
+  await signIn(page, "verifier");
+  await page.setViewportSize({width:375,height:812});
+  await page.goto("/authority/verifier");
+  await expect(page).toHaveTitle("Verifier queue — CivicShield");
+  await expect(page.getByRole("heading", {name:"Verifier queue"})).toBeVisible();
+  await expect(page.getByText(/Pending reports \(/)).toBeVisible();
+  const menu = page.getByRole("button", {name:"Open authority navigation"});
+  await menu.press("Enter");
+  const drawer = page.getByRole("dialog");
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("button",{name:"Close navigation drawer"})).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(menu).toBeFocused();
+});
+
+test("guest city survives the Google handoff and the protected report respects disabled coverage", async ({page}) => {
+  await page.goto("/");
+  await page.getByLabel("City",{exact:true}).selectOption("bardhaman");
+  const link = page.locator("header").getByRole("link",{name:"Report a hazard"});
+  await link.click();
+  await expect(page.getByRole("link",{name:"Continue with Google"})).toHaveAttribute("href","/api/auth/google?next=%2Fcitizen%2Freport");
+  // The provider exchange itself requires a live Google rehearsal.
+  await signIn(page,"citizen");
+  await page.unroute("**/api/public/service-areas");
+  await page.goto("/citizen/report");
+  await expect(page.locator("#report-city")).toHaveValue("bardhaman");
+  await expect(page.getByText(/New hazard reporting is currently disabled for Burdwan/)).toBeVisible();
+  await expect(page.locator('form button[type="submit"]')).toBeDisabled();
+});
+
+test("a server coverage rejection refreshes availability without discarding the draft", async ({page}) => {
+  await signIn(page, "citizen");
+  await page.goto("/citizen/report");
+  const submit = page.getByRole("button",{name:"Submit report"});
+  await expect(submit).toBeEnabled();
+  await page.getByLabel("Description",{exact:true}).fill("Damaged crossing");
+  await page.getByLabel("Hazard photo (required)").setInputFiles(photo);
+  await page.route("**/api/media", r => r.fulfill({json:{data:{id:mediaId}}}));
+  await page.route("**/api/reports", r => r.fulfill({
+    status:400, json:{error:{code:"BAD_REQUEST",message:"Location outside an enabled service area"}},
+  }));
+  await page.route("**/api/public/service-areas", r => r.fulfill({
+    json:{data:sampleServiceAreas.map(area => ({...area,reporting_enabled:false}))},
+  }));
+  await submit.click();
+  await expect(page.locator('form button[type="submit"]')).toBeDisabled();
+  await expect(page.getByText(/New hazard reporting is currently disabled for Durgapur/)).toBeVisible();
+  await expect(page.getByLabel("Description",{exact:true})).toHaveValue("Damaged crossing");
+});

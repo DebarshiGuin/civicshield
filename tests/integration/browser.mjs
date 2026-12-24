@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { local, session } from "./test-auth.mjs";
+import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
@@ -44,9 +45,12 @@ async function login(handle, mobile = false) {
   const auth = await session(handle);
   auth.simulateGoogle();
   const page = await browser.newPage({ baseURL: origin, storageState: auth.state,
-    ...(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {}) });
+    ...(mobile ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } : {}) });
   page.setDefaultTimeout(15000);
   page.on("pageerror", () => { pageError = true; });
+  page.on("console", msg => {
+    if (/hydration|Minified React error/i.test(msg.text())) pageError = true;
+  });
   // Keep the map independent of the public tile service in CI. No API interception.
   await page.route("https://*.tile.openstreetmap.org/**", route => route.abort());
   const me = await page.request.get("/api/me");
@@ -68,11 +72,27 @@ async function inspectPhoto(scope, name) {
 async function fits(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 }
+// Only render local fixture dashboards, before opening any private photo.
+// Never capture browser storage, traces, request bodies or sign-in screens.
+async function inspectDashboard(page, name) {
+  assert.equal(new URL(page.url()).origin, origin);
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({colorScheme});
+    await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+    if (process.env.UI_CAPTURE_DIR) {
+      await page.screenshot({path:join(process.env.UI_CAPTURE_DIR, name+"-"+colorScheme+".png"),animations:"disabled"});
+    }
+    await fits(page);
+  }
+}
 try {
   await start();
   console.log("Starting real Auth and Storage workflow");
   const citizen = await login("citizen", true);
+  await citizen.getByText(/Synthetic overdue example/).waitFor();
+  await inspectDashboard(citizen, "citizen-mobile");
   await citizen.goto("/citizen/report");
+  await expect(citizen.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
   const description = "Synthetic v0.2 road report " + randomUUID().slice(0, 8);
   await citizen.getByLabel("Description", { exact: true }).fill(description);
   await citizen.getByLabel("Hazard photo (required)").setInputFiles(photo);
@@ -81,6 +101,8 @@ try {
   assert.ok(report.photo_id && report.status === "pending");
   const verifier = await login("verifier");
   const card = verifier.getByRole("article").filter({ hasText: description });
+  await card.waitFor();
+  await inspectDashboard(verifier, "verifier-desktop");
   await inspectPhoto(card, "View report photo");
   await card.getByLabel("Review reason (required)").fill("Synthetic evidence reviewed");
   await card.getByLabel(/Publish to public map/).check();
