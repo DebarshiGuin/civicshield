@@ -9,10 +9,10 @@ import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
 import { safeInternalPath } from "@/lib/contracts/destination";
 import { useSession } from "@/lib/ui/use-session";
 import { AppShell } from "@/components/shared/shell";
-
 import { ApiErrorBanner, LoadingState } from "@/components/shared/status";
 import { Alert } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
+
 function LoginContent() {
   const searchParams = useSearchParams();
   const nextPath = safeInternalPath(searchParams.get("next"), "/citizen");
@@ -42,27 +42,30 @@ function LoginContent() {
             </p>
           </div>
 
-        {errorText && (
-          <Alert variant="warning" title="Sign-in not completed">
-            {errorText}
-          </Alert>
-        )}
+          {errorText && (
+            <Alert variant="warning" title="Sign-in not completed">
+              {errorText}
+            </Alert>
+          )}
 
-        {logoutError && (
-          <Alert variant="error" title="Sign-out failed">
-            {logoutError}
-          </Alert>
-        )}
+          {logoutError && (
+            <Alert variant="error" title="Sign-out failed">
+              {logoutError}
+            </Alert>
+          )}
 
-        {loading ? (
-          <LoadingState label="Checking session…" />
-        ) : identity ? (
-          <Link href={ROLE_ROUTES[identity.role]} className={buttonVariants()}>
-            Open {ROLE_LABELS[identity.role]} workspace
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
-        ) : (
-          <>
+          {loading ? (
+            <LoadingState label="Checking session…" />
+          ) : identity ? (
+            <Link
+              href={ROLE_ROUTES[identity.role]}
+              className={buttonVariants()}
+            >
+              Open {ROLE_LABELS[identity.role]} workspace
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          ) : (
+            <>
               {error && error.code !== "UNAUTHENTICATED" && (
                 <ApiErrorBanner
                   error={error}
@@ -106,14 +109,20 @@ function LoginContent() {
                 {messages.auth.googleButton}
               </a>
 
-            <div className="flex gap-2.5 border-t border-border pt-5 text-label leading-relaxed text-muted-foreground">
-              <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <p>{messages.auth.newAccountNote}</p>
-            </div>
-          </>
-        )}
+              <div className="flex gap-2.5 border-t border-border pt-5 text-label leading-relaxed text-muted-foreground">
+                <LockKeyhole
+                  className="mt-0.5 size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <p>{messages.auth.newAccountNote}</p>
+              </div>
+            </>
+          )}
         </div>
-        <Link href="/" className="flex items-center justify-center gap-2 border-t border-border bg-surface-muted px-4 py-4 text-label font-medium text-heading hover:underline focus-visible:-outline-offset-2">
+        <Link
+          href="/"
+          className="flex items-center justify-center gap-2 border-t border-border bg-surface-muted px-4 py-4 text-label font-medium text-heading hover:underline focus-visible:-outline-offset-2"
+        >
           <ArrowLeft className="size-4" aria-hidden="true" />
           Browse public hazard map without signing in
         </Link>

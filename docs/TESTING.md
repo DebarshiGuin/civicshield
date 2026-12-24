@@ -1,6 +1,6 @@
 # v0.2 verification
 
-CI checks pushes and pull requests targeting `v02/**`. For a push already covered by an open PR at that SHA, only the PR runs the full suites. If the PR lookup fails the push runs both jobs.
+CI checks pushes and pull requests targeting `main` or `v02/**`. For a push already covered by an open PR at that SHA, only the PR runs the full suites. If the PR lookup fails the push runs both jobs.
 
 Use Node 24. Follow [CI](../.github/workflows/ci.yml) on a clean, disposable local Supabase stack. Commands below assume no previous project data. Never use production credentials, traces or real incident photographs.
 
@@ -23,12 +23,13 @@ supabase test db
 Wait for the installed five-minute job before any manual sweep. Run `psql_local < scripts/check-cron.sql` until a completed scheduled receipt shows two new escalations and two distinct deadline kinds. CI enforces a timeout.
 
 ```sh
+node tests/integration/check-activation.mjs
 node tests/integration/backend.mjs
 node tests/integration/browser.mjs
 ```
 
-- The app job runs lint, type checking, unit tests, the production build and the public Playwright suite. Intercepted map responses cover loading, errors, filters and pagination. Browser location is controlled. Screenshots cover 375, 768 and 1280 pixels in light and dark modes. Theme checks sample the first rendering opportunity with body content. External tiles are blocked for reproducibility.
-- The database job verifies the migration ledger and grants, seed repeatability, pgTAP assertions, scheduled records, ticket transitions, authorization, concurrent retries, private media and signed URLs.
+- The app job runs lint, type checking, unit tests, the production build and the public Playwright suite. Intercepted map responses cover loading, errors, filters and pagination. Browser location is controlled. Public, citizen and verifier screenshots cover 360, 390, 768, 1024, 1440 and 1920 pixels in light and dark modes. Public tests also retain 375 and 1280 pixels. Theme checks sample the first rendering opportunity with body content. External tiles are blocked for reproducibility.
+- The pilot rehearsal exercises activation twice inside a rollback and rejects missing provenance, missing approval, incorrect routing, swapped axes and missing wards. It connects only to the disposable Docker database. The database job verifies the migration ledger and grants, seed repeatability, pgTAP assertions, scheduled records, ticket transitions, authorization, concurrent retries, private media and signed URLs.
 - The browser integration uses real Next.js, Auth, PostgreSQL and Storage for the five-role lifecycle and an application restart. It then runs the protected Playwright cases with real Auth cookies and selected intercepted API responses. Both sets pass through server layout and proxy checks. A redirect to login fails protected assertions. CI retains only designated screenshots of local fixture dashboards for one day.
 - Local Auth issues genuine sessions. The test harness simulates Google identity and OAuth authentication records in the disposable database. The city handoff test supplies a local session between the login and report screens. **Live Google consent, redirect exchange and hosted session refresh remain separate release checks.** There is no test login endpoint.
 

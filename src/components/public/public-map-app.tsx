@@ -636,6 +636,7 @@ export function PublicMapApp() {
       />
       {logoutError && <Alert variant="error" title="Sign-out failed">{logoutError}</Alert>}
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <h1 className="sr-only lg:hidden">Public hazard map</h1>
         {mobilePanelOpen ? (
           <dialog
             ref={drawer}

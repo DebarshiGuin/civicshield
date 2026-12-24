@@ -11,10 +11,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     type={type}
-    className={cn(
-      field, "h-control",
-      className
-    )}
+    className={cn(field, "h-control", className)}
     {...props}
   />
 ));
@@ -26,10 +23,7 @@ export const Textarea = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <textarea
     ref={ref}
-    className={cn(
-      field, "min-h-[84px]",
-      className
-    )}
+    className={cn(field, "min-h-[84px]", className)}
     {...props}
   />
 ));
@@ -39,14 +33,7 @@ export const Select = React.forwardRef<
   HTMLSelectElement,
   React.SelectHTMLAttributes<HTMLSelectElement>
 >(({ className, children, ...props }, ref) => (
-  <select
-    ref={ref}
-    className={cn(
-      field, "h-control",
-      className
-    )}
-    {...props}
-  >
+  <select ref={ref} className={cn(field, "h-control", className)} {...props}>
     {children}
   </select>
 ));
@@ -60,7 +47,7 @@ export const Label = React.forwardRef<
     ref={ref}
     className={cn(
       "text-xs font-medium text-foreground peer-disabled:cursor-not-allowed peer-disabled:opacity-70 sm:text-sm",
-      className
+      className,
     )}
     {...props}
   />

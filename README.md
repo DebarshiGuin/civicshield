@@ -1,4 +1,4 @@
-# CivicShield v0.2 release candidate
+# CivicShield v0.2
 
 CivicShield is a final-year project for reporting and tracking public infrastructure hazards, such as potholes, exposed wiring and damaged drains. It connects citizen submissions to an accountable repair workflow: a verifier reviews the report, the responsible department carries out the repair, and an independent verifier checks the repair evidence before closure.
 
@@ -54,6 +54,8 @@ Run `npm run check` to lint, type-check, unit-test and build. Additional browser
 
 ## Project status
 
-This candidate targets an academic pilot. It has no municipal affiliation or emergency dispatch. Live Google OAuth, hosted migration and physical-device acceptance require separate verification. Tests use disposable local Auth sessions and simulate provider records.
+[Open CivicShield](https://civicshield-pwa.vercel.app/) · [Pilot operations](docs/DEPLOYMENT.md)
+
+This academic pilot has no municipal affiliation or emergency dispatch. Reporting availability comes from approved PostGIS service areas. The pilot uses 43 Durgapur and 35 Burdwan wards with four category rules per ward. Its eight departments are simulated. Other categories and ambiguous ward matches require manual assignment. Tests use disposable local Auth sessions and simulated Google provider records.
 
 AI-assisted development and review were used. Historical development notes are retained separately in the [archive](docs/archive/README.md).

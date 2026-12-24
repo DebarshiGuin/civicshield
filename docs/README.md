@@ -1,6 +1,6 @@
 # CivicShield documentation
 
-These documents describe the v0.2 release candidate, its implementation, operation and known limitations. The source, migrations and tests remain the authoritative implementation.
+These documents describe the v0.2 release, its implementation, operation and known limitations. The source, migrations and tests remain the authoritative implementation.
 
 | Need | Document |
 | --- | --- |

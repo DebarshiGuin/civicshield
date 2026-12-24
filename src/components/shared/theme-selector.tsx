@@ -37,9 +37,10 @@ export function ThemeSelector() {
             title={`${messages.theme.label}: ${label}`}
             className={cn(
               "relative inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center gap-1 rounded px-2 text-xs font-medium transition-colors select-none",
-              checked ? "bg-surface text-heading shadow-panel ring-1 ring-border-strong"
+              checked
+                ? "bg-surface text-heading shadow-panel ring-1 ring-border-strong"
                 : "text-muted-foreground hover:text-foreground",
-              "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--ring)]"
+              "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-[var(--ring)]",
             )}
           >
             <input

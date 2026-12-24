@@ -1,4 +1,14 @@
-# v0.2 deployment gates
+# v0.2 operations
+
+The repository release branch is `main`. The active Vercel project is **civicshield-staging** despite its name. Its public domain is [civicshield-pwa.vercel.app](https://civicshield-pwa.vercel.app/). The separate **civicshield** project is retained for v0.1 recovery with Git builds ignored. Never use the old database for v0.2.
+
+For cutover, verify Vercel Settings → Environments → Production → Branch Tracking points at `main` before retiring the previous release branch. Confirm a new Git push produces a Production deployment for the expected SHA, keeps the alias and redirects Google sign-in to the intended Supabase project. Recovery tags are `v0.1.0-recovery` (old stack only) and `v0.2.0-pre-overhaul` (prior pilot build).
+
+### Existing pilot
+
+Do not rerun migrations, import boundaries or seed this project. The owner-only [activation transaction](../scripts/activate-pilot.sql) validates the seven-version ledger, privacy controls, scheduled run, signed approvals, independent landmark pins, wards and route keys. It only enables the two existing cities, and aborts on failed checks. Verify [public flags](https://civicshield-pwa.vercel.app/api/public/service-areas) and both cities in the app. This is a release operation, never an automatic build step. Do not re-enable coverage after a suspension without a new review.
+
+### New installations and recovery
 
 Use the [operator guide](V02_BACKEND.md) for the exact Google callback, Supabase redirect allowlist, server variables, provisioning SQL and coverage approval. No Vercel build applies migrations. Keep production credentials out of previews.
 

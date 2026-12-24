@@ -449,6 +449,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
         page.getByRole("button", { name: /Pothole —/ }).first()
       ).toBeAttached();
       await page.locator(".leaflet-control-zoom-in").click({ trial: true });
+      await expect(page.getByRole("heading", {level: 1})).toHaveCount(1);
       const header = page.getByRole("banner");
       const logo = await header.getByRole("link", {name: /CivicShield/}).boundingBox();
       const right = vp.width < 1024 ? header.getByRole("button", {name:"Open menu"}) : header.getByRole("link", {name:"Sign in"});

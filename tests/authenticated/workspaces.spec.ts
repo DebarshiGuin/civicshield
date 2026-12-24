@@ -272,6 +272,18 @@ test("admin targets existing IDs and offers only unassigned tickets", async ({
   await page.locator("#dl-priority").selectOption("high");
   await expect(page.getByLabel("Ack hrs")).toHaveValue("4");
   await expect(page.getByLabel("Resolve hrs")).toHaveValue("24");
+
+  const findRules = page.getByRole("searchbox", { name: "Find routing rules" });
+  const editor = page.getByLabel("Routing rule to edit");
+  const table = page.getByRole("table", { name: "City and ward assignments" });
+  await editor.selectOption(uiCatalog.rules[0].id);
+  await findRules.fill("burdwan wiring");
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  await expect(table).toContainText("Demo Electrical");
+  await expect(editor).toHaveValue(uiCatalog.rules[0].id);
+  await findRules.fill("unmatched");
+  await expect(table).toContainText("No rules match this search");
+  await expect(editor).toHaveValue(uiCatalog.rules[0].id);
 });
 
 test("citizen queue clears stale data on session expiration", async ({
