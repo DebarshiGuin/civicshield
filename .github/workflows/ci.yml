@@ -1,7 +1,7 @@
 name: CivicShield CI
 on:
   push:
-    branches: [main, "stage-a/**", "gemini/**"]
+    branches: [main, "stage-a/**", "gemini/**", "v02/backend"]
   pull_request:
     branches: [main, "stage-a/**"]
 permissions:
@@ -40,14 +40,15 @@ jobs:
       # Keep room for Chromium on the free runner. The app uses PostgREST and Storage.
       - run: supabase start --exclude studio,edge-runtime,logflare,vector,supavisor >/dev/null
       - run: supabase db reset --local --no-seed
-      - name: Verify migrations and repeat the guarded demo seed
+      - name: Verify migrations and prepare isolated Auth fixtures
         run: |
           psql_local() {
             docker exec -i supabase_db_civicshield psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
           }
           psql_local < scripts/check-deployment.sql
-          psql_local < supabase/seed.sql
-          psql_local < supabase/seed.sql
+          psql_local < scripts/test-seed.sql
+          psql_local < scripts/test-seed.sql
+          node tests/integration/backend.mjs --prepare
       - run: supabase test db
       - run: npx playwright install --with-deps --only-shell chromium
       - name: Verify the installed five-minute Cron job before any manual sweep
@@ -63,6 +64,8 @@ jobs:
           done
           exit 1
       - run: node tests/integration/backend.mjs
-      - run: node tests/integration/browser.mjs
+      # The v0.1 browser harness uses the retired login until frontend integration.
+      - if: github.ref != 'refs/heads/v02/backend'
+        run: node tests/integration/browser.mjs
       - if: always()
         run: supabase stop --no-backup

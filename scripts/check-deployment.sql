@@ -7,7 +7,7 @@ declare
   routine regprocedure;
 begin
   if (select array_agg(version::text order by version) from supabase_migrations.schema_migrations)
-      is distinct from array['20261221000100','20261221000200','20261221000300','20261221000400'] then
+      is distinct from array['20261221000100','20261221000200','20261221000300','20261221000400','20261224000100','20261224000200'] then
     raise exception 'Unexpected migration history';
   end if;
   if not exists (select from pg_extension where extname='postgis' and extnamespace='extensions'::regnamespace)
@@ -37,12 +37,18 @@ begin
         and has_function_privilege(role_name,oid,'EXECUTE')
     ) then raise exception 'Unexpected private access for %',role_name; end if;
   end loop;
-  if (select count(*) from pg_proc where pronamespace='public'::regnamespace and left(proname,6)='civic_') <> 7
+  if (select count(*) from pg_proc where pronamespace='public'::regnamespace and left(proname,6)='civic_') <> 13
     then raise exception 'Unexpected RPC set'; end if;
+  if has_function_privilege('service_role','public.civic_login_allowed(text)','EXECUTE')
+    then raise exception 'Legacy login must stay retired'; end if;
   foreach routine in array array[
     'public.civic_tickets(uuid,uuid)'::regprocedure, 'public.civic_media_key(uuid,uuid)'::regprocedure,
     'public.civic_reserve(uuid,uuid,text,uuid,text,integer)'::regprocedure,
-    'public.civic_retire(uuid,uuid)'::regprocedure, 'public.civic_login_allowed(text)'::regprocedure,
+    'public.civic_retire(uuid,uuid)'::regprocedure,
+    'public.civic_areas()'::regprocedure,'public.civic_map_allow(text)'::regprocedure,
+    'public.civic_identity(uuid,uuid)'::regprocedure,'public.civic_catalog(uuid)'::regprocedure,
+    'public.civic_map(public.city,float8[],public.category,public.ticket_status,timestamptz,uuid,int)'::regprocedure,
+    'public.civic_queue(uuid,text,text,timestamptz,uuid,int)'::regprocedure,
     'public.civic_workflow(uuid,text,uuid,jsonb)'::regprocedure,
     'public.civic_manage(uuid,text,jsonb)'::regprocedure] loop
     if has_function_privilege('anon',routine,'EXECUTE')
