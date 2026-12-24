@@ -31,6 +31,7 @@ erDiagram
 
 - `20261224000100_accounts.sql` links application identities to verified Auth UUIDs. The existing `demo_identities` name and primary keys preserve historical references. Unlinked accounts are disabled. All prior cases, departments and routing rules are archived. The scheduler ignores archived tickets. Review this classification with the owner before cutover.
 - `20261224000200_areas_map_queues.sql` adds disabled service areas, optional verified ward polygons, rate windows and cursor-based queues. Map queries filter on the generalized publication point only. An approval without publication creates a private case.
+- `20261224000300_backend_audit.sql` updates the Burdwan label, separates archived and live unique keys, guards department deactivation, narrows direct grants and adds owner-only publication withdrawal. See [operational checks](BACKEND_AUDIT.md).
 - The database owner manages authority roles through `civic_private.provision`. Audit snapshots stay in `civic_private.account_audit`. Follow the [operator guide](V02_BACKEND.md).
 
 ## Table groups
@@ -43,6 +44,6 @@ erDiagram
 | History and oversight | ticket_events, escalations, complaints, reopen_requests | Audit trail, SLA misses, citizen feedback and reopen decisions |
 | Reliability | operation_receipts, scheduler_runs | Retry-safe workflow operations and persistent job results |
 
-PostGIS stores locations as WGS84 geography. UTC timestamps record when state changes occurred; the UI formats them for local time. Table definitions and constraints are maintained in the [six ordered migrations](../supabase/migrations).
+PostGIS stores locations as WGS84 geography. UTC timestamps record when state changes occurred; the UI formats them for local time. Table definitions and constraints are maintained in the [seven ordered migrations](../supabase/migrations).
 
 See [development](DEVELOPMENT.md) for disposable database setup and [deployment](DEPLOYMENT.md) for safe migration verification on a hosted project.

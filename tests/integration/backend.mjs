@@ -27,11 +27,12 @@ async function client(storageState) {
   clients.push(ctx);
   const call = async (path, status = 200, options = {}) => {
     const response = await ctx.fetch("/api/" + path, options);
+    call.error = undefined;
     call.cursor = response.headers()["x-next-cursor"];
     const body = await response.json();
     assert.equal(response.status(), status, `${path} expected ${status}, got ${response.status()} ${body.error?.message ?? ""}`);
     assert.equal(response.headers()["cache-control"], "no-store");
-    if (status >= 400) assert.ok(body.error?.code);
+    if (status >= 400) { assert.ok(body.error?.code); call.error = body.error; }
     else assert.ok(body.data);
     checks++;
     return body.data;
@@ -42,9 +43,13 @@ async function client(storageState) {
 const post = data => ({ method: "POST", data });
 async function login(handle) {
   const auth = await session(handle);
-  const call = await client(auth.state);
+  let call = await client(auth.state);
   if (handle === "newcomer") await call("me",401);
   auth.simulateGoogle();
+  if (handle === "newcomer") {
+    await auth.refresh();
+    call = await client(auth.state);
+  }
   call.uid = auth.uid;
   const identity = await call("me");
   assert.equal(identity.role,({roads:"staff",drainage:"staff",citizen2:"citizen",newcomer:"citizen"})[handle] ?? handle);
@@ -86,7 +91,9 @@ try {
   const newcomer = await login("newcomer");
   assert.deepEqual(await newcomer("reports"),[]);
   const areas = await guest("public/service-areas");
-  assert.equal(areas.find(a=>a.slug==="bardhaman").reporting_enabled,false);
+  const burdwan = areas.find(a=>a.slug==="bardhaman");
+  assert.equal(burdwan.reporting_enabled,false);
+  assert.equal(burdwan.label,"Burdwan");
   assert.equal(areas.find(a=>a.slug==="durgapur").reporting_enabled,true);
   const map = "public/hazards?city=durgapur&bbox=87.2,23.4,87.4,23.6";
   await guest(map+"&limit=101",400);
@@ -141,14 +148,15 @@ try {
   await citizen("reports", 404, post(reportBody(randomUUID())));
 
   const orphan = await citizen("media", 200, file());
-  const stale = await database.from("media").update({ created_at: "2020-01-01T00:00:00Z" })
-    .eq("id", orphan.id).select("object_key").single();
-  assert.equal(stale.error, null);
+  assert.match(orphan.id,/^[0-9a-f-]{36}$/);
+  const staleKey = sql(`update public.media set created_at=now()-interval '2 days'
+    where id='${orphan.id}' returning object_key;`);
+  assert.ok(staleKey);
   const media = await citizen("media", 200, file());
   const removed = await database.from("media").select("id").eq("id", orphan.id);
   assert.equal(removed.error, null);
   assert.deepEqual(removed.data, []);
-  assert.ok((await database.storage.from("civicshield-media").download(stale.data.object_key)).error);
+  assert.ok((await database.storage.from("civicshield-media").download(staleKey)).error);
   const input = reportBody(media.id);
   await citizen("reports", 400, post({ ...input, citizen_id: randomUUID() }));
   await citizen("reports", 400, post({ ...input, location: { ...input.location, source: "gps" } }));
@@ -210,6 +218,9 @@ try {
   assert.equal(ticket.department_id, seed.department_id);
   assert.equal(Date.parse(ticket.ack_due_at) - Date.parse(ticket.assigned_at), 24 * 3600000);
   assert.equal(Date.parse(ticket.resolve_due_at) - Date.parse(ticket.assigned_at), 168 * 3600000);
+  const roads = (await admin("catalog")).departments.find(d => d.id === ticket.department_id);
+  await admin("admin/departments",409,post({...roads,active:false}));
+  assert.equal(admin.error.code,"CONFLICT");
   await staff(mediaPath);
   await drainage(mediaPath, 404);
   await supervisor(path, 404);
@@ -311,6 +322,60 @@ try {
   assert.equal(secondPage.items[0].id,ticket.hazard_id);
   assert.equal(secondPage.next_cursor,null);
   await guest(map+"&category=drain&cursor="+firstPage.next_cursor,400);
+  // A concave, disposable polygon. The NE notch is inside the bounds but outside coverage.
+  const city = "bardhaman";
+  const evidence = await newcomer("media",200,file());
+  const pin = { ...reportBody(evidence.id),city,
+    location:{latitude:23.23,longitude:87.86,source:"manual",accuracy_m:null} };
+  const burdwanMap = "public/hazards?city=bardhaman&bbox=87.7,23.1,88,23.4";
+  await guest("reports",401,post(pin));
+  await staff("reports",403,post(pin));
+  await newcomer("reports",400,post(pin));
+  assert.equal(newcomer.error.code,"BAD_REQUEST");
+  sql(`update civic_private.areas set
+    boundary=extensions.st_multi(extensions.st_geomfromtext(
+      'POLYGON((87.8 23.2,87.9 23.2,87.9 23.24,87.87 23.24,87.87 23.3,87.8 23.3,87.8 23.2))',4326)),
+    provenance='Disposable CI only', approved_by='CI', approved_at=now() where city='bardhaman';`);
+  await newcomer("reports",400,post(pin)); // Approved but still disabled
+  sql("update civic_private.areas set enabled=true where city='bardhaman';");
+  const enabled = (await guest("public/service-areas")).find(a=>a.slug===city);
+  assert.equal(enabled.reporting_enabled,true);
+  assert.equal(enabled.label,"Burdwan");
+  const outside = {...pin.location,latitude:23.28,longitude:87.89};
+  await newcomer("reports",400,post({...pin,location:outside}));
+  assert.equal(newcomer.error.code,"BAD_REQUEST");
+  await newcomer("reports",400,post({...pin,location:{...outside,source:"gps",accuracy_m:10}}));
+  assert.deepEqual(await newcomer("reports"),[]);
+  const inside = await newcomer("reports",201,post(pin));
+  assert.equal(inside.city,city);
+  assert.equal(inside.ward,"unmapped");
+  const edgePhoto = await newcomer("media",200,file());
+  const edge = await newcomer("reports",201,post({...reportBody(edgePhoto.id),city,
+    location:{...pin.location,longitude:87.8,source:"gps",accuracy_m:8}}));
+  assert.equal(edge.longitude,87.8);
+  assert.deepEqual((await guest(burdwanMap)).items,[]);
+  const publish = post(review("approve",{publish_public:true}));
+  const approvedBurdwan = await verifier(reportReview(inside.id),200,publish);
+  const hazard = approvedBurdwan.ticket.hazard_id;
+  assert.match(hazard,/^[0-9a-f-]{36}$/);
+  assert.deepEqual((await guest(burdwanMap)).items.map(i=>i.id),[hazard]);
+  sql("update civic_private.areas set enabled=false where city='bardhaman';");
+  assert.deepEqual((await guest(burdwanMap)).items,[]);
+  assert.deepEqual(await newcomer("reports",201,post(pin)),inside); // receipt, no new report
+  sql("update civic_private.areas set enabled=true where city='bardhaman';");
+  const withdraw = `select civic_private.withdraw_publication('${hazard}','Owner review');`;
+  assert.equal(sql(withdraw),"t");
+  assert.equal(sql(withdraw),"f");
+  assert.deepEqual(await verifier(reportReview(inside.id),200,publish),approvedBurdwan);
+  assert.deepEqual((await guest(burdwanMap)).items,[]);
+  const privateCase = await newcomer(details(approvedBurdwan.ticket.id));
+  assert.equal(privateCase.events.filter(e=>e.kind==="publication_withdrawn").length,1);
+  await citizen(details(approvedBurdwan.ticket.id),404);
+  await staff(details(approvedBurdwan.ticket.id),404);
+  await guest("media/"+evidence.id,401);
+  await drainage("media/"+evidence.id,404);
+  await newcomer("media/"+evidence.id);
+  sql("update civic_private.areas set enabled=false where city='bardhaman';");
   await checkCron();
   sql(`select civic_private.provision('${admin.uid}','citizen',null,true,'Revoke authority');`);
   await admin("admin/scheduler",403,post({}));
