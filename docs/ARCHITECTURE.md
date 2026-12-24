@@ -22,12 +22,12 @@ flowchart TD
 
 | Layer | Implementation | Responsibility |
 | --- | --- | --- |
-| Presentation | `src/app/`, `src/components/` | Landing, login, five role dashboards, forms and timelines |
-| Client integration | `src/lib/ui/`, `src/lib/contracts/client.ts` | Typed API calls, session/workspace state, request IDs and display formatting |
+| Presentation | `src/app/`, `src/components/` | Public map, Google sign-in, five role dashboards, forms and timelines |
+| Client integration | `src/lib/ui/`, `src/lib/contracts/` | Typed API calls, session/workspace state, request IDs and display formatting |
 | API and contracts | `src/app/api/`, `src/lib/contracts/` | HTTP endpoints, shared schema validation and documented workflow transitions |
 | Server | `src/lib/server/` | Server configuration, session and origin checks, scoped reads, private media and RPC invocation |
 | Persistence | `supabase/migrations/` | Tables, constraints, PostGIS geography, service-only RPCs and Cron |
-| Automated test data | `scripts/test-seed.sql`, `scripts/test-auth.mjs` | Disposable local Supabase only |
+| Automated test data | `tests/integration/test-seed.sql`, `tests/integration/test-auth.mjs` | Disposable local Supabase only |
 | Validation and operations | `tests/`, `supabase/tests/`, `scripts/`, `.github/` | Unit, browser, integration and database tests, deployment checks and CI |
 
 ## A report request, end to end
@@ -44,10 +44,10 @@ The browser never receives the Supabase service credential. UI control visibilit
 
 - **Next.js and React:** shared application and API in one TypeScript repository, without operating a separate backend host.
 - **PostgreSQL:** relational integrity, foreign keys, transactions, row locks and unique constraints suit workflow and audit records.
-- **PostGIS:** WGS84 geography and GiST indexing provide a foundation for future spatial queries. Routing presently uses exact city/ward/category rules, not proximity matching.
+- **PostGIS:** Polygon coverage determines the city and ward. A GiST index supports queries on the generalized publication point.
 - **Private object storage:** photographs are separated from relational metadata and delivered through short-lived authorized links.
 - **Database scheduler:** escalation does not depend on an active browser session. It records persistent runs and deduplicates effects.
-- **Explicit preview:** `?preview=1` shows a labelled synthetic UI, not the real database. A real API failure is never replaced by synthetic success.
+- **Public access** uses the rate-limited map projection. Private routes recheck Auth claims and current database scope. Every write requires the configured Origin.
 
 ## Delivery
 

@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import { checkCron } from "./cron.mjs";
 import sharp from "sharp";
-import { prepare, session, database, local, sql } from "../../scripts/test-auth.mjs";
+import { prepare, session, database, local, sql } from "./test-auth.mjs";
 import { request } from "@playwright/test";
 
 if (process.argv[2] === "--prepare") {

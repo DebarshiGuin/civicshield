@@ -10,10 +10,10 @@ import {
   CreateReport,
   Proof,
   ProofReview,
+  Review,
   type Role,
 } from "../../src/lib/contracts";
-import { Review } from "../../src/lib/contracts";
-import { session, sql } from "../../scripts/test-auth.mjs";
+import { session, sql } from "../integration/test-auth.mjs";
 
 const photo = {
   name: "demo.png",
@@ -305,17 +305,23 @@ test("citizen cannot open authority pages even with a forged client identity", a
   }
 });
 
-test("revoking an Auth session clears the rendered queue and denies a fresh navigation", async ({page}) => {
-  const uid = await signIn(page,"citizen");
-  await page.goto("/citizen");
-  await expect(page.getByText(/Synthetic overdue example/)).toBeVisible();
-  sql(`delete from auth.sessions where user_id='${uid}';`);
-  await page.getByRole("button",{name:"Refresh",exact:true}).click();
-  await expect(page.getByText("Sign in required",{exact:true})).toBeVisible();
-  await expect(page.getByText(/Synthetic overdue example/)).toHaveCount(0);
-  await page.goto("/citizen");
-  await expect(page).toHaveURL(/\/login\?next=/);
-});
+for (const reason of ["revoked", "expired"]) {
+  test(`a ${reason} Auth session clears the queue and denies fresh navigation`, async ({ page }) => {
+    const uid = await signIn(page, "citizen");
+    await page.goto("/citizen");
+    await expect(page.getByText(/Synthetic overdue example/)).toBeVisible();
+    if (reason === "expired") {
+      sql(`update auth.sessions set not_after=now()-interval '1 minute' where user_id='${uid}';`);
+    } else {
+      sql(`delete from auth.sessions where user_id='${uid}';`);
+    }
+    await page.getByRole("button",{name:"Refresh",exact:true}).click();
+    await expect(page.getByText("Sign in required",{exact:true})).toBeVisible();
+    await expect(page.getByText(/Synthetic overdue example/)).toHaveCount(0);
+    await page.goto("/citizen");
+    await expect(page).toHaveURL(/\/login\?next=/);
+  });
+}
 
 test("workspace follows independent cursors and clears sensitive records on revocation", async ({page}) => {
   await signIn(page,"citizen");

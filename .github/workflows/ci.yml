@@ -46,8 +46,8 @@ jobs:
             docker exec -i supabase_db_civicshield psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
           }
           psql_local < scripts/check-deployment.sql
-          psql_local < scripts/test-seed.sql
-          psql_local < scripts/test-seed.sql
+          psql_local < tests/integration/test-seed.sql
+          psql_local < tests/integration/test-seed.sql
           node tests/integration/backend.mjs --prepare
       - run: supabase test db
       - run: npx playwright install --with-deps --only-shell chromium

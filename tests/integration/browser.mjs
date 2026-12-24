@@ -2,7 +2,7 @@
 // No Playwright traces, failure screenshots or request logging with credentials.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { local, session } from "../../scripts/test-auth.mjs";
+import { local, session } from "./test-auth.mjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";

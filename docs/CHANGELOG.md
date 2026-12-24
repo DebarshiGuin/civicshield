@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2 — Release candidate
+
+- Public city map with category and status filters, generalized coordinates and explicit publication.
+- Google PKCE sessions, audited account provisioning and protected citizen and authority routes.
+- Private image normalization, server-side geographic checks, manual routing fallback and paginated queues.
+- Preserved ticket milestones and audit history. See [cutover prerequisites](V02_BACKEND.md).
+
 ## 0.1.0 — Academic prototype (21–22 December 2026)
 
 ### Foundation
