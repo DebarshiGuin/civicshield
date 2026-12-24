@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { config as settings } from "@/lib/server/config";
-import { cookieName, cookieOptions } from "@/lib/server/session";
-import { safeNext } from "@/lib/server/destination";
+import { ApiError } from "@/lib/server/http";
+import { actor, cookieName, cookieOptions } from "@/lib/server/session";
+import { matchesRole, safeNext } from "@/lib/server/destination";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
@@ -26,8 +27,17 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  const { data } = await client.auth.getClaims();
-  if (!data?.claims.session_id) return login();
+  // Check before rendering, including client navigations that reuse a cached layout.
+  try {
+    const user = await actor(client);
+    const workspace = path.split("/").slice(0,3).join("/").replace(/\/$/, "");
+    if (!matchesRole(user.role,workspace))
+      return new NextResponse(null,{status:404,headers});
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "UNAUTHENTICATED") return login();
+    const denied = error instanceof ApiError && error.code === "FORBIDDEN";
+    return new NextResponse(null,{status:denied ? 404 : 503,headers});
+  }
   response.headers.set("Cache-Control", headers["Cache-Control"]);
   return response;
 }

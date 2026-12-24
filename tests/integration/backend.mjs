@@ -13,7 +13,7 @@ if (process.argv[2] === "--prepare") {
   await prepare();
   process.exit(0);
 }
-const origin = "http://127.0.0.1:3122";
+const origin = "http://localhost:3122";
 
 const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3122"], {
   stdio: "inherit",
@@ -73,13 +73,13 @@ try {
   assert.equal(callback.origin,origin);
   assert.ok(callback.searchParams.has("flow"));
   const cancel = await guest.ctx.get(callback.href+"&error=access_denied",{maxRedirects:0});
-  assert.equal(cancel.headers().location,origin+"/login?error=oauth");
+  assert.equal(new URL(cancel.headers().location,origin).href,origin+"/login?error=oauth");
   await guest("auth/callback"+callback.search+"&code=fake",400);
   for (const role of ["staff","admin","supervisor","verifier"]) {
     const old = await guest.ctx.get("/"+role+"?preview=1",{maxRedirects:0});
-    assert.equal(old.headers().location,origin+"/authority/"+role);
+    assert.equal(new URL(old.headers().location,origin).href,origin+"/authority/"+role);
     const current = await guest.ctx.get("/authority/"+role+"?preview=1",{maxRedirects:0});
-    assert.equal(new URL(current.headers().location).pathname,"/login");
+    assert.equal(new URL(current.headers().location,origin).pathname,"/login");
   }
   const newcomer = await login("newcomer");
   assert.deepEqual(await newcomer("reports"),[]);
@@ -91,12 +91,16 @@ try {
   await guest(map+"&city=durgapur",400);
   await guest(map+"&cursor=bad",400);
   const citizen = await login("citizen");
+  for (const path of ["/authority","/authority/staff","/authority/supervisor","/authority/admin","/authority/verifier"]) {
+    assert.equal((await citizen.ctx.get(path+"?preview=1",{maxRedirects:0})).status(),404);
+  }
   const other = await login("citizen2");
   assert.equal((await citizen("reports")).length, 1);
   assert.deepEqual(await other("reports"), []);
   assert.deepEqual(await other("tickets"), []);
   const verifier = await login("verifier");
   const staff = await login("roads");
+  assert.equal((await staff.ctx.get("/authority/admin",{maxRedirects:0})).status(),404);
   const drainage = await login("drainage");
   const supervisor = await login("supervisor");
   const admin = await login("admin");

@@ -50,7 +50,7 @@ export async function session(handle) {
   return {
     uid,
     state:{cookies:cookies.filter(c=>c.value).map(({name,value})=>({
-      name,value,domain:"127.0.0.1",path:"/",expires:-1,httpOnly:true,secure:false,sameSite:"Lax",
+      name,value,domain:"localhost",path:"/",expires:-1,httpOnly:true,secure:false,sameSite:"Lax",
     })),origins:[]},
     simulateGoogle() {
       sql(`update auth.mfa_amr_claims set authentication_method='oauth' where authentication_method='password'
