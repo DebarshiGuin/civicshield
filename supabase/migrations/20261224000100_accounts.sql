@@ -186,7 +186,7 @@ begin
         where id=target and not legacy returning * into dept;
       if not found then raise exception 'NOT_FOUND'; end if;
     end if;
-    return to_jsonb(dept);
+    return to_jsonb(dept)-'legacy';
   when 'rules' then
     perform 1 from departments where id=(body->>'department_id')::uuid and active for share;
     if not found then raise exception 'NOT_FOUND'; end if;
@@ -201,7 +201,7 @@ begin
         where id=target and not legacy returning * into rule;
       if not found then raise exception 'NOT_FOUND'; end if;
     end if;
-    return to_jsonb(rule);
+    return to_jsonb(rule)-'legacy';
   when 'deadlines' then
     insert into deadline_rules(priority,ack_hours,resolve_hours)
       values((body->>'priority')::priority,(body->>'ack_hours')::int,(body->>'resolve_hours')::int)

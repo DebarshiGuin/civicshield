@@ -293,7 +293,8 @@ try {
   await drainage(details(seed.id));
   const extra = await admin("admin/departments", 200, post({ name: "Fixture parks", active: true }));
   const rule = await admin("admin/rules", 200, post({ city: "durgapur", category: "pothole", ward: "inactive", department_id: extra.id }));
-  await admin("admin/rules", 200, post(rule));
+  assert.deepEqual(Object.keys(rule).sort(),["category","city","department_id","id","ward"]);
+  assert.deepEqual(await admin("admin/rules", 200, post(rule)),rule);
   await admin("admin/departments", 200, post({ ...extra, active: false }));
   assert.equal((await another("inactive", "approve")).ticket.status, "unassigned");
   await admin("admin/deadlines", 200, post({ priority: "medium", ack_hours: 10, resolve_hours: 20 }));

@@ -57,6 +57,13 @@ select ok(exists(select from escalations where cycle=12 and source='cron' and de
 select ok(exists(select from scheduler_runs where source='manual' and actor_id=pg_temp.who('admin') and finished_at is not null),'manual run persisted');
 select ok(not has_function_privilege('service_role','public.civic_login_allowed(text)','execute'),'demo login retired');
 select ok(not has_function_privilege('authenticated','public.civic_areas()','execute'),'area reads require server');
+-- Strict HTTP routing schemas must be able to reuse the returned rule unchanged.
+with saved as (
+ select civic_manage(pg_temp.who('admin'),'rules',jsonb_build_object('city','durgapur','ward','test',
+   'category','other','department_id',(select department_id from demo_identities where handle='roads'))) as rule
+)
+select is((select array_agg(k order by k) from jsonb_object_keys(rule) k),
+ array['category','city','department_id','id','ward'],'routing response excludes archive flags') from saved;
 update tickets set legacy=true;
 update reports set legacy=true;
 update hazards set published_at=now(), public_point=location::geometry;
