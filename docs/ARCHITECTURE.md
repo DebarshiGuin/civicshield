@@ -5,7 +5,9 @@ CivicShield uses a single full-stack Next.js application. The browser calls same
 ```mermaid
 flowchart TD
   UI[Browser: React pages and forms] -->|HTTPS /api| API[Next.js route handlers on Vercel]
-  API --> AUTH[Session verification and Zod validation]
+  API --> AUTH[Supabase Auth and Zod validation]
+  API --> MAP[Rate-limited public map projection]
+  MAP --> DB
   AUTH --> DAL[Server-only data access]
   DAL -->|Scoped reads and transactional RPCs| DB[(Supabase PostgreSQL + PostGIS)]
   DAL -->|Private uploads and signed links| STORE[Supabase Storage]
@@ -25,14 +27,14 @@ flowchart TD
 | API and contracts | `src/app/api/`, `src/lib/contracts/` | HTTP endpoints, shared schema validation and documented workflow transitions |
 | Server | `src/lib/server/` | Server configuration, session and origin checks, scoped reads, private media and RPC invocation |
 | Persistence | `supabase/migrations/` | Tables, constraints, PostGIS geography, service-only RPCs and Cron |
-| Test/demo data | `src/fixtures/`, `supabase/seed.sql` | Explicit synthetic UI fixtures and separate persistent demo seed |
+| Automated test data | `scripts/test-seed.sql`, `scripts/test-auth.mjs` | Disposable local Supabase only |
 | Validation and operations | `tests/`, `supabase/tests/`, `scripts/`, `.github/` | Unit, browser, integration and database tests, deployment checks and CI |
 
 ## A report request, end to end
 
-1. The citizen enters a description, category, city, ward and coordinates and selects a photo. The form validates input with Zod and React Hook Form.
+1. The citizen enters a description, category, city and coordinates and selects a photo. The form validates input with Zod and React Hook Form.
 2. The browser uploads the file to `POST /api/media`. The server checks the session, role, file bounds, MIME signature and purpose before private storage registration.
-3. The report form sends `POST /api/reports` with the returned media ID and a UUID request ID. The database verifies ownership and creates the report atomically.
+3. The report form sends `POST /api/reports` with the returned media ID and a UUID request ID. The database verifies coverage and ownership, derives the ward and creates the report atomically.
 4. A verifier reviews that pending report. Approval locks the record, creates the hazard/ticket, selects the active routing rule and records the initial audit events in one transaction.
 5. Department and verifier actions use the same server/database boundary for subsequent state changes. A signed media link is issued only after checking access to the associated record.
 

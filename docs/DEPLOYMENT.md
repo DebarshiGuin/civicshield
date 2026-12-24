@@ -1,4 +1,6 @@
-# Deployment and operations
+# Deployment and operations (v0.1 archive)
+
+**For v0.2 use [the Google and coverage guide](V02_BACKEND.md). Do not run the demo seed or apply the legacy environment settings below.**
 
 This is an operator runbook. Check off hosted results only on the actual project. Use an isolated, personal, noncommercial demo with invented records, synthetic images and test coordinates. Everyone with the shared login secret can choose **any** handle, including admin. Keep access with the presenter. Never enter municipal or personal data.
 
