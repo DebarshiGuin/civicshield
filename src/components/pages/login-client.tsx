@@ -3,24 +3,16 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, LogOut } from "lucide-react";
+import { ArrowLeft, ArrowRight, LockKeyhole } from "lucide-react";
 import { messages } from "@/lib/ui/messages";
 import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
 import { safeInternalPath } from "@/lib/contracts/destination";
 import { useSession } from "@/lib/ui/use-session";
 import { AppShell } from "@/components/shared/shell";
-import { BrandMark } from "@/components/shared/brand-mark";
+
 import { ApiErrorBanner, LoadingState } from "@/components/shared/status";
 import { Alert } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-
+import { buttonVariants } from "@/components/ui/button";
 function LoginContent() {
   const searchParams = useSearchParams();
   const nextPath = safeInternalPath(searchParams.get("next"), "/citizen");
@@ -39,18 +31,16 @@ function LoginContent() {
 
   return (
     <AppShell identity={identity} onLogout={logout}>
-      <div className="mx-auto max-w-md space-y-5 py-6 sm:py-10">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 text-heading">
-            <BrandMark className="h-6 w-6" />
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-              {messages.auth.title}
+      <section className="mx-auto my-4 max-w-[440px] overflow-hidden rounded-lg border border-border bg-surface shadow-panel sm:my-[9vh]">
+        <div className="space-y-5 p-6 sm:p-8">
+          <div className="space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-heading">
+              {identity ? "Signed in" : messages.auth.title}
             </h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {identity ? identity.name : messages.auth.subtitle}
+            </p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            {messages.auth.subtitle}
-          </p>
-        </div>
 
         {errorText && (
           <Alert variant="warning" title="Sign-in not completed">
@@ -67,34 +57,12 @@ function LoginContent() {
         {loading ? (
           <LoadingState label="Checking session…" />
         ) : identity ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>Signed in</CardTitle>
-              <CardDescription>
-                {identity.name} · {ROLE_LABELS[identity.role]}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2.5">
-              <Link
-                href={ROLE_ROUTES[identity.role]}
-                className={buttonVariants()}
-              >
-                Open {ROLE_LABELS[identity.role]} workspace
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-              <Button variant="outline" onClick={logout}>
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                {messages.app.signOut}
-              </Button>
-            </CardContent>
-          </Card>
+          <Link href={ROLE_ROUTES[identity.role]} className={buttonVariants()}>
+            Open {ROLE_LABELS[identity.role]} workspace
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
         ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>Continue with your Google account</CardTitle>
-              <CardDescription>{messages.auth.newAccountNote}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <>
               {error && error.code !== "UNAUTHENTICATED" && (
                 <ApiErrorBanner
                   error={error}
@@ -138,22 +106,18 @@ function LoginContent() {
                 {messages.auth.googleButton}
               </a>
 
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {messages.auth.privacyNote}
-              </p>
-
-              <div className="border-t border-border pt-3 text-center">
-                <Link
-                  href="/"
-                  className="text-xs font-medium text-primary hover:underline"
-                >
-                  Browse public hazard map without signing in
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
+            <div className="flex gap-2.5 border-t border-border pt-5 text-label leading-relaxed text-muted-foreground">
+              <LockKeyhole className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <p>{messages.auth.newAccountNote}</p>
+            </div>
+          </>
         )}
-      </div>
+        </div>
+        <Link href="/" className="flex items-center justify-center gap-2 border-t border-border bg-surface-muted px-4 py-4 text-label font-medium text-heading hover:underline focus-visible:-outline-offset-2">
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Browse public hazard map without signing in
+        </Link>
+      </section>
     </AppShell>
   );
 }

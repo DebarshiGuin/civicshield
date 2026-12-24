@@ -44,7 +44,7 @@ export function TicketTimeline({
   }
 
   return (
-    <ol className="relative space-y-3 border-l-2 border-border pl-5">
+    <ol className="ml-1.5 border-l border-border-strong pl-5">
       {ordered.map((ev) => {
         const isEscalation = ev.kind === "deadline_missed";
         const isNegative =
@@ -63,18 +63,10 @@ export function TicketTimeline({
         return (
           <li
             key={ev.id}
-            className={`relative rounded-md border px-3 py-2.5 ${
-              isEscalation
-                ? "border-[var(--danger-border)] bg-[var(--danger-bg)]"
-                : isNegative
-                  ? "border-[var(--warning-border)] bg-[var(--warning-bg)]"
-                  : isPositive
-                    ? "border-[var(--success-border)] bg-[var(--success-bg)]"
-                    : "border-border bg-surface"
-            }`}
+            className="relative min-w-0 pb-5 last:pb-0"
           >
             <span
-              className={`absolute -left-[27px] top-3.5 h-2.5 w-2.5 rounded-full border-2 border-surface ${dotClass}`}
+              className={`absolute -left-[26px] top-1 size-3 rounded-full border-2 border-surface ${dotClass}`}
               aria-hidden="true"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -114,7 +106,7 @@ export function ReportSummary({
   photoLabel?: string;
 }) {
   return (
-    <div className="space-y-2.5 rounded-md border border-border bg-surface-muted p-3.5 text-sm">
+    <div className="min-w-0 space-y-2.5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-foreground">
@@ -203,6 +195,7 @@ export function MediaPreviewButton({
         </Button>
         {url && (
           <Button
+            disabled={loading}
             variant="ghost"
             size="sm"
             onClick={() => {
@@ -230,7 +223,7 @@ export function MediaPreviewButton({
             src={url}
             alt={label}
             onError={() => setImgFailed(true)}
-            className="max-h-72 w-auto rounded object-contain"
+            className="mx-auto max-h-72 max-w-full rounded object-contain"
           />
           {expiresAt && (
             <p className="text-[11px] text-muted-foreground">

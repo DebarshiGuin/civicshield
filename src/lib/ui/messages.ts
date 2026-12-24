@@ -27,8 +27,6 @@ export const messages = {
     subtitle:
       "Sign in to submit hazard reports, track your submissions, or access your assigned workspace.",
     googleButton: "Continue with Google",
-    privacyNote:
-      "Public browsing requires no account. Google authentication is used only to verify your identity for submissions and private tracking.",
     newAccountNote:
       "New Google accounts are registered as citizens. Authority access is assigned separately by the project owner.",
     cancelled: "Google sign-in was cancelled. No session was created.",
@@ -37,37 +35,32 @@ export const messages = {
     accessDenied: "Access to this workspace is restricted to authorized roles.",
   },
   map: {
-    locationPromptTitle: "Location access",
-    locationPromptBody:
-      "Allow location once to center the map near you in Durgapur or Burdwan. Location is not stored.",
     useMyLocation: "Use my location",
-    recenter: "Recenter",
     locating: "Locating…",
     locationDenied:
-      "Location permission was denied. Choose a city or pan the map manually.",
+      "Location permission was denied. Browse by city instead.",
     locationUnavailable:
-      "Location is unavailable on this device. Browse by city or move the map.",
+      "Location is unavailable. Browse by city instead.",
     locationTimeout:
       "Location request timed out. Select a city or try again.",
     locationGranted: "Map centered near your approximate location.",
     outsideAreas:
-      "Your current location is outside Durgapur and Burdwan. Showing the selected city.",
-    filters: "Filters",
+      "Location outside the map area. Showing the selected city.",
     allCategories: "All categories",
     allStatuses: "All statuses",
     loadMore: "Load more",
     loadingHazards: "Loading public hazards…",
-    noHazards: "No published hazards match this view and filter.",
-    noHazardsHint: "Try moving the map, switching cities, or clearing filters.",
+    noHazards: "No published hazards match this view",
+    noHazardsHint: "Move the map or choose another city to see more of the area.",
     serviceAreasError: "Unable to load supported service areas.",
     reportingAreasError:
       "Reporting is temporarily unavailable because service area coverage could not be verified. You can still browse the map.",
     reportingDisabled: (cityName: string) =>
-      `New hazard reporting is currently disabled for ${cityName}. Choose another enabled city to report a hazard.`,
+      `New hazard reporting is currently disabled for ${cityName}.`,
     reportingUnconfigured: (cityName: string) =>
       `No active reporting area is configured for ${cityName}.`,
     publicPrivacyNote:
-      "Public markers show only verifier-approved hazards with generalized coordinates. Reporter details, descriptions, and photos are excluded.",
+      "Only approved hazards appear here. Locations are approximate and photos stay private.",
   },
   report: {
     outsideServiceArea: (cityName: string) =>

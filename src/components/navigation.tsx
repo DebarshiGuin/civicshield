@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { LogIn, LogOut, Menu, Plus, X } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { CircleUserRound, ClipboardList, LayoutDashboard, LogOut, Map, Menu, PauseCircle, Plus, X } from "lucide-react";
 import type { Identity } from "@/lib/contracts";
 import { messages } from "@/lib/ui/messages";
 import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
@@ -19,52 +19,44 @@ export function Navigation({
   onLogout,
   reportState,
   selectedCity,
+  authority = false,
 }: {
   identity: Identity | null;
   onLogout?: () => void;
   reportState?: ReportingAvailability;
   selectedCity?: "durgapur" | "bardhaman";
+  authority?: boolean;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [open, setOpen] = useState(false);
+  const { app } = messages;
+  const citizen = identity?.role === "citizen";
+  const links: { href: string; label: string; icon: typeof Map }[] = [{ href: "/", label: app.mapView, icon: Map }];
+  if (identity) {
+    links.push({
+      href: ROLE_ROUTES[identity.role],
+      label: citizen ? app.myReports : ROLE_LABELS[identity.role] + " workspace",
+      icon: citizen ? ClipboardList : LayoutDashboard,
+    });
+  }
 
-  const items = identity
-    ? identity.role === "citizen"
-      ? [
-          { href: "/", label: messages.app.mapView },
-          { href: "/citizen", label: messages.app.myReports },
-          { href: "/citizen/report", label: messages.app.reportHazard },
-        ]
-      : [
-          { href: "/", label: messages.app.mapView },
-          {
-            href: ROLE_ROUTES[identity.role],
-            label: ROLE_LABELS[identity.role],
-          },
-        ]
-    : [{ href: "/", label: messages.app.mapView }];
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const dismiss = () => { if (desktop.matches) dialog.current?.close(); };
+    desktop.addEventListener("change", dismiss);
+    return () => desktop.removeEventListener("change", dismiss);
+  }, []);
 
-  const reportDisabled = reportState ? !reportState.canReport : false;
-  const reportLabel = reportState?.label ?? messages.app.reportHazard;
-  const reportReason = reportState?.reason ?? undefined;
-  const reportHref = identity
-    ? selectedCity
-      ? `/citizen/report?city=${selectedCity}`
-      : "/citizen/report"
-    : "/login?next=%2Fcitizen%2Freport";
-
-  function handleReportClick() {
-    if (selectedCity) writePreferredCity(selectedCity);
-    setOpen(false);
+  function dismiss() {
+    dialog.current?.close();
   }
 
   async function handleLogout() {
-    if (!onLogout) {
-      router.push("/login");
-      return;
-    }
+    if (!onLogout || loggingOut) return;
+    dismiss();
     setLoggingOut(true);
     try {
       await onLogout();
@@ -73,246 +65,121 @@ export function Navigation({
     }
   }
 
+  const navigation = (mobile: boolean) => (
+    <nav
+      aria-label={mobile ? "Mobile navigation" : "Primary navigation"}
+      className={mobile ? "grid gap-1" : "hidden h-full items-stretch gap-5 lg:flex"}
+    >
+      {links.map(({ href, label, icon: Icon }) => {
+        const active = pathname === href || (href === "/citizen" && pathname.startsWith("/citizen/tickets/"));
+        return (
+          <Link
+            key={href}
+            href={href}
+            onClick={dismiss}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-2 text-sm font-medium transition-colors",
+              mobile ? "rounded-md px-3 py-3" : "border-b-2 px-1 pt-0.5",
+              active
+                ? mobile ? "bg-selected-bg text-primary" : "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-heading"
+            )}
+          >
+            <Icon className="size-4" aria-hidden="true" />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
+  const reportHref = citizen
+    ? "/citizen/report" + (selectedCity ? "?city=" + selectedCity : "")
+    : "/login?next=%2Fcitizen%2Freport";
+  const reporting = !authority && (citizen || !identity) && pathname !== "/login" && pathname !== "/citizen/report" && (
+    reportState && !reportState.canReport ? (
+      <Button size="sm" variant="secondary" disabled title={reportState.reason ?? undefined}
+        aria-label={[reportState.label, reportState.reason].filter(Boolean).join(". ")}>
+        <PauseCircle className="size-4" aria-hidden="true" />
+        {reportState.label}
+      </Button>
+    ) : (
+      <Link
+        href={reportHref}
+        onClick={() => { if (selectedCity) writePreferredCity(selectedCity); dismiss(); }}
+        className={buttonVariants({ size: "sm" })}
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        {app.reportHazard}
+      </Link>
+    )
+  );
+
+  const account = identity ? (
+    <div className="flex min-w-0 items-center justify-between gap-3">
+      <span className="flex min-w-0 items-center gap-2 text-sm font-medium" title={identity.name}>
+        <CircleUserRound className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="max-w-32 truncate">{identity.name || ROLE_LABELS[identity.role]}</span>
+      </span>
+      <Button variant="ghost" size="icon" onClick={handleLogout} disabled={loggingOut}
+        title={app.signOut} aria-label={loggingOut ? "Signing out…" : app.signOut}>
+        <LogOut className="size-4" aria-hidden="true" />
+      </Button>
+    </div>
+  ) : !authority && pathname !== "/login" && (
+    <Link href="/login" onClick={dismiss} className={buttonVariants({ variant:"outline", size:"sm" })}>
+      {app.signIn}
+    </Link>
+  );
+
   return (
-    <header className="border-b border-border bg-surface">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
-        <Link
-          href="/"
-          className="inline-flex min-w-0 items-center gap-2 font-semibold tracking-tight text-heading"
-        >
-          <BrandMark className="h-6 w-6" />
-          <span className="truncate">{messages.app.name}</span>
-          <span className="hidden rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground lg:inline">
-            {messages.app.disclaimerShort}
+    <header className="relative z-30 shrink-0 border-b border-border bg-surface">
+      <div className="flex h-16 items-center gap-2 px-3 sm:px-5 lg:gap-7 lg:px-6 2xl:px-8">
+        <Link href="/" className="flex min-w-0 items-center gap-2 text-heading">
+          <BrandMark className="size-8 sm:size-9" />
+          <span className="min-w-0">
+            <span className="block truncate text-[17px] font-bold leading-5 tracking-tight">{app.name}</span>
+            <span className="mt-0.5 hidden text-[11px] leading-4 text-muted-foreground sm:block lg:hidden xl:block">
+              {app.disclaimerShort}
+            </span>
           </span>
         </Link>
-
-        <nav
-          aria-label="Primary navigation"
-          className="hidden items-center gap-1 md:flex"
-        >
-          {items.map((item) => {
-            if (item.href === "/citizen/report" && reportDisabled) {
-              return (
-                <button
-                  key={item.href}
-                  type="button"
-                  disabled
-                  title={reportReason}
-                  aria-label={
-                    reportReason ? `${reportLabel}: ${reportReason}` : reportLabel
-                  }
-                  className="cursor-not-allowed rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground opacity-60"
-                >
-                  {reportLabel}
-                </button>
-              );
-            }
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname === item.href ||
-                  pathname.startsWith(item.href + "/");
-            return (
-              <Link
-                key={item.href}
-                href={item.href === "/citizen/report" ? reportHref : item.href}
-                onClick={
-                  item.href === "/citizen/report" ? handleReportClick : undefined
-                }
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-surface-muted hover:text-foreground"
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="hidden items-center gap-2 md:flex">
+        {navigation(false)}
+        <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-4">
           <ThemeSelector />
-          {identity ? (
-            <>
-              <div className="text-right text-xs leading-tight">
-                <p className="max-w-[140px] truncate font-medium text-foreground">
-                  {identity.name}
-                </p>
-                <p className="text-muted-foreground">
-                  {ROLE_LABELS[identity.role]}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleLogout}
-                disabled={loggingOut}
-              >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                {loggingOut ? "Signing out…" : messages.app.signOut}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Link
-                href="/login"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                {messages.app.signIn}
-              </Link>
-              {reportDisabled ? (
-                <Button
-                  size="sm"
-                  disabled
-                  title={reportReason}
-                  aria-label={
-                    reportReason ? `${reportLabel}: ${reportReason}` : reportLabel
-                  }
-                >
-                  {reportLabel}
-                </Button>
-              ) : (
-                <Link
-                  href={reportHref}
-                  onClick={handleReportClick}
-                  className={buttonVariants({ size: "sm" })}
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  {reportLabel}
-                </Link>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 md:hidden">
-          <ThemeSelector />
-          <button
-            type="button"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-foreground cursor-pointer"
-            aria-expanded={open}
-            aria-label={open ? "Close menu" : "Open menu"}
-            onClick={() => setOpen((prev) => !prev)}
-          >
-            {open ? (
-              <X className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Menu className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
+          <div className="hidden items-center gap-3 lg:flex">
+            {reporting}
+            {account && <div className="border-l border-border pl-3">{account}</div>}
+          </div>
+          <Button ref={opener} size="icon" variant="ghost" className="lg:hidden"
+            aria-haspopup="dialog" aria-expanded={open}
+            aria-label={authority ? "Open authority navigation" : "Open menu"}
+            onClick={() => { setOpen(true); dialog.current?.showModal(); }}>
+            <Menu className="size-5" aria-hidden="true" />
+          </Button>
         </div>
       </div>
 
-      {open && (
-        <nav
-          aria-label="Mobile navigation"
-          className="border-t border-border bg-surface px-4 py-3 md:hidden"
-        >
-          <div className="flex flex-col gap-1">
-            {items.map((item) => {
-              if (item.href === "/citizen/report" && reportDisabled) {
-                return (
-                  <button
-                    key={item.href}
-                    type="button"
-                    disabled
-                    title={reportReason}
-                    className="cursor-not-allowed rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground opacity-60"
-                  >
-                    {reportLabel}
-                  </button>
-                );
-              }
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname === item.href ||
-                    pathname.startsWith(item.href + "/");
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href === "/citizen/report" ? reportHref : item.href}
-                  onClick={
-                    item.href === "/citizen/report"
-                      ? handleReportClick
-                      : () => setOpen(false)
-                  }
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "rounded-md px-3 py-2 text-sm font-medium",
-                    active
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:bg-surface-muted"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+      <dialog ref={dialog} aria-label={authority ? "Authority navigation menu" : "Navigation menu"}
+        className="m-0 ml-auto h-dvh max-h-dvh w-80 max-w-[92vw] bg-surface text-foreground backdrop:bg-black/45"
+        onClick={event => { if (event.target === event.currentTarget) dismiss(); }}
+        onClose={() => { setOpen(false); opener.current?.focus({ preventScroll:true }); }}>
+        <div className="flex min-h-full flex-col gap-4 px-4 pb-5">
+          <div className="flex h-16 items-center justify-between border-b border-border">
+            <span className="font-semibold">{authority ? "Authority navigation" : "Menu"}</span>
+            <Button size="icon" variant="ghost" onClick={dismiss} aria-label="Close navigation drawer">
+              <X className="size-5" aria-hidden="true" />
+            </Button>
           </div>
-          <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
-            {identity ? (
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 text-xs">
-                  <p className="truncate font-medium text-foreground">
-                    {identity.name}
-                  </p>
-                  <p className="text-muted-foreground">
-                    {ROLE_LABELS[identity.role]}
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleLogout}
-                  disabled={loggingOut}
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  {messages.app.signOut}
-                </Button>
-              </div>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  onClick={() => setOpen(false)}
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "sm" }),
-                    "w-full"
-                  )}
-                >
-                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-                  {messages.app.signIn}
-                </Link>
-                {reportDisabled ? (
-                  <Button
-                    size="sm"
-                    disabled
-                    className="w-full"
-                    title={reportReason}
-                  >
-                    {reportLabel}
-                  </Button>
-                ) : (
-                  <Link
-                    href={reportHref}
-                    onClick={handleReportClick}
-                    className={cn(buttonVariants({ size: "sm" }), "w-full")}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    {reportLabel}
-                  </Link>
-                )}
-              </>
-            )}
+          {navigation(true)}
+          {reporting}
+          <div className="mt-auto grid gap-4 border-t border-border pt-4">
+            {account}
+            <p className="text-xs text-muted-foreground">{app.disclaimerShort}</p>
           </div>
-        </nav>
-      )}
+        </div>
+      </dialog>
     </header>
   );
 }

@@ -196,15 +196,14 @@ export function StaffTicketWorkbench({
           <CopyId id={ticket.id} label="ticket ID" />
         </CardTitle>
         <CardDescription>
-          Only an independent verifier can accept repair proof and close a
-          ticket.
+          An independent verifier reviews the repair before closure.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs font-medium text-muted-foreground">
-              Ack due
+              Acknowledgement due
             </dt>
             <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
               <TimestampText value={ticket.ack_due_at} />
@@ -226,9 +225,18 @@ export function StaffTicketWorkbench({
           </div>
         </dl>
 
+        {detail && (
+          <div className="space-y-2 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold text-foreground">
+              Original report &amp; location
+            </h3>
+            <ReportSummary report={detail.report} />
+          </div>
+        )}
+
         <div className="space-y-3 border-t border-border pt-4">
           <h3 className="text-sm font-semibold text-foreground">
-            Work transitions
+            Update work
           </h3>
           {workNotice && <Alert variant="success">{workNotice}</Alert>}
           {workError && (
@@ -253,6 +261,7 @@ export function StaffTicketWorkbench({
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
+              variant={canAck ? "default" : "outline"}
               disabled={!canAck || submittingWork || submittingProof}
               onClick={() => handleWorkAction("acknowledge")}
             >
@@ -261,7 +270,7 @@ export function StaffTicketWorkbench({
             </Button>
             <Button
               size="sm"
-              variant="secondary"
+              variant={canStart ? "default" : "outline"}
               disabled={!canStart || submittingWork || submittingProof}
               onClick={() => handleWorkAction("start")}
             >
@@ -270,7 +279,7 @@ export function StaffTicketWorkbench({
             </Button>
             <Button
               size="sm"
-              variant="outline"
+              variant={canUpdate ? "default" : "outline"}
               disabled={!canUpdate || submittingWork || submittingProof}
               onClick={() => handleWorkAction("update")}
             >
@@ -337,15 +346,6 @@ export function StaffTicketWorkbench({
           )}
         </div>
 
-        {detail && (
-          <div className="space-y-2 border-t border-border pt-4">
-            <h3 className="text-sm font-semibold text-foreground">
-              Original report &amp; location
-            </h3>
-            <ReportSummary report={detail.report} />
-          </div>
-        )}
-
         {detail && detail.proofs.length > 0 && (
           <div className="space-y-2 border-t border-border pt-4">
             <h3 className="text-sm font-semibold text-foreground">
@@ -355,7 +355,7 @@ export function StaffTicketWorkbench({
               {detail.proofs.map((proof) => (
                 <div
                   key={proof.id}
-                  className="space-y-1.5 rounded-md border border-border bg-surface-muted p-3 text-xs"
+                  className="space-y-1.5 border-t border-border py-3 text-xs first:border-t-0"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 font-medium text-foreground">

@@ -7,6 +7,7 @@ import {
   MapContainer,
   TileLayer,
   Tooltip,
+  ZoomControl,
   useMap,
   useMapEvents,
 } from "react-leaflet";
@@ -86,17 +87,19 @@ export default function PublicMap({
 }: PublicMapProps) {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
-  const ringColor = isDark ? "#f8fafc" : "#0f1f2a";
+  const ringColor = isDark ? "#fafafa" : "#18181b";
 
   return (
     <MapContainer
       center={[center.lat, center.lng]}
       zoom={zoom}
+      zoomControl={false}
       worldCopyJump
       scrollWheelZoom
       className="h-full w-full"
       aria-label="Interactive public hazard map"
     >
+      <ZoomControl position="topright" />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -112,12 +115,12 @@ export default function PublicMap({
       {userPosition && (
         <CircleMarker
           center={[userPosition.lat, userPosition.lng]}
-          radius={6}
+          radius={7}
           pathOptions={{
-            color: ringColor,
-            fillColor: "#0ea5e9",
-            fillOpacity: 0.95,
-            weight: 2,
+            color: "#fff",
+            fillColor: "#2563eb",
+            fillOpacity: 1,
+            weight: 3,
           }}
         >
           <Tooltip>Your approximate location</Tooltip>
@@ -132,12 +135,13 @@ export default function PublicMap({
           <CircleMarker
             key={hazard.id}
             center={[hazard.latitude, hazard.longitude]}
-            radius={isSelected ? 11 : 8}
+            radius={isSelected ? 14 : 11}
             pathOptions={{
-              color: isSelected ? ringColor : isDark ? "#e2e8f0" : colors.stroke,
+              color: isSelected ? ringColor : "#fff",
               fillColor: colors.fill,
-              fillOpacity: isSelected ? 0.98 : 0.85,
-              weight: isSelected ? 3 : 2,
+              fillOpacity: 1,
+              weight: isSelected ? 4 : 2,
+              className: "drop-shadow-sm",
             }}
             eventHandlers={{
               add: (event) => {
@@ -149,6 +153,7 @@ export default function PublicMap({
                 node.onkeydown = (e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
+                    e.stopPropagation();
                     onSelect(hazard.id);
                   }
                 };

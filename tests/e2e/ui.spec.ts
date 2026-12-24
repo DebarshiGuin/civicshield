@@ -128,6 +128,29 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     ).toBeDisabled();
   });
 
+  test("coverage refresh removes stale hazards and restores reporting only when enabled", async ({ page }) => {
+    await page.route("**/api/me", r => r.fulfill(unauth));
+    const areas = sampleServiceAreas.map(area => ({ ...area }));
+    await mockPublicApis(page, areas);
+    await page.goto("/");
+    const markers = page.locator(".leaflet-overlay-pane [role=button]");
+    const results = page.getByRole("list", { name: "Visible hazards" });
+    await expect(results).toBeVisible();
+    await expect(markers.first()).toBeVisible();
+    for (const area of areas) area.reporting_enabled = false;
+    const refresh = page.getByRole("button", { name: "Refresh hazards" });
+    await refresh.click();
+    await expect(page.getByText(/reporting is currently disabled for Durgapur/i)).toBeVisible();
+    await expect(page.getByText(/choose another enabled city/i)).toHaveCount(0);
+    await expect(results).toHaveCount(0);
+    await expect(markers).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Report a hazard" })).toHaveCount(0);
+    areas[0].reporting_enabled = true;
+    await refresh.click();
+    await expect(results).toBeVisible();
+    await expect(page.locator("aside").getByRole("link", { name: "Report a hazard" })).toBeVisible();
+  });
+
   test("service-area fetch failure shows retry and disables reporting CTA", async ({
     page,
   }) => {
@@ -334,7 +357,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
       .locator(".leaflet-tile-pane")
       .evaluate((el) => getComputedStyle(el).filter);
     expect(tileFilter).toContain("invert");
-    await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(16, 24, 31)");
+    await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(28, 28, 31)");
     await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
     await expect(page.locator(".leaflet-overlay-pane")).toHaveCSS("filter", "none");
     const marker = page.getByRole("button", { name: /Pothole —/ }).first();
@@ -347,6 +370,57 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     expect(errors).toEqual([]);
   });
 
+  test("mobile navigation supports keyboard dismissal, guest links and a desktop resize", async ({page}) => {
+    await page.setViewportSize({width: 360, height: 800});
+    await page.route("**/api/me", r => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.goto("/");
+    await expect(page.locator(".leaflet-container")).toBeVisible();
+    const header = page.getByRole("banner");
+    const menu = header.getByRole("button", {name: "Open menu"});
+    const drawer = page.getByRole("dialog", {name: "Navigation menu"});
+    await menu.press("Enter");
+    await expect(drawer.getByRole("button", {name: "Close navigation drawer"})).toBeFocused();
+    await expect(drawer.getByRole("link", {name: "Public map"})).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByRole("link", {name: "Sign in"})).toHaveAttribute("href", "/login");
+    await expect(drawer.getByRole("link", {name: "Report a hazard"})).toHaveAttribute(
+      "href", "/login?next=%2Fcitizen%2Freport"
+    );
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(menu).toBeFocused();
+    await menu.press("Space");
+    await expect(drawer).toBeVisible();
+    await page.setViewportSize({width: 1024, height: 768});
+    await expect(drawer).toBeHidden();
+    await expect(header.getByRole("link", {name: "Public map"})).toHaveAttribute("aria-current", "page");
+    await header.getByRole("link", {name: "Sign in"}).click();
+    await expect(page).toHaveURL("/login");
+  });
+
+  test("mobile city selection and map drawer retain filters on keyboard dismissal", async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.route("**/api/me", r => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.goto("/");
+    const city = page.getByRole("combobox", {name: "Select city"});
+    await expect(page.locator(".leaflet-container")).toBeVisible();
+    await city.selectOption("bardhaman");
+    await page.getByRole("button", {name: "Recenter on Burdwan"}).click();
+    const panel = page.getByRole("button", {name: /Hazards \(/});
+    const drawer = page.getByRole("dialog", {name: "Published hazards"});
+    await panel.press("Enter");
+    await expect(drawer.getByRole("button", {name: "Collapse hazards panel"})).toBeFocused();
+    await expect(drawer.getByRole("combobox", {name: "City", exact:true})).toHaveValue("bardhaman");
+    await drawer.getByLabel("Category").selectOption("wiring");
+    await expect(drawer.getByRole("list", {name:"Visible hazards"}).getByText("Exposed wiring")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeFocused();
+    await expect(city).toHaveValue("bardhaman");
+    await panel.press("Enter");
+    await expect(drawer.getByLabel("Category")).toHaveValue("wiring");
+  });
+
   test("mobile, tablet, and desktop layouts have no horizontal overflow or nested buttons", async ({
     page,
   }) => {
@@ -356,9 +430,14 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     page.on("pageerror", (e) => errors.push(e.message));
 
     for (const vp of [
+      { width: 360, height: 800, name: "mobile-360" },
       { width: 375, height: 812, name: "mobile" },
+      { width: 390, height: 844, name: "mobile-390" },
       { width: 768, height: 1024, name: "tablet" },
+      { width: 1024, height: 768, name: "desktop-1024" },
       { width: 1280, height: 800, name: "desktop" },
+      { width: 1440, height: 900, name: "desktop-1440" },
+      { width: 1920, height: 1080, name: "desktop-1920" },
     ]) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto("/");
@@ -370,6 +449,18 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
         page.getByRole("button", { name: /Pothole —/ }).first()
       ).toBeAttached();
       await page.locator(".leaflet-control-zoom-in").click({ trial: true });
+      const header = page.getByRole("banner");
+      const logo = await header.getByRole("link", {name: /CivicShield/}).boundingBox();
+      const right = vp.width < 1024 ? header.getByRole("button", {name:"Open menu"}) : header.getByRole("link", {name:"Sign in"});
+      const edge = await right.boundingBox();
+      expect(logo?.x).toBeLessThanOrEqual(40);
+      expect(edge && edge.x + edge.width).toBeGreaterThanOrEqual(vp.width - 40);
+      const city = page.getByRole("combobox", {name: vp.width < 1024 ? "Select city" : "City", exact:true});
+      await expect(city).toHaveCSS("appearance", "none");
+      expect(await city.evaluate(el => parseFloat(getComputedStyle(el).paddingRight))).toBeGreaterThanOrEqual(32);
+      const map = await page.locator(".leaflet-container").boundingBox();
+      expect(map?.height).toBeGreaterThan(vp.height * 0.7);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
       await page.screenshot({
         path: test.info().outputPath(vp.name + ".png"),
         animations: "disabled",

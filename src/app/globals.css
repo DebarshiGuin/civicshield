@@ -1,6 +1,13 @@
 @import "tailwindcss";
 
 @theme inline {
+  --radius-md: 0.4375rem;
+  --radius-lg: 0.625rem;
+  --spacing-control: 2.5rem;
+  --spacing-compact: 2.25rem;
+  --shadow-panel: 0 1px 2px rgb(0 0 0 / 5%);
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.25rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
@@ -25,32 +32,30 @@
 }
 
 :root {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23525660' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
   color-scheme: light;
-  --background: #f4f6f6;
+  --background: #f6f6f7;
   --surface: #ffffff;
-  --surface-muted: #f7fafa;
-  --foreground: #13212a;
-  --heading: #0f1f2a;
-  --muted: #e8efef;
-  --muted-foreground: #4c5f6a;
-  --primary: #0f766e;
-  --primary-hover: #115e59;
+  --surface-muted: #fafafa;
+  --foreground: #27272a;
+  --heading: #18181b;
+  --muted: #f0f0f2;
+  --muted-foreground: #575860;
+  --primary: #2057cd;
+  --primary-hover: #1643a5;
   --primary-foreground: #ffffff;
-  --sidebar-bg: #0f1f2a;
-  --sidebar-fg: #f1f5f9;
-  --sidebar-muted: rgba(241, 245, 249, 0.72);
-  --sidebar-border: rgba(255, 255, 255, 0.12);
-  --border: #d4dfe1;
-  --border-strong: #b4c4c8;
-  --ring: #0f766e;
+  --sidebar-bg: #18181b;
+  --border: #e0e0e4;
+  --border-strong: #bcbcc4;
+  --ring: #2057cd;
   --danger: #b42318;
   --danger-hover: #912018;
   --warning: #b54708;
   --warning-hover: #93370d;
   --info: #175cd3;
   --success: #067647;
-  --selected-bg: #ecfdf9;
-  --map-bg: #e6ecee;
+  --selected-bg: #eef3ff;
+  --map-bg: #e9e9ed;
 
   --info-bg: #eff8ff;
   --info-border: #b2ddff;
@@ -60,9 +65,6 @@
   --success-border: #abefc6;
   --success-fg: #065f46;
 
-  --teal-bg: #f0fdfa;
-  --teal-border: #99f6e4;
-  --teal-fg: #115e59;
 
   --warning-bg: #fffaeb;
   --warning-border: #fedf89;
@@ -76,36 +78,34 @@
   --purple-border: #d9d6fe;
   --purple-fg: #5925dc;
 
-  --secondary-hover: #dce5e6;
+  --secondary-hover: #e4e4e7;
 }
 
 :root[data-theme="dark"] {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23c2c4cc' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E");
   color-scheme: dark;
-  --background: #0d151b;
-  --surface: #141f27;
-  --surface-muted: #1a2730;
-  --foreground: #e6eef2;
-  --heading: #f2f7f9;
-  --muted: #21303b;
-  --muted-foreground: #9cb0bc;
-  --primary: #2dd4bf;
-  --primary-hover: #5eead4;
-  --primary-foreground: #052622;
-  --sidebar-bg: #0a1116;
-  --sidebar-fg: #f1f5f9;
-  --sidebar-muted: rgba(241, 245, 249, 0.72);
-  --sidebar-border: rgba(255, 255, 255, 0.1);
-  --border: #283844;
-  --border-strong: #394e5d;
-  --ring: #2dd4bf;
+  --background: #121214;
+  --surface: #1b1b1e;
+  --surface-muted: #222226;
+  --foreground: #e5e5e8;
+  --heading: #fafafa;
+  --muted: #2a2a2e;
+  --muted-foreground: #b3b3bd;
+  --primary: #8ab4ff;
+  --primary-hover: #aacaff;
+  --primary-foreground: #101d38;
+  --sidebar-bg: #141416;
+  --border: #35353b;
+  --border-strong: #515159;
+  --ring: #8ab4ff;
   --danger: #f87171;
   --danger-hover: #ef4444;
   --warning: #fbbf24;
   --warning-hover: #f59e0b;
   --info: #60a5fa;
   --success: #34d399;
-  --selected-bg: #112d2c;
-  --map-bg: #10181f;
+  --selected-bg: #222d43;
+  --map-bg: #1c1c1f;
 
   --info-bg: #10243d;
   --info-border: #1e4270;
@@ -115,9 +115,6 @@
   --success-border: #185741;
   --success-fg: #6ee7b7;
 
-  --teal-bg: #0d2b2a;
-  --teal-border: #165953;
-  --teal-fg: #5eead4;
 
   --warning-bg: #2e2009;
   --warning-border: #664611;
@@ -131,7 +128,7 @@
   --purple-border: #4a377f;
   --purple-fg: #c4b5fd;
 
-  --secondary-hover: #2c3f4d;
+  --secondary-hover: #36363c;
 }
 
 * {
@@ -167,7 +164,28 @@ main textarea {
   min-width: 0;
 }
 
-/* Native form option contrast in dark mode */
+button:not(:disabled), select:not(:disabled) { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+input, textarea, select { accent-color: var(--primary); }
+input, textarea { caret-color: var(--primary); }
+select:not([multiple]) {
+  appearance: none;
+  background-image: var(--chevron);
+  background-position: right 0.6875rem center;
+  background-size: 1rem;
+  background-repeat: no-repeat;
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+}
+@media (forced-colors: active) {
+  select:not([multiple]) { appearance: auto; background-image: none; padding-right: 0.75rem; }
+}
+@media (max-width: 639px) {
+  input:not([type="checkbox"],[type="radio"],[type="file"]), textarea { font-size: 1rem; }
+}
+body:has(dialog[open]) { overflow: hidden; }
+dialog { color-scheme: inherit; }
+
 select option {
   background: var(--surface);
   color: var(--foreground);
@@ -183,10 +201,23 @@ select option {
 /* Dark theme treatment applied only to the OSM tile pane so markers,
  * tooltips, zoom controls, and attribution remain sharp and readable. */
 :root[data-theme="dark"] .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.75);
+  filter: invert(1) hue-rotate(180deg) brightness(1.12) contrast(0.88) saturate(0.44);
 }
 
-.leaflet-control-zoom a {
+:root .leaflet-container .leaflet-control-zoom {
+  margin: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
+}
+:root .leaflet-container .leaflet-control-zoom a {
+  width: 40px;
+  height: 40px;
+  line-height: 40px;
+  font-family: inherit;
+  font-weight: 500;
+  outline-offset: -3px;
   background-color: var(--surface) !important;
   color: var(--foreground) !important;
   border-color: var(--border) !important;
@@ -200,8 +231,9 @@ select option {
   background-color: color-mix(in srgb, var(--surface) 90%, transparent) !important;
   color: var(--muted-foreground) !important;
   font-size: 11px !important;
+  max-width: 100%;
   line-height: 1.3 !important;
-  padding: 2px 6px !important;
+  padding: 3px 7px !important;
 }
 
 .leaflet-control-attribution a {
@@ -213,7 +245,8 @@ select option {
   background-color: var(--surface) !important;
   color: var(--foreground) !important;
   border: 1px solid var(--border-strong) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+  font-weight: 500;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 14%) !important;
 }
 
 .leaflet-tooltip-top::before {

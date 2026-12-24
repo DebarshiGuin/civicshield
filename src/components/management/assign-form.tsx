@@ -99,7 +99,7 @@ export function ManualAssignForm({
     <form onSubmit={handleSubmit} className="space-y-3">
       {notice && <Alert variant="success">{notice}</Alert>}
       {error && <ApiErrorBanner error={error} context="Assignment failed" />}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
         <div className="space-y-1">
           <Label htmlFor={`assign-dept-${ticket.id}`}>Department</Label>
           <Select
@@ -108,6 +108,7 @@ export function ManualAssignForm({
             onChange={(e) => setDepartmentId(e.target.value)}
             disabled={activeDepts.length === 0 || submitting}
           >
+            {!activeDepts.length && <option value="">No eligible departments</option>}
             {activeDepts.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}

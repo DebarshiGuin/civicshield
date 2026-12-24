@@ -67,7 +67,7 @@ export function PhotoInput({
       </label>
       <div
         className={cn(
-          "rounded-lg border border-dashed border-border bg-surface-muted p-4",
+          "rounded-md border border-dashed border-border-strong bg-surface-muted p-4 focus-within:border-primary",
           error && "border-[var(--danger-border)] bg-[var(--danger-bg)]"
         )}
       >

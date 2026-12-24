@@ -8,7 +8,7 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-lg border border-border bg-surface", className)}
+      className={cn("min-w-0 rounded-lg border border-border bg-surface shadow-panel", className)}
       {...props}
     />
   );
@@ -21,7 +21,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 border-b border-border/80 px-4 py-3.5 sm:px-5",
+        "flex flex-col gap-1 border-b border-border px-4 py-3.5 sm:px-5",
         className
       )}
       {...props}
@@ -64,7 +64,7 @@ export function CardContent({
 }
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium whitespace-nowrap border",
+  "inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap border",
   {
     variants: {
       variant: {
@@ -72,7 +72,6 @@ const badgeVariants = cva(
         info: "bg-[var(--info-bg)] text-[var(--info-fg)] border-[var(--info-border)]",
         success:
           "bg-[var(--success-bg)] text-[var(--success-fg)] border-[var(--success-border)]",
-        teal: "bg-[var(--teal-bg)] text-[var(--teal-fg)] border-[var(--teal-border)]",
         warning:
           "bg-[var(--warning-bg)] text-[var(--warning-fg)] border-[var(--warning-border)]",
         danger:

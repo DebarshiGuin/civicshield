@@ -75,22 +75,45 @@ async function fits(page) {
 // Only render local fixture dashboards, before opening any private photo.
 // Never capture browser storage, traces, request bodies or sign-in screens.
 async function inspectDashboard(page, name) {
-  assert.equal(new URL(page.url()).origin, origin);
-  for (const colorScheme of ["light", "dark"]) {
-    await page.emulateMedia({colorScheme});
-    await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
-    if (process.env.UI_CAPTURE_DIR) {
-      await page.screenshot({path:join(process.env.UI_CAPTURE_DIR, name+"-"+colorScheme+".png"),animations:"disabled"});
+  const path = name === "citizen" ? "/citizen" : "/authority/verifier";
+  const initialViewport = page.viewportSize();
+  const header = page.getByRole("banner");
+  for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080]]) {
+    await page.setViewportSize({width, height});
+    const brand = await header.getByRole("link", {name:/CivicShield/}).boundingBox();
+    const action = width >= 1024 ? "Sign out" : name === "citizen" ? "Open menu" : "Open authority navigation";
+    const right = await button(header, action).boundingBox();
+    assert.ok(brand && brand.x >= 0 && brand.x <= 40, "Brand should be at the left edge at " + width);
+    assert.ok(right && Math.abs(right.x + right.width - width) <= 40, "Account or menu must align right at " + width);
+    if (width >= 1024) {
+      await expect(header.locator('nav:visible a[aria-current="page"]')).toHaveAttribute("href", path);
     }
-    await fits(page);
+    if (name === "verifier") {
+      const status = page.getByRole("combobox", {name:"Filter ticket status"});
+      await expect(status).toBeVisible();
+      assert.ok(await status.evaluate(el => parseFloat(getComputedStyle(el).paddingRight) >= 32));
+    }
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({colorScheme});
+      await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+      await fits(page);
+      if (process.env.UI_CAPTURE_DIR) {
+        assert.equal(page.url(), origin + path);
+        await page.screenshot({
+          path:join(process.env.UI_CAPTURE_DIR, `${name}-${width}-${colorScheme}.png`),
+          animations:"disabled",
+        });
+      }
+    }
   }
+  await page.setViewportSize(initialViewport);
 }
 try {
   await start();
   console.log("Starting real Auth and Storage workflow");
   const citizen = await login("citizen", true);
   await citizen.getByText(/Synthetic overdue example/).waitFor();
-  await inspectDashboard(citizen, "citizen-mobile");
+  await inspectDashboard(citizen, "citizen");
   await citizen.goto("/citizen/report");
   await expect(citizen.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
   const description = "Synthetic v0.2 road report " + randomUUID().slice(0, 8);
@@ -102,7 +125,7 @@ try {
   const verifier = await login("verifier");
   const card = verifier.getByRole("article").filter({ hasText: description });
   await card.waitFor();
-  await inspectDashboard(verifier, "verifier-desktop");
+  await inspectDashboard(verifier, "verifier");
   await inspectPhoto(card, "View report photo");
   await card.getByLabel("Review reason (required)").fill("Synthetic evidence reviewed");
   await card.getByLabel(/Publish to public map/).check();

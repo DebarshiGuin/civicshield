@@ -128,7 +128,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 [overflow-wrap:anywhere]">
       <div>
         <Link
           href="/citizen"
@@ -137,11 +137,16 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           Back to My reports
         </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-3">
           <h1 className="text-xl font-semibold tracking-tight text-heading sm:text-2xl">
             Ticket detail
           </h1>
           <CopyId id={ticketId} label="ticket ID" />
+          {detail && (
+            <a href="#ticket-actions" className="ml-auto inline-flex min-h-10 items-center text-sm font-medium text-primary lg:hidden">
+              Ticket actions
+            </a>
+          )}
         </div>
       </div>
 
@@ -154,8 +159,8 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
           onRetry={reload}
         />
       ) : detail ? (
-        <div className="grid gap-5 lg:grid-cols-3">
-          <div className="space-y-5 lg:col-span-2">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(19rem,1fr)]">
+          <div className="min-w-0 space-y-5">
             <Card>
               <CardHeader>
                 <div className="flex flex-wrap items-center gap-2">
@@ -163,14 +168,14 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                   <EscalationBadge escalated={detail.ticket.escalated} />
                   <PriorityBadge priority={detail.ticket.priority} />
                 </div>
-                <CardTitle className="mt-1">
+                <CardTitle className="mt-1 text-base sm:text-lg">
                   {CATEGORY_LABELS[detail.report.category]} ·{" "}
                   {cityLabel(detail.report.city)} / ward {detail.report.ward}
                 </CardTitle>
-                <CardDescription>{detail.report.description}</CardDescription>
+                <CardDescription className="text-sm leading-6 text-foreground">{detail.report.description}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
-                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
                   <div>
                     <dt className="text-xs font-medium text-muted-foreground">
                       Original report
@@ -233,8 +238,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
               <CardHeader>
                 <CardTitle>Repair proofs ({detail.proofs.length})</CardTitle>
                 <CardDescription>
-                  Department repair evidence reviewed independently by a
-                  verifier.
+                  Each repair needs independent verification.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -246,7 +250,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                   detail.proofs.map((proof) => (
                     <div
                       key={proof.id}
-                      className="space-y-2 rounded-md border border-border bg-surface-muted p-3.5 text-sm"
+                      className="space-y-2 border-t border-border pt-4 text-sm first:border-t-0 first:pt-0"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -314,7 +318,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
               <CardHeader>
                 <CardTitle>Audit timeline</CardTitle>
                 <CardDescription>
-                  Local time shown with UTC ISO reference.
+                  Events in chronological order, with local and UTC times.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -323,7 +327,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
             </Card>
           </div>
 
-          <div className="space-y-5">
+          <div id="ticket-actions" className="min-w-0 scroll-mt-20 space-y-5">
             <Card>
               <CardHeader>
                 <div className="flex items-center gap-2">
@@ -334,7 +338,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                   <CardTitle>Complaint</CardTitle>
                 </div>
                 <CardDescription>
-                  Independent of automated deadline escalations.
+                  Flag a delay or a problem with the repair.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -349,11 +353,12 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                 )}
                 <form onSubmit={submitComplaint} className="space-y-3">
                   <div className="space-y-1">
-                    <Label htmlFor="complaint-reason">Reason</Label>
+                    <Label htmlFor="complaint-reason">Complaint reason</Label>
                     <Textarea
                       id="complaint-reason"
                       placeholder="Explain the issue or delay…"
                       value={complaintReason}
+                      disabled={submittingComplaint}
                       onChange={(e) => setComplaintReason(e.target.value)}
                     />
                   </div>
@@ -395,9 +400,11 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                   />
                   <CardTitle>Request reopen</CardTitle>
                 </div>
-                <CardDescription>
-                  Available on closed tickets if the hazard recurs.
-                </CardDescription>
+                {detail.ticket.status === "closed" && (
+                  <CardDescription>
+                    Request a new review if the hazard has returned.
+                  </CardDescription>
+                )}
               </CardHeader>
               <CardContent className="space-y-3">
                 {detail.ticket.status !== "closed" ? (
@@ -419,11 +426,12 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                     )}
                     <form onSubmit={submitReopen} className="space-y-3">
                       <div className="space-y-1">
-                        <Label htmlFor="reopen-reason">Reason</Label>
+                        <Label htmlFor="reopen-reason">Reason to reopen</Label>
                         <Textarea
                           id="reopen-reason"
                           placeholder="Describe why this ticket should be reopened…"
                           value={reopenReason}
+                          disabled={submittingReopen}
                           onChange={(e) => setReopenReason(e.target.value)}
                         />
                       </div>

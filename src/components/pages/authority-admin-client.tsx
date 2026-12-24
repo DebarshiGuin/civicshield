@@ -1,11 +1,11 @@
 "use client";
 
+import { QueueHeader } from "./queue";
 import React, { useState } from "react";
 import {
   Building2,
   Clock,
   Play,
-  RefreshCw,
   Route as RouteIcon,
   Settings,
 } from "lucide-react";
@@ -42,16 +42,14 @@ import { Input, Label, Select } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
 
 function AdminContent(props: WorkspaceProps) {
+  const queue = useQueue(props);
   const {
     tickets: allTickets,
     catalog,
     loading,
     error,
     reload,
-    hasMore,
-    loadingMore,
-    loadMore,
-  } = useQueue(props);
+  } = queue;
   const tickets = allTickets.filter(canAssign);
 
   const [saving, setSaving] = useState(false);
@@ -64,6 +62,7 @@ function AdminContent(props: WorkspaceProps) {
     message: string;
   } | null>(null);
 
+  const [ruleSearch, setRuleSearch] = useState("");
   const [ruleId, setRuleId] = useState("");
   const [ruleCity, setRuleCity] = useState<"durgapur" | "bardhaman">(
     "durgapur"
@@ -226,40 +225,30 @@ function AdminContent(props: WorkspaceProps) {
       ? (catalog?.departments.find((d) => d.id === id)?.name ?? id.slice(0, 8))
       : "Unassigned";
 
+  const searchTerms = ruleSearch.toLowerCase().split(/\s+/).filter(Boolean);
+  const matchingRules = catalog?.rules.filter((rule) => {
+    if (!searchTerms.length) return true;
+    const row = [
+      rule.city, cityLabel(rule.city), rule.ward,
+      CATEGORY_LABELS[rule.category], deptNameById(rule.department_id),
+    ].join(" ").toLowerCase();
+    return searchTerms.every((term) => row.includes(term));
+  }) ?? [];
+
+  // Keep the current selection available while narrowing the rule list.
+  const editing = catalog?.rules.find((r) => r.id === ruleId);
+  const editorRules = editing && !matchingRules.includes(editing)
+    ? [editing, ...matchingRules]
+    : matchingRules;
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-heading sm:text-2xl">
-            Administration
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Configure departments, routing rules, SLA deadlines, unassigned
-            ticket assignment, and manual escalation checks.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={reload}
-            disabled={loading}
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh catalog
-          </Button>
-          {hasMore && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loadingMore}
-              onClick={loadMore}
-            >
-              {loadingMore ? "Loading…" : "Load older records"}
-            </Button>
-          )}
-        </div>
-      </div>
+      <QueueHeader
+        title="Administration"
+        description="Manage service teams, routing rules and response deadlines."
+        queue={queue}
+        refreshLabel="Refresh catalog"
+      />
 
       {error && (
         <ApiErrorBanner
@@ -273,8 +262,25 @@ function AdminContent(props: WorkspaceProps) {
         <LoadingState label="Loading configuration…" />
       ) : catalog ? (
         <div className="space-y-5">
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Card>
+          <nav aria-label="Administration sections" className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
+            {[
+              ["departments", "Departments"],
+              ["deadlines", "Deadlines"],
+              ["routing", "Routing"],
+              ["assignment", "Assignment (" + tickets.length + ")"],
+              ["escalation", "Escalations"],
+            ].map(([id, title]) => (
+              <a
+                key={id}
+                className="inline-flex min-h-9 items-center text-primary underline-offset-4 hover:underline"
+                href={"#" + id}
+              >
+                {title}
+              </a>
+            ))}
+          </nav>
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <Card id="departments" className="min-w-0 scroll-mt-20">
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <Building2
@@ -286,15 +292,15 @@ function AdminContent(props: WorkspaceProps) {
                   </CardTitle>
                 </div>
                 <CardDescription>
-                  Disable inactive departments instead of deleting records.
+                  Only active departments can receive new assignments.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <ul className="divide-y divide-border text-sm">
+                <ul className="max-h-52 divide-y divide-border overflow-y-auto text-sm">
                   {catalog.departments.map((d) => (
                     <li
                       key={d.id}
-                      className="flex items-center justify-between py-2"
+                      className="flex items-center justify-between gap-3 py-2 pr-2"
                     >
                       <span className="font-medium text-foreground">
                         {d.name}
@@ -358,26 +364,26 @@ function AdminContent(props: WorkspaceProps) {
                     />
                     Active for routing
                   </label>
-                  <Button type="submit" size="sm" disabled={saving}>
+                  <Button type="submit" size="sm" disabled={saving || schedRunning}>
                     Save department
                   </Button>
                 </form>
               </CardContent>
             </Card>
 
-            <Card>
+            <Card id="deadlines" className="min-w-0 scroll-mt-20">
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
                   <CardTitle>SLA deadline rules</CardTitle>
                 </div>
                 <CardDescription>
-                  Snapshotted on ticket assignment in UTC hours.
+                  Assignments use the deadline in effect when work is assigned.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
+                  <table aria-label="Deadline rules in hours" className="w-full text-left text-sm tabular-nums">
                     <thead className="border-b border-border text-xs text-muted-foreground">
                       <tr>
                         <th className="py-2 pr-3 font-medium">Priority</th>
@@ -388,13 +394,13 @@ function AdminContent(props: WorkspaceProps) {
                     <tbody className="divide-y divide-border">
                       {catalog.deadlines.map((dl) => (
                         <tr key={dl.priority}>
-                          <td className="py-2 pr-3 font-medium uppercase">
+                          <td className="py-2 pr-3 font-medium capitalize">
                             {dl.priority}
                           </td>
-                          <td className="py-2 pr-3 font-mono">
+                          <td className="py-2 pr-3 tabular-nums">
                             {dl.ack_hours}
                           </td>
-                          <td className="py-2 font-mono">
+                          <td className="py-2 tabular-nums">
                             {dl.resolve_hours}
                           </td>
                         </tr>
@@ -449,7 +455,7 @@ function AdminContent(props: WorkspaceProps) {
                       />
                     </div>
                   </div>
-                  <Button type="submit" size="sm" disabled={saving}>
+                  <Button type="submit" size="sm" disabled={saving || schedRunning}>
                     Update deadline rule
                   </Button>
                 </form>
@@ -457,7 +463,7 @@ function AdminContent(props: WorkspaceProps) {
             </Card>
           </div>
 
-          <Card>
+          <Card id="routing" className="min-w-0 scroll-mt-20">
             <CardHeader>
               <div className="flex items-center gap-2">
                 <RouteIcon
@@ -467,26 +473,51 @@ function AdminContent(props: WorkspaceProps) {
                 <CardTitle>Routing rules ({catalog.rules.length})</CardTitle>
               </div>
               <CardDescription>
-                Exact city + ward + category match. Unmatched or unmapped
-                reports remain unassigned until manually assigned.
+                Match a city, ward and category to an active department. Unmatched reports need manual assignment.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+                <div className="min-w-0 flex-auto">
+                  <Input
+                    aria-label="Find routing rules"
+                    type="search"
+                    placeholder="City, ward, category or department"
+                    value={ruleSearch}
+                    onChange={(event) => setRuleSearch(event.target.value)}
+                  />
+                </div>
+                <span className="text-xs tabular-nums text-muted-foreground" role="status">
+                  {matchingRules.length} of {catalog.rules.length} rules
+                </span>
+              </div>
+              <div
+                className="max-h-72 overflow-auto"
+                role="region"
+                aria-label="Routing rule results"
+                tabIndex={0}
+              >
+                <table aria-label="City and ward assignments" className="w-full min-w-[34rem] text-left text-sm">
+                  <thead className="sticky top-0 border-b border-border bg-surface-muted text-xs text-muted-foreground">
                     <tr>
-                      <th className="py-2 pr-3 font-medium">City</th>
+                      <th className="px-3 py-2 font-medium">City</th>
                       <th className="py-2 pr-3 font-medium">Ward</th>
                       <th className="py-2 pr-3 font-medium">Category</th>
                       <th className="py-2 font-medium">Department</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {catalog.rules.map((r) => (
-                      <tr key={r.id}>
-                        <td className="py-2 pr-3">{cityLabel(r.city)}</td>
-                        <td className="py-2 pr-3 font-mono text-xs">
+                    {!matchingRules.length && (
+                      <tr>
+                        <td colSpan={4} className="py-6 text-muted-foreground">
+                          {catalog.rules.length ? "No rules match this search." : "No routing rules configured yet."}
+                        </td>
+                      </tr>
+                    )}
+                    {matchingRules.map((r) => (
+                      <tr key={r.id} className={r.id === ruleId ? "bg-selected-bg" : "hover:bg-surface-muted"}>
+                        <td className="px-3 py-2">{cityLabel(r.city)}</td>
+                        <td className="py-2 pr-3 tabular-nums text-xs">
                           {r.ward}
                         </td>
                         <td className="py-2 pr-3">
@@ -521,7 +552,7 @@ function AdminContent(props: WorkspaceProps) {
                     }}
                   >
                     <option value="">New routing rule</option>
-                    {catalog.rules.map((r) => (
+                    {editorRules.map((r) => (
                       <option key={r.id} value={r.id}>
                         {cityLabel(r.city)} / {r.ward} / {CATEGORY_LABELS[r.category]}
                       </option>
@@ -532,7 +563,7 @@ function AdminContent(props: WorkspaceProps) {
                 {ruleErr && (
                   <ApiErrorBanner error={ruleErr} context="Routing rule failed" />
                 )}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_2fr]">
                   <div className="space-y-1">
                     <Label htmlFor="rule-city">City</Label>
                     <Select
@@ -603,7 +634,7 @@ function AdminContent(props: WorkspaceProps) {
                     </Select>
                   </div>
                 </div>
-                <Button type="submit" size="sm" disabled={saving}>
+                <Button type="submit" size="sm" disabled={saving || schedRunning}>
                   Save routing rule
                 </Button>
               </form>
@@ -611,7 +642,7 @@ function AdminContent(props: WorkspaceProps) {
           </Card>
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <Card>
+            <Card id="assignment" className="min-w-0 scroll-mt-20">
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <Settings
@@ -663,12 +694,11 @@ function AdminContent(props: WorkspaceProps) {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card id="escalation" className="min-w-0 scroll-mt-20">
               <CardHeader>
                 <CardTitle>Manual escalation check</CardTitle>
                 <CardDescription>
-                  Executes the same deadline check as Cron, recorded with{" "}
-                  <code className="text-xs">source: &quot;manual&quot;</code>.
+                  Run the scheduled deadline check now. The audit log records a manual run.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -692,10 +722,10 @@ function AdminContent(props: WorkspaceProps) {
                   </Alert>
                 )}
                 <Button
-                  variant="warning"
+                  variant="outline"
                   size="sm"
                   onClick={runScheduler}
-                  disabled={schedRunning}
+                  disabled={saving || schedRunning}
                 >
                   <Play className="h-3.5 w-3.5" aria-hidden="true" />
                   {schedRunning

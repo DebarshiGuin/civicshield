@@ -32,7 +32,7 @@ export function AuthorityPortalClient() {
         if (error) {
           const isUnauth = error.code === "UNAUTHENTICATED";
           return (
-            <div className="max-w-lg space-y-4">
+            <div className="mx-auto max-w-lg space-y-4 py-8">
               <ApiErrorBanner
                 error={error}
                 context={isUnauth ? "Sign-in required" : "Session check failed"}

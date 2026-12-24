@@ -376,7 +376,7 @@ test("report form shows coverage warning, preserves manual pin on denied GPS, an
     .check({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
-  await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(16, 24, 31)");
+  await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(28, 28, 31)");
   await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
   await expect(page.locator(".leaflet-control-zoom-in")).toHaveCSS("filter", "none");
   await expect(page.locator("#report-description")).toHaveValue(
@@ -398,6 +398,8 @@ test("authority verifier queue loads with a real session and the drawer supports
   const drawer = page.getByRole("dialog");
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole("button",{name:"Close navigation drawer"})).toBeFocused();
+  await expect(drawer.getByRole("button",{name:"Sign out"})).toBeEnabled();
+  await expect(drawer.locator('nav a[aria-current="page"]')).toHaveAttribute("href", "/authority/verifier");
   await page.keyboard.press("Escape");
   await expect(drawer).toHaveCount(0);
   await expect(menu).toBeFocused();

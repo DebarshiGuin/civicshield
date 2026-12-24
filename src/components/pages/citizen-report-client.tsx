@@ -40,7 +40,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -105,6 +104,13 @@ function ReportFormContent() {
   const [submittedReport, setSubmittedReport] = useState<Report | null>(null);
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const feedback = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (submittedReport || submitError) {
+      feedback.current?.focus();
+    }
+  }, [submittedReport, submitError]);
 
   const {
     register,
@@ -337,7 +343,7 @@ function ReportFormContent() {
       : reporting.label;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="space-y-5 [overflow-wrap:anywhere]">
       <div>
         <Link
           href="/citizen"
@@ -350,9 +356,7 @@ function ReportFormContent() {
           Report a hazard
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Reports stay private until reviewed. Only verifier-approved hazards
-          marked for publication appear on the public map with generalized
-          coordinates.
+          Photos and descriptions stay private. A verifier can publish an approximate location after review.
         </p>
       </div>
 
@@ -374,41 +378,41 @@ function ReportFormContent() {
           </Alert>
         )}
 
-      {submittedReport && (
-        <Alert variant="success" title="Report submitted">
-          <p className="flex flex-wrap items-center gap-1.5">
-            Reference: <CopyId id={submittedReport.id} label="report ID" /> ·
-            Status: {submittedReport.status}.
-          </p>
-          <div className="mt-2">
-            <Link href="/citizen" className="text-sm font-medium underline">
-              View in My reports
-            </Link>
-          </div>
-        </Alert>
+      {(submittedReport || submitError) && (
+        <div ref={feedback} tabIndex={-1} className="scroll-mt-20">
+          {submittedReport && (
+            <Alert variant="success" title="Report submitted">
+              <p className="flex flex-wrap items-center gap-1.5">
+                Reference: <CopyId id={submittedReport.id} label="report ID" /> ·
+                Status: {submittedReport.status}.
+              </p>
+              <div className="mt-2">
+                <Link href="/citizen" className="text-sm font-medium underline">
+                  View in My reports
+                </Link>
+              </div>
+            </Alert>
+          )}
+
+          {submitError && (
+            <ApiErrorBanner
+              error={submitError}
+              context="Report submission failed"
+            />
+          )}
+        </div>
       )}
 
-      {submitError && (
-        <ApiErrorBanner
-          error={submitError}
-          context="Report submission failed"
-        />
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Hazard details</CardTitle>
-          <CardDescription>
-            Provide a clear description, location pin, and photo. Retries reuse
-            the same submission ID automatically.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form
-            onSubmit={handleSubmit(onSubmit)}
-            className="space-y-5"
-            noValidate
-          >
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
+        noValidate
+      >
+        <Card>
+          <CardHeader>
+            <CardTitle>Hazard details</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="report-city">City</Label>
@@ -450,33 +454,12 @@ function ReportFormContent() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="report-ward">Ward reference</Label>
-              <Input
-                id="report-ward"
-                readOnly
-                maxLength={40}
-                placeholder="unmapped"
-                aria-invalid={Boolean(errors.ward)}
-                aria-describedby={
-                  errors.ward ? "ward-error ward-help" : "ward-help"
-                }
-                {...register("ward")}
-              />
-              <p id="ward-help" className="text-xs text-muted-foreground">
-                {messages.report.wardNote}
-              </p>
-              {errors.ward && (
-                <p id="ward-error" role="alert" className="text-xs text-danger">
-                  {errors.ward.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
               <Label htmlFor="report-description">Description</Label>
               <Textarea
                 id="report-description"
-                placeholder="Describe the hazard clearly (3–1000 characters)…"
+                rows={5}
+                maxLength={1000}
+                placeholder="What happened? Include a nearby landmark and any safety concerns."
                 aria-invalid={Boolean(
                   errors.description || fieldErrors.description
                 )}
@@ -503,6 +486,25 @@ function ReportFormContent() {
               )}
             </div>
 
+            <PhotoInput
+              key={submittedReport?.id ?? "draft"}
+              id="report-photo"
+              label="Hazard photo (required)"
+              file={photo}
+              error={photoError}
+              disabled={submitting}
+              onChange={(file, err) => {
+                setPhoto(file);
+                setPhotoError(err);
+                setUploadedPhotoId(null);
+                resetRequestId();
+              }}
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="space-y-4">
             <Controller
               control={control}
               name="location"
@@ -536,46 +538,55 @@ function ReportFormContent() {
               )}
             />
 
-            <PhotoInput
-              key={submittedReport?.id ?? "draft"}
-              id="report-photo"
-              label="Hazard photo (required)"
-              file={photo}
-              error={photoError}
-              disabled={submitting}
-              onChange={(file, err) => {
-                setPhoto(file);
-                setPhotoError(err);
-                setUploadedPhotoId(null);
-                resetRequestId();
-              }}
-            />
-
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
-              <Link
-                href="/citizen"
-                className={buttonVariants({ variant: "outline" })}
-              >
-                Cancel
-              </Link>
-              <Button
-                type="submit"
-                disabled={submitDisabled}
-                title={
-                  !reporting.canReport
-                    ? reporting.reason ?? undefined
-                    : outsideArea
-                      ? messages.report.outsideServiceArea(cityLabel(city))
-                      : undefined
+            <div className="grid gap-2 border-t border-border pt-4 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center">
+              <Label className="sm:col-span-2" htmlFor="report-ward">Ward reference</Label>
+              <Input
+                id="report-ward"
+                className="bg-surface-muted text-muted-foreground"
+                readOnly
+                maxLength={40}
+                placeholder="unmapped"
+                aria-invalid={Boolean(errors.ward)}
+                aria-describedby={
+                  errors.ward ? "ward-error ward-help" : "ward-help"
                 }
-              >
-                <Send className="h-4 w-4" aria-hidden="true" />
-                {submitLabel}
-              </Button>
+                {...register("ward")}
+              />
+              <p id="ward-help" className="text-xs text-muted-foreground">
+                {messages.report.wardNote}
+              </p>
+              {errors.ward && (
+                <p id="ward-error" role="alert" className="text-xs text-danger">
+                  {errors.ward.message}
+                </p>
+              )}
             </div>
-          </form>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4 lg:col-span-2">
+          <Link
+            href="/citizen"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Cancel
+          </Link>
+          <Button
+            type="submit"
+            disabled={submitDisabled}
+            title={
+              !reporting.canReport
+                ? reporting.reason ?? undefined
+                : outsideArea
+                  ? messages.report.outsideServiceArea(cityLabel(city))
+                  : undefined
+            }
+          >
+            <Send className="h-4 w-4" aria-hidden="true" />
+            {submitLabel}
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

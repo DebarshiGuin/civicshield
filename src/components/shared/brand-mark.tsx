@@ -16,7 +16,7 @@ export function BrandMark({ className }: { className?: string }) {
     >
       <path
         d="M16 2.5L5.5 6.8v8.4c0 6.8 4.4 11.7 10.5 14.3 6.1-2.6 10.5-7.5 10.5-14.3V6.8L16 2.5Z"
-        fill="#0f766e"
+        fill="#2864df"
         stroke="currentColor"
         strokeOpacity="0.18"
         strokeWidth="1.25"
@@ -26,7 +26,7 @@ export function BrandMark({ className }: { className?: string }) {
         d="M16 8.5c-2.76 0-5 2.2-5 4.92 0 3.7 5 9.08 5 9.08s5-5.38 5-9.08c0-2.72-2.24-4.92-5-4.92Z"
         fill="#ffffff"
       />
-      <circle cx="16" cy="13.4" r="2" fill="#0f766e" />
+      <circle cx="16" cy="13.4" r="2" fill="#2864df" />
     </svg>
   );
 }

@@ -20,9 +20,7 @@ export function TicketStatusBadge({ status }: { status: TicketStatus }) {
       ? "success"
       : status === "proof_pending"
         ? "purple"
-        : status === "in_progress"
-          ? "teal"
-          : status === "acknowledged" || status === "assigned"
+        : status === "in_progress" || status === "acknowledged" || status === "assigned"
             ? "info"
             : "warning";
   return <Badge variant={variant}>{STATUS_LABELS[status]}</Badge>;
@@ -127,7 +125,7 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center gap-2.5 rounded-md border border-border bg-surface px-4 py-5 text-sm text-muted-foreground"
+      className="flex items-center gap-2.5 px-4 py-6 text-sm text-muted-foreground"
     >
       <Loader2
         className="h-4 w-4 animate-spin text-primary shrink-0"
@@ -148,7 +146,7 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-border bg-surface-muted px-5 py-8 text-center">
+    <div className="px-5 py-10 text-center">
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
         {description}

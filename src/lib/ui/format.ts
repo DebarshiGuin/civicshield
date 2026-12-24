@@ -66,8 +66,8 @@ export const STATUS_MARKER_COLORS: Record<
 > = {
   unassigned: { stroke: "#92400e", fill: "#f59e0b" },
   assigned: { stroke: "#1e40af", fill: "#3b82f6" },
-  acknowledged: { stroke: "#0e7490", fill: "#06b6d4" },
-  in_progress: { stroke: "#0f766e", fill: "#14b8a6" },
+  acknowledged: { stroke: "#075985", fill: "#38bdf8" },
+  in_progress: { stroke: "#3730a3", fill: "#6366f1" },
   proof_pending: { stroke: "#6d28d9", fill: "#8b5cf6" },
   closed: { stroke: "#065f46", fill: "#10b981" },
 };

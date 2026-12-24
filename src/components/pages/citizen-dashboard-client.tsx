@@ -1,12 +1,12 @@
 "use client";
 
+import { QueueHeader } from "./queue";
 import React from "react";
 import Link from "next/link";
 import {
   ArrowRight,
   FileText,
   Plus,
-  RefreshCw,
   Ticket as TicketIcon,
 } from "lucide-react";
 import { CATEGORY_LABELS, cityLabel } from "@/lib/ui/format";
@@ -23,7 +23,7 @@ import {
   TicketStatusBadge,
   TimestampText,
 } from "@/components/shared/status";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/card";
 
 function CitizenDashboardContent(props: WorkspaceProps) {
+  const queue = useQueue(props);
   const {
     reports,
     tickets,
@@ -40,10 +41,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
     loading,
     error,
     reload,
-    hasMore,
-    loadingMore,
-    loadMore,
-  } = useQueue(props);
+  } = queue;
 
   const deptName = (deptId: string | null) => {
     if (!deptId) return "Unassigned";
@@ -55,45 +53,19 @@ function CitizenDashboardContent(props: WorkspaceProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-heading sm:text-2xl">
-            My reports
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Track your submitted hazard reports and follow verification through
-            resolution.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={reload}
-            disabled={loading}
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh
-          </Button>
-          {hasMore && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loadingMore}
-              onClick={loadMore}
-            >
-              {loadingMore ? "Loading…" : "Load older records"}
-            </Button>
-          )}
-          <Link
-            href="/citizen/report"
-            className={buttonVariants({ size: "sm" })}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Report a hazard
-          </Link>
-        </div>
-      </div>
+      <QueueHeader
+        title="My reports"
+        description="Follow your reports from the first review to the completed repair."
+        queue={queue}
+      >
+        <Link
+          href="/citizen/report"
+          className={buttonVariants({ size: "sm", className: "lg:hidden" })}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Report a hazard
+        </Link>
+      </QueueHeader>
 
       {error && (
         <ApiErrorBanner
@@ -106,7 +78,13 @@ function CitizenDashboardContent(props: WorkspaceProps) {
       {error ? null : loading ? (
         <LoadingState label="Loading your reports and tickets…" />
       ) : (
-        <div className="space-y-6">
+        <div className="grid min-w-0 items-start gap-5 [overflow-wrap:anywhere] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          {tickets.length > 0 && (
+            <a href="#my-tickets" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-primary lg:hidden">
+              <TicketIcon className="size-4" aria-hidden="true" />
+              Jump to tickets ({tickets.length})
+            </a>
+          )}
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">
@@ -114,7 +92,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                 <CardTitle>Submitted reports ({reports.length})</CardTitle>
               </div>
               <CardDescription>
-                Rejected reports do not create tickets.
+                A verifier reviews each report before a ticket is opened.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -122,31 +100,23 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                 <EmptyState
                   title="No reports yet"
                   description="Submit a hazard report with a photo and location to begin tracking."
-                  action={
-                    <Link
-                      href="/citizen/report"
-                      className={buttonVariants({ size: "sm" })}
-                    >
-                      Report a hazard
-                    </Link>
-                  }
                 />
               ) : (
                 <div className="divide-y divide-border">
                   {reports.map((report) => (
                     <article
                       key={report.id}
-                      className="flex flex-col gap-2 py-3.5 first:pt-0 last:pb-0"
+                      className="flex flex-col gap-1.5 py-4 first:pt-0 last:pb-0"
                     >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <ReportStatusBadge status={report.status} />
-                        <span className="text-sm font-semibold text-foreground">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-base font-semibold text-heading">
                           {CATEGORY_LABELS[report.category]}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {cityLabel(report.city)} · ward {report.ward}
-                        </span>
+                        </h3>
+                        <ReportStatusBadge status={report.status} />
                       </div>
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {cityLabel(report.city)} · {report.ward === "unmapped" ? "Ward unavailable" : "Ward " + report.ward}
+                      </p>
                       <p className="break-words text-sm text-foreground/90">
                         {report.description}
                       </p>
@@ -162,7 +132,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                         <TimestampText value={report.created_at} />
                       </div>
                       {report.review_reason && (
-                        <p className="text-xs text-muted-foreground">
+                        <p className="mt-1 border-l-2 border-border-strong pl-3 text-xs leading-5 text-muted-foreground">
                           <span className="font-medium text-foreground">
                             Review note:
                           </span>{" "}
@@ -176,7 +146,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="my-tickets" className="scroll-mt-20">
             <CardHeader>
               <div className="flex items-center gap-2">
                 <TicketIcon
@@ -186,7 +156,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                 <CardTitle>Tickets ({tickets.length})</CardTitle>
               </div>
               <CardDescription>
-                Escalation status is tracked separately from work progress.
+                Open a ticket to see the repair history or raise a concern.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -200,9 +170,10 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                   {tickets.map((ticket) => (
                     <article
                       key={ticket.id}
-                      className="flex flex-col gap-3 py-3.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col items-start gap-3 py-4 first:pt-0 last:pb-0"
                     >
-                      <div className="min-w-0 space-y-1">
+                      <div className="w-full min-w-0 space-y-2">
+                        <h3 className="text-sm font-semibold text-heading">{deptName(ticket.department_id)}</h3>
                         <div className="flex flex-wrap items-center gap-2">
                           <TicketStatusBadge status={ticket.status} />
                           <EscalationBadge escalated={ticket.escalated} />
@@ -212,13 +183,10 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                           <span className="inline-flex items-center gap-1">
                             Ticket: <CopyId id={ticket.id} label="ticket ID" />
                           </span>
-                          <span>
-                            Department: {deptName(ticket.department_id)}
-                          </span>
-                          {ticket.resolve_due_at && (
+                          {(ticket.closed_at || ticket.resolve_due_at) && (
                             <span>
-                              Due:{" "}
-                              <TimestampText value={ticket.resolve_due_at} />
+                              {ticket.closed_at ? "Closed" : "Due"}{" "}
+                              <TimestampText value={ticket.closed_at ?? ticket.resolve_due_at} />
                             </span>
                           )}
                         </div>

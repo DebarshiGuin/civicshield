@@ -6,10 +6,10 @@ import {
   CircleMarker,
   MapContainer,
   TileLayer,
+  ZoomControl,
   useMap,
   useMapEvents,
 } from "react-leaflet";
-import { useTheme } from "@/components/shared/theme-provider";
 
 export interface MapProps {
   center: { lat: number; lng: number };
@@ -42,18 +42,17 @@ function ClickHandler({
 }
 
 export default function LocationMap({ center, position, onPick }: MapProps) {
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
-
   return (
     <div className="overflow-hidden rounded-md border border-border bg-map-bg">
       <MapContainer
         center={[position.lat, position.lng]}
         zoom={14}
+        zoomControl={false}
         scrollWheelZoom={false}
         className="h-64 w-full"
         aria-label="Interactive reference map for selecting hazard location"
       >
+        <ZoomControl position="topright" />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -63,11 +62,13 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
         <ClickHandler onPick={onPick} />
         <CircleMarker
           center={[position.lat, position.lng]}
-          radius={9}
+          radius={10}
+          interactive={false}
           pathOptions={{
-            color: isDark ? "#f8fafc" : "#0f1f2a",
-            fillColor: isDark ? "#2dd4bf" : "#0f766e",
-            fillOpacity: 0.9,
+            color: "#fff",
+            fillColor: "#2563eb",
+            fillOpacity: 1,
+            className: "drop-shadow-sm",
             weight: 3,
           }}
         />

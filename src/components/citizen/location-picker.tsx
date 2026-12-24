@@ -127,14 +127,9 @@ export function LocationPicker({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="space-y-0.5">
-          <span className="text-xs font-medium text-foreground sm:text-sm">
-            Hazard location
-          </span>
-          <p className="text-xs text-muted-foreground">
-            Click the map to place a pin or use device GPS.
-          </p>
-        </div>
+        <h2 className="text-base font-semibold tracking-tight text-heading">
+          Hazard location
+        </h2>
         <Button
           type="button"
           variant="outline"
@@ -146,6 +141,10 @@ export function LocationPicker({
           {locating ? "Getting GPS…" : "Use GPS location"}
         </Button>
       </div>
+
+      <p className="text-sm text-muted-foreground">
+        Place the pin on the hazard. Use GPS only if you’re at the site.
+      </p>
 
       {gpsStatus && <Alert variant="success">{gpsStatus}</Alert>}
       {gpsWarning && <Alert variant="warning">{gpsWarning}</Alert>}
@@ -162,7 +161,7 @@ export function LocationPicker({
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
           <Label htmlFor="loc-lat">Latitude</Label>
           <Input
@@ -191,22 +190,17 @@ export function LocationPicker({
             }
           />
         </div>
-        <div className="space-y-1">
-          <span className="text-xs font-medium text-foreground sm:text-sm">
-            Source
-          </span>
-          <div
-            id="loc-source"
-            className="flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface-muted px-3 text-xs font-medium text-foreground"
-          >
-            <MapPin
-              className="h-3.5 w-3.5 shrink-0 text-primary"
-              aria-hidden="true"
-            />
-            {value.source === "gps"
-              ? `GPS (±${value.accuracy_m ?? "?"} m)`
-              : "Manual pin"}
-          </div>
+        <div
+          id="loc-source"
+          className="col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground"
+        >
+          <MapPin
+            className="h-3.5 w-3.5 shrink-0 text-primary"
+            aria-hidden="true"
+          />
+          {value.source === "gps"
+            ? `GPS (±${value.accuracy_m ?? "?"} m)`
+            : "Manual pin"}
         </div>
       </div>
 

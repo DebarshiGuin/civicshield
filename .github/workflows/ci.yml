@@ -1,9 +1,9 @@
 name: CivicShield CI
 on:
   push:
-    branches: [main, "stage-a/**", "gemini/**", "v02/**"]
+    branches: [main, "v02/**"]
   pull_request:
-    branches: [main, "stage-a/**", "v02/**"]
+    branches: [main, "v02/**"]
 permissions:
   contents: read
 concurrency:
@@ -26,7 +26,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == v02/* ]]; then
             if count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
                 -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" \
-                | jq --arg sha "$GITHUB_SHA" '[.[] | select(.head.sha == $sha) | select(.base.ref | test("^(main$|stage-a/|v02/)"))] | length'); then
+                | jq --arg sha "$GITHUB_SHA" '[.[] | select(.head.sha == $sha) | select(.base.ref | test("^(main$|v02/)"))] | length'); then
               if [[ "$count" -gt 0 ]]; then run=false; fi
             fi
           fi
@@ -88,6 +88,7 @@ jobs:
             sleep 10
           done
           exit 1
+      - run: node tests/integration/check-activation.mjs
       - run: node tests/integration/backend.mjs
       - run: node tests/integration/browser.mjs
         env:

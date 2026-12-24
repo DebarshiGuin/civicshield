@@ -84,18 +84,18 @@ export function ReportReviewItem({
   }
 
   return (
-    <article className="space-y-3 rounded-lg border border-border bg-surface p-4">
+    <article className="space-y-3.5 p-4 sm:p-5">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <ReportStatusBadge status={report.status} />
-          <span className="text-sm font-semibold text-foreground">
+          <h3 className="order-first text-base font-semibold text-heading">
             {CATEGORY_LABELS[report.category]}
-          </span>
+          </h3>
           <span className="text-xs text-muted-foreground">
             {cityLabel(report.city)} · ward {report.ward}
           </span>
         </div>
-        <p className="text-sm text-foreground/90 break-words">
+        <p className="break-words text-sm leading-6 text-foreground">
           {report.description}
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -132,7 +132,7 @@ export function ReportReviewItem({
             />
           </div>
 
-          <label className="flex items-start gap-2.5 rounded-md border border-border bg-surface-muted px-3 py-2 text-xs text-foreground cursor-pointer">
+          <label className="flex cursor-pointer items-start gap-2.5 py-1 text-xs text-foreground">
             <input
               type="checkbox"
               className="mt-0.5 h-4 w-4 accent-primary shrink-0"
@@ -146,8 +146,7 @@ export function ReportReviewItem({
                 Publish to public map on approval
               </span>
               <span className="block text-muted-foreground">
-                Exposes only city, category, status, timestamp, and generalized
-                coordinates. Never applies to rejected reports.
+                Shows the city, category, status, time and approximate location only.
               </span>
             </span>
           </label>
@@ -232,7 +231,7 @@ export function ProofReviewForm({
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-surface-muted p-3.5">
+    <div className="space-y-3 border-t border-border pt-3 first-of-type:border-t-0 first-of-type:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="inline-flex items-center gap-1 font-medium text-foreground">
           Proof ID: <CopyId id={proof.id} label="proof ID" />
@@ -353,7 +352,7 @@ export function ReopenReviewForm({
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border bg-surface-muted p-3.5">
+    <div className="space-y-3 border-t border-border pt-3 first-of-type:border-t-0 first-of-type:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="inline-flex items-center gap-1 font-medium text-foreground">
           Reopen ID: <CopyId id={request.id} label="reopen ID" />
