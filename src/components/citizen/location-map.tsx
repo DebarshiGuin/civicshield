@@ -9,6 +9,7 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
+import { useTheme } from "@/components/shared/theme-provider";
 
 export interface MapProps {
   center: { lat: number; lng: number };
@@ -41,8 +42,11 @@ function ClickHandler({
 }
 
 export default function LocationMap({ center, position, onPick }: MapProps) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+
   return (
-    <div className="overflow-hidden rounded-md border border-border">
+    <div className="overflow-hidden rounded-md border border-border bg-map-bg">
       <MapContainer
         center={[position.lat, position.lng]}
         zoom={14}
@@ -61,9 +65,9 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
           center={[position.lat, position.lng]}
           radius={9}
           pathOptions={{
-            color: "#0f1f2a",
-            fillColor: "#0f766e",
-            fillOpacity: 0.85,
+            color: isDark ? "#f8fafc" : "#0f1f2a",
+            fillColor: isDark ? "#2dd4bf" : "#0f766e",
+            fillOpacity: 0.9,
             weight: 3,
           }}
         />

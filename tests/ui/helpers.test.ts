@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  cityLabel,
+  formatAreaLabel,
   formatBytes,
   formatTimestamp,
   formatUtc,
@@ -12,6 +14,16 @@ import {
   isPointInBounds,
   visibleBounds,
 } from "@/lib/ui/map";
+import { getReportingAvailability } from "@/lib/ui/reporting";
+import {
+  THEME_INIT_SCRIPT,
+  THEME_STORAGE_KEY,
+  readPreferredCity,
+  readStoredTheme,
+  resolveTheme,
+  writePreferredCity,
+  writeStoredTheme,
+} from "@/lib/ui/theme";
 import { PublicHazardsPage, Review, ServiceArea } from "@/lib/contracts";
 import { safeInternalPath } from "@/lib/contracts/destination";
 import { extractError, safeApi } from "@/lib/ui/api";
@@ -28,6 +40,15 @@ describe("UI format & validation helpers", () => {
     expect(formatBytes(2048)).toBe("2.0 KiB");
     expect(formatBytes(2 * 1024 * 1024)).toBe("2.00 MiB");
     expect(formatTimestamp("2026-12-13T09:00:00Z")).toContain("2026");
+  });
+
+  it("displays Burdwan for bardhaman while keeping API slugs distinct", () => {
+    expect(cityLabel("bardhaman")).toBe("Burdwan");
+    expect(cityLabel("durgapur")).toBe("Durgapur");
+    expect(formatAreaLabel("bardhaman", "Bardhaman (Burdwan)")).toBe("Burdwan");
+    expect(formatAreaLabel("bardhaman", "Bardhaman")).toBe("Burdwan");
+    expect(formatAreaLabel("durgapur", "Durgapur")).toBe("Durgapur");
+    expect(formatAreaLabel("other-city", "Custom City")).toBe("Custom City");
   });
 
   it("detects overdue deadlines accurately", () => {
@@ -50,6 +71,118 @@ describe("UI format & validation helpers", () => {
       type: "image/webp",
     });
     expect(validateImageFile(tooLarge)).toContain("3.00 MiB");
+  });
+});
+
+describe("Theme and storage helpers", () => {
+  it("resolves theme modes correctly", () => {
+    expect(resolveTheme("system", true)).toBe("dark");
+    expect(resolveTheme("system", false)).toBe("light");
+    expect(resolveTheme("light", true)).toBe("light");
+    expect(resolveTheme("dark", false)).toBe("dark");
+  });
+
+  it("handles available and unavailable storage gracefully", () => {
+    const map = new Map<string, string>();
+    const okStore = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        map.set(k, v);
+      },
+      removeItem: (k: string) => {
+        map.delete(k);
+      },
+    };
+    expect(readStoredTheme(okStore)).toBe("system");
+    expect(writeStoredTheme("dark", okStore)).toBe(true);
+    expect(map.get(THEME_STORAGE_KEY)).toBe("dark");
+    expect(readStoredTheme(okStore)).toBe("dark");
+    expect(writeStoredTheme("system", okStore)).toBe(true);
+    expect(map.has(THEME_STORAGE_KEY)).toBe(false);
+
+    writePreferredCity("bardhaman", okStore);
+    expect(readPreferredCity(okStore)).toBe("bardhaman");
+
+    const brokenStore = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+      removeItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(readStoredTheme(brokenStore)).toBe("system");
+    expect(writeStoredTheme("dark", brokenStore)).toBe(false);
+    expect(readPreferredCity(brokenStore)).toBeNull();
+    expect(() => writePreferredCity("bardhaman", brokenStore)).not.toThrow();
+  });
+
+  it("ships a syntactically valid pre-paint theme init script", () => {
+    expect(() => new Function(THEME_INIT_SCRIPT)).not.toThrow();
+    expect(THEME_INIT_SCRIPT).toContain(THEME_STORAGE_KEY);
+    expect(THEME_INIT_SCRIPT).toContain("prefers-color-scheme: dark");
+  });
+});
+
+describe("Reporting availability helper", () => {
+  const disabledBurdwan = ServiceArea.parse({
+    slug: "bardhaman",
+    label: "Bardhaman",
+    center: { latitude: 23.2324, longitude: 87.8615 },
+    bounds: [87.78, 23.16, 87.95, 23.3],
+    reporting_enabled: false,
+  });
+
+  it("distinguishes loading, areas error, disabled, unconfigured, and enabled", () => {
+    expect(
+      getReportingAvailability({
+        city: "durgapur",
+        activeArea: null,
+        areasLoading: true,
+        areasError: null,
+      }).status
+    ).toBe("loading");
+
+    const err = getReportingAvailability({
+      city: "bardhaman",
+      activeArea: disabledBurdwan,
+      areasLoading: false,
+      areasError: { code: "UNAVAILABLE", message: "Offline" },
+    });
+    expect(err.status).toBe("areas_error");
+    expect(err.canReport).toBe(false);
+
+    const disabled = getReportingAvailability({
+      city: "bardhaman",
+      activeArea: disabledBurdwan,
+      areasLoading: false,
+      areasError: null,
+    });
+    expect(disabled.status).toBe("disabled");
+    expect(disabled.canReport).toBe(false);
+    expect(disabled.reason).toContain("Burdwan");
+
+    const unconfigured = getReportingAvailability({
+      city: "bardhaman",
+      activeArea: null,
+      areasLoading: false,
+      areasError: null,
+    });
+    expect(unconfigured.status).toBe("unavailable");
+    expect(unconfigured.reason).toContain("Burdwan");
+
+    const enabled = getReportingAvailability({
+      city: "bardhaman",
+      activeArea: { ...disabledBurdwan, reporting_enabled: true },
+      areasLoading: false,
+      areasError: null,
+    });
+    expect(enabled.status).toBe("enabled");
+    expect(enabled.canReport).toBe(true);
+    expect(enabled.reason).toBeNull();
   });
 });
 
@@ -158,23 +291,46 @@ describe("safeApi error envelope wrapper", () => {
   });
 });
 
-it("limits zoomed-out views to the selected city and keeps generalized edge markers",()=>{
-  const bounds: [number,number,number,number] = [87.2,23.4,87.4,23.6];
-  const area = visibleBounds([80,20,90,30],bounds)!;
+it("limits zoomed-out views to the selected city and keeps generalized edge markers", () => {
+  const bounds: [number, number, number, number] = [87.2, 23.4, 87.4, 23.6];
+  const area = visibleBounds([80, 20, 90, 30], bounds)!;
   expect(area[0]).toBeLessThan(bounds[0]);
-  expect(area[2]-area[0]).toBeLessThan(1);
-  expect(visibleBounds([0,0,5,5],bounds)).toBeNull();
+  expect(area[2] - area[0]).toBeLessThan(1);
+  expect(visibleBounds([0, 0, 5, 5], bounds)).toBeNull();
 });
-it("reserves unmapped for manual assignment",()=>{
-  expect(RoutingUpsert.safeParse({city:"durgapur",category:"drain",ward:" unmapped ",department_id:crypto.randomUUID()}).success).toBe(false);
+
+it("reserves unmapped for manual assignment", () => {
+  expect(
+    RoutingUpsert.safeParse({
+      city: "durgapur",
+      category: "drain",
+      ward: " unmapped ",
+      department_id: crypto.randomUUID(),
+    }).success
+  ).toBe(false);
 });
-it("does not accept a success body on a failing HTTP status",async()=>{
-  const request=vi.spyOn(globalThis,"fetch").mockResolvedValue(Response.json({data:uiIdentities.admin},{status:503}));
-  try { expect(await safeApi("me")).toHaveProperty("error"); }
-  finally { request.mockRestore(); }
+
+it("does not accept a success body on a failing HTTP status", async () => {
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ data: uiIdentities.admin }, { status: 503 }));
+  try {
+    expect(await safeApi("me")).toHaveProperty("error");
+  } finally {
+    request.mockRestore();
+  }
 });
-it.each([401,403])("handles HTTP %i even for non-JSON responses",async status=>{
-  const request=vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response("",{status}));
-  try { expect(await safeApi("me")).toHaveProperty("error.code",status===401?"UNAUTHENTICATED":"FORBIDDEN"); }
-  finally { request.mockRestore(); }
+
+it.each([401, 403])("handles HTTP %i even for non-JSON responses", async (status) => {
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(new Response("", { status }));
+  try {
+    expect(await safeApi("me")).toHaveProperty(
+      "error.code",
+      status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN"
+    );
+  } finally {
+    request.mockRestore();
+  }
 });

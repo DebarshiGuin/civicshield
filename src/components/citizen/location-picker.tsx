@@ -14,7 +14,7 @@ const DynamicLocationMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-64 items-center justify-center rounded-md border border-border bg-surface-muted text-sm text-muted-foreground">
+      <div className="flex h-64 items-center justify-center rounded-md border border-border bg-map-bg text-sm text-muted-foreground">
         Loading map…
       </div>
     ),
@@ -33,6 +33,7 @@ export function LocationPicker({
   value,
   onChange,
   error,
+  coverageWarning,
   locating,
   setLocating,
 }: {
@@ -40,6 +41,7 @@ export function LocationPicker({
   value: LocationValue;
   onChange: (next: LocationValue) => void;
   error?: string;
+  coverageWarning?: string | null;
   locating: boolean;
   setLocating: (value: boolean) => void;
 }) {
@@ -68,7 +70,7 @@ export function LocationPicker({
       if (generation.current !== request) return;
       setLocating(false);
       setGpsWarning(
-        `GPS unavailable (${reason}). Tap the map or enter coordinates manually.`
+        `GPS unavailable (${reason}). Click the map or enter coordinates manually.`
       );
       onChange({ ...value, source: "manual", accuracy_m: null });
     }
@@ -90,14 +92,16 @@ export function LocationPicker({
           setLocating(false);
           onChange(fix.data);
           setGpsStatus(
-            `GPS fix captured (±${coords.accuracy} m accuracy). Tap the map to switch to a manual pin.`
+            `GPS fix captured (±${coords.accuracy} m accuracy). Click the map to switch to a manual pin.`
           );
         },
         (err) => {
-          if (err.code === err.TIMEOUT) {
+          if (err.code === (err.TIMEOUT ?? 3)) {
             fallback("request timed out");
+          } else if (err.code === (err.PERMISSION_DENIED ?? 1)) {
+            fallback("permission denied");
           } else {
-            fallback(err.message || "permission denied");
+            fallback(err.message || "location unavailable");
           }
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
@@ -128,7 +132,7 @@ export function LocationPicker({
             Hazard location
           </span>
           <p className="text-xs text-muted-foreground">
-            Tap the map to set a pin or use device GPS.
+            Click the map to place a pin or use device GPS.
           </p>
         </div>
         <Button
@@ -152,6 +156,12 @@ export function LocationPicker({
         onPick={handleManualPick}
       />
 
+      {coverageWarning && (
+        <Alert variant="warning" title="Pin outside service area">
+          {coverageWarning}
+        </Alert>
+      )}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="space-y-1">
           <Label htmlFor="loc-lat">Latitude</Label>
@@ -160,6 +170,7 @@ export function LocationPicker({
             type="number"
             step="any"
             value={Number.isFinite(value.latitude) ? value.latitude : ""}
+            aria-invalid={Boolean(error || coverageWarning)}
             aria-describedby={error ? "location-error" : undefined}
             onChange={(e) =>
               handleManualPick(e.target.valueAsNumber, value.longitude)
@@ -173,6 +184,7 @@ export function LocationPicker({
             type="number"
             step="any"
             value={Number.isFinite(value.longitude) ? value.longitude : ""}
+            aria-invalid={Boolean(error || coverageWarning)}
             aria-describedby={error ? "location-error" : undefined}
             onChange={(e) =>
               handleManualPick(value.latitude, e.target.valueAsNumber)
@@ -188,7 +200,7 @@ export function LocationPicker({
             className="flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface-muted px-3 text-xs font-medium text-foreground"
           >
             <MapPin
-              className="h-3.5 w-3.5 text-primary shrink-0"
+              className="h-3.5 w-3.5 shrink-0 text-primary"
               aria-hidden="true"
             />
             {value.source === "gps"

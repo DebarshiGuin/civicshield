@@ -10,7 +10,7 @@ import {
   type TicketDetail,
 } from "@/lib/contracts";
 import { Review } from "@/lib/contracts";
-import { CATEGORY_LABELS } from "@/lib/ui/format";
+import { CATEGORY_LABELS, cityLabel } from "@/lib/ui/format";
 import { postJson } from "@/lib/ui/api";
 import { useRequestId } from "@/lib/ui/request-id";
 import {
@@ -91,8 +91,8 @@ export function ReportReviewItem({
           <span className="text-sm font-semibold text-foreground">
             {CATEGORY_LABELS[report.category]}
           </span>
-          <span className="text-xs text-muted-foreground capitalize">
-            {report.city} · ward {report.ward}
+          <span className="text-xs text-muted-foreground">
+            {cityLabel(report.city)} · ward {report.ward}
           </span>
         </div>
         <p className="text-sm text-foreground/90 break-words">

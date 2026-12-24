@@ -1,9 +1,26 @@
 import type { Role, TicketStatus } from "@/lib/contracts";
 import { imageMimeTypes, MAX_IMAGE_BYTES } from "@/lib/contracts";
 
+export const CITY_LABELS = {
+  durgapur: "Durgapur",
+  bardhaman: "Burdwan",
+} as const;
+
+export function cityLabel(slug: string): string {
+  if (slug === "bardhaman") return CITY_LABELS.bardhaman;
+  if (slug === "durgapur") return CITY_LABELS.durgapur;
+  return slug;
+}
+
+export function formatAreaLabel(slug: string, apiLabel?: string | null): string {
+  if (slug === "bardhaman") return CITY_LABELS.bardhaman;
+  if (slug === "durgapur") return CITY_LABELS.durgapur;
+  return apiLabel?.trim() || slug;
+}
+
 export const DEFAULT_CITY_CENTERS = {
   durgapur: { lat: 23.5204, lng: 87.3119, label: "Durgapur" },
-  bardhaman: { lat: 23.2324, lng: 87.8615, label: "Bardhaman" },
+  bardhaman: { lat: 23.2324, lng: 87.8615, label: "Burdwan" },
 } as const;
 
 export const ROLE_ROUTES: Record<Role, string> = {
@@ -41,18 +58,18 @@ export const STATUS_LABELS: Record<TicketStatus, string> = {
 
 /**
  * High-contrast status marker colors for the Leaflet public map.
- * Always paired with accessible text labels in lists, popups, and details.
+ * Always paired with accessible text labels in lists, tooltips, and details.
  */
 export const STATUS_MARKER_COLORS: Record<
   TicketStatus,
   { stroke: string; fill: string }
 > = {
-  unassigned: { stroke: "#92400e", fill: "#d97706" },
-  assigned: { stroke: "#1e40af", fill: "#2563eb" },
-  acknowledged: { stroke: "#0e7490", fill: "#0891b2" },
+  unassigned: { stroke: "#92400e", fill: "#f59e0b" },
+  assigned: { stroke: "#1e40af", fill: "#3b82f6" },
+  acknowledged: { stroke: "#0e7490", fill: "#06b6d4" },
   in_progress: { stroke: "#0f766e", fill: "#14b8a6" },
-  proof_pending: { stroke: "#6d28d9", fill: "#7c3aed" },
-  closed: { stroke: "#065f46", fill: "#059669" },
+  proof_pending: { stroke: "#6d28d9", fill: "#8b5cf6" },
+  closed: { stroke: "#065f46", fill: "#10b981" },
 };
 
 export const REPORT_STATUS_LABELS = {

@@ -8,10 +8,7 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
-        "rounded-lg border border-border bg-surface",
-        className
-      )}
+      className={cn("rounded-lg border border-border bg-surface", className)}
       {...props}
     />
   );
@@ -39,7 +36,7 @@ export function CardTitle({
   return (
     <h2
       className={cn(
-        "text-sm font-semibold tracking-tight text-foreground sm:text-base",
+        "text-sm font-semibold tracking-tight text-heading sm:text-base",
         className
       )}
       {...props}
@@ -72,12 +69,16 @@ const badgeVariants = cva(
     variants: {
       variant: {
         neutral: "bg-muted text-foreground border-border",
-        info: "bg-[#eff8ff] text-[#175cd3] border-[#b2ddff]",
-        success: "bg-[#ecfdf3] text-[#067647] border-[#abefc6]",
-        teal: "bg-[#f0fdfa] text-[#115e59] border-[#99f6e4]",
-        warning: "bg-[#fffaeb] text-[#b54708] border-[#fedf89]",
-        danger: "bg-[#fef3f2] text-[#b42318] border-[#fecdca]",
-        purple: "bg-[#f4f3ff] text-[#5925dc] border-[#d9d6fe]",
+        info: "bg-[var(--info-bg)] text-[var(--info-fg)] border-[var(--info-border)]",
+        success:
+          "bg-[var(--success-bg)] text-[var(--success-fg)] border-[var(--success-border)]",
+        teal: "bg-[var(--teal-bg)] text-[var(--teal-fg)] border-[var(--teal-border)]",
+        warning:
+          "bg-[var(--warning-bg)] text-[var(--warning-fg)] border-[var(--warning-border)]",
+        danger:
+          "bg-[var(--danger-bg)] text-[var(--danger-fg)] border-[var(--danger-border)]",
+        purple:
+          "bg-[var(--purple-bg)] text-[var(--purple-fg)] border-[var(--purple-border)]",
       },
     },
     defaultVariants: {

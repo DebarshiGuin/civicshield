@@ -3,19 +3,27 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogIn, LogOut, Menu, Plus, Shield, X } from "lucide-react";
+import { LogIn, LogOut, Menu, Plus, X } from "lucide-react";
 import type { Identity } from "@/lib/contracts";
 import { messages } from "@/lib/ui/messages";
 import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
+import { writePreferredCity } from "@/lib/ui/theme";
+import type { ReportingAvailability } from "@/lib/ui/reporting";
+import { BrandMark } from "@/components/shared/brand-mark";
+import { ThemeSelector } from "@/components/shared/theme-selector";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function Navigation({
   identity,
   onLogout,
+  reportState,
+  selectedCity,
 }: {
   identity: Identity | null;
   onLogout?: () => void;
+  reportState?: ReportingAvailability;
+  selectedCity?: "durgapur" | "bardhaman";
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -38,9 +46,19 @@ export function Navigation({
         ]
     : [{ href: "/", label: messages.app.mapView }];
 
+  const reportDisabled = reportState ? !reportState.canReport : false;
+  const reportLabel = reportState?.label ?? messages.app.reportHazard;
+  const reportReason = reportState?.reason ?? undefined;
   const reportHref = identity
-    ? "/citizen/report"
+    ? selectedCity
+      ? `/citizen/report?city=${selectedCity}`
+      : "/citizen/report"
     : "/login?next=%2Fcitizen%2Freport";
+
+  function handleReportClick() {
+    if (selectedCity) writePreferredCity(selectedCity);
+    setOpen(false);
+  }
 
   async function handleLogout() {
     if (!onLogout) {
@@ -57,14 +75,14 @@ export function Navigation({
 
   return (
     <header className="border-b border-border bg-surface">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 font-semibold tracking-tight text-navy"
+          className="inline-flex min-w-0 items-center gap-2 font-semibold tracking-tight text-heading"
         >
-          <Shield className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
-          <span>{messages.app.name}</span>
-          <span className="hidden rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline">
+          <BrandMark className="h-6 w-6" />
+          <span className="truncate">{messages.app.name}</span>
+          <span className="hidden rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground lg:inline">
             {messages.app.disclaimerShort}
           </span>
         </Link>
@@ -74,6 +92,22 @@ export function Navigation({
           className="hidden items-center gap-1 md:flex"
         >
           {items.map((item) => {
+            if (item.href === "/citizen/report" && reportDisabled) {
+              return (
+                <button
+                  key={item.href}
+                  type="button"
+                  disabled
+                  title={reportReason}
+                  aria-label={
+                    reportReason ? `${reportLabel}: ${reportReason}` : reportLabel
+                  }
+                  className="cursor-not-allowed rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground opacity-60"
+                >
+                  {reportLabel}
+                </button>
+              );
+            }
             const active =
               item.href === "/"
                 ? pathname === "/"
@@ -82,7 +116,10 @@ export function Navigation({
             return (
               <Link
                 key={item.href}
-                href={item.href}
+                href={item.href === "/citizen/report" ? reportHref : item.href}
+                onClick={
+                  item.href === "/citizen/report" ? handleReportClick : undefined
+                }
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
@@ -97,11 +134,14 @@ export function Navigation({
           })}
         </nav>
 
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="hidden items-center gap-2 md:flex">
+          <ThemeSelector />
           {identity ? (
             <>
               <div className="text-right text-xs leading-tight">
-                <p className="font-medium text-foreground">{identity.name}</p>
+                <p className="max-w-[140px] truncate font-medium text-foreground">
+                  {identity.name}
+                </p>
                 <p className="text-muted-foreground">
                   {ROLE_LABELS[identity.role]}
                 </p>
@@ -125,27 +165,47 @@ export function Navigation({
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                 {messages.app.signIn}
               </Link>
-              <Link href={reportHref} className={buttonVariants({ size: "sm" })}>
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                {messages.app.reportHazard}
-              </Link>
+              {reportDisabled ? (
+                <Button
+                  size="sm"
+                  disabled
+                  title={reportReason}
+                  aria-label={
+                    reportReason ? `${reportLabel}: ${reportReason}` : reportLabel
+                  }
+                >
+                  {reportLabel}
+                </Button>
+              ) : (
+                <Link
+                  href={reportHref}
+                  onClick={handleReportClick}
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {reportLabel}
+                </Link>
+              )}
             </>
           )}
         </div>
 
-        <button
-          type="button"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground md:hidden cursor-pointer"
-          aria-expanded={open}
-          aria-label={open ? "Close menu" : "Open menu"}
-          onClick={() => setOpen((prev) => !prev)}
-        >
-          {open ? (
-            <X className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Menu className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex items-center gap-1.5 md:hidden">
+          <ThemeSelector />
+          <button
+            type="button"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-foreground cursor-pointer"
+            aria-expanded={open}
+            aria-label={open ? "Close menu" : "Open menu"}
+            onClick={() => setOpen((prev) => !prev)}
+          >
+            {open ? (
+              <X className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       {open && (
@@ -155,6 +215,19 @@ export function Navigation({
         >
           <div className="flex flex-col gap-1">
             {items.map((item) => {
+              if (item.href === "/citizen/report" && reportDisabled) {
+                return (
+                  <button
+                    key={item.href}
+                    type="button"
+                    disabled
+                    title={reportReason}
+                    className="cursor-not-allowed rounded-md px-3 py-2 text-left text-sm font-medium text-muted-foreground opacity-60"
+                  >
+                    {reportLabel}
+                  </button>
+                );
+              }
               const active =
                 item.href === "/"
                   ? pathname === "/"
@@ -163,8 +236,12 @@ export function Navigation({
               return (
                 <Link
                   key={item.href}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
+                  href={item.href === "/citizen/report" ? reportHref : item.href}
+                  onClick={
+                    item.href === "/citizen/report"
+                      ? handleReportClick
+                      : () => setOpen(false)
+                  }
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "rounded-md px-3 py-2 text-sm font-medium",
@@ -181,8 +258,10 @@ export function Navigation({
           <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
             {identity ? (
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs">
-                  <p className="font-medium text-foreground">{identity.name}</p>
+                <div className="min-w-0 text-xs">
+                  <p className="truncate font-medium text-foreground">
+                    {identity.name}
+                  </p>
                   <p className="text-muted-foreground">
                     {ROLE_LABELS[identity.role]}
                   </p>
@@ -210,14 +289,25 @@ export function Navigation({
                   <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                   {messages.app.signIn}
                 </Link>
-                <Link
-                  href={reportHref}
-                  onClick={() => setOpen(false)}
-                  className={cn(buttonVariants({ size: "sm" }), "w-full")}
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  {messages.app.reportHazard}
-                </Link>
+                {reportDisabled ? (
+                  <Button
+                    size="sm"
+                    disabled
+                    className="w-full"
+                    title={reportReason}
+                  >
+                    {reportLabel}
+                  </Button>
+                ) : (
+                  <Link
+                    href={reportHref}
+                    onClick={handleReportClick}
+                    className={cn(buttonVariants({ size: "sm" }), "w-full")}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {reportLabel}
+                  </Link>
+                )}
               </>
             )}
           </div>

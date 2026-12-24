@@ -59,13 +59,16 @@ export function PhotoInput({
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-xs font-medium text-foreground sm:text-sm">
+      <label
+        htmlFor={id}
+        className="text-xs font-medium text-foreground sm:text-sm"
+      >
         {label}
       </label>
       <div
         className={cn(
           "rounded-lg border border-dashed border-border bg-surface-muted p-4",
-          error && "border-danger bg-[#fef3f2]/50"
+          error && "border-[var(--danger-border)] bg-[var(--danger-bg)]"
         )}
       >
         <input
@@ -85,7 +88,7 @@ export function PhotoInput({
 
         {file && previewUrl ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <div className="relative h-32 w-full overflow-hidden rounded-md border border-border bg-surface sm:h-28 sm:w-40 shrink-0">
+            <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-md border border-border bg-surface sm:h-28 sm:w-40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl}
