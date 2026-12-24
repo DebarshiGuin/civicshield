@@ -50,9 +50,16 @@ function AuthorityFrame({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const drawer = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
+    if (!menuOpen) {
+      // React can remove the modal before the browser restores focus.
+      opener.current?.focus({ preventScroll: true });
+      opener.current = null;
+      return;
+    }
     const dialog = drawer.current;
-    if (!menuOpen || !dialog) return;
+    if (!dialog) return;
     const wide = window.matchMedia("(min-width: 1024px)");
     const closeOnDesktop = () => { if (wide.matches) setMenuOpen(false); };
     dialog.showModal();
@@ -167,7 +174,10 @@ function AuthorityFrame({
       {menuOpen && (
         <dialog
           ref={drawer}
-          onCancel={() => setMenuOpen(false)}
+          onCancel={(event) => {
+            event.preventDefault();
+            setMenuOpen(false);
+          }}
           className="fixed inset-0 m-0 flex h-dvh max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-transparent"
           aria-modal="true"
           aria-label="Authority navigation menu"
@@ -192,7 +202,10 @@ function AuthorityFrame({
               className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-foreground"
               aria-expanded={menuOpen}
               aria-label="Open authority navigation"
-              onClick={() => setMenuOpen(true)}
+              onClick={(event) => {
+                opener.current = event.currentTarget;
+                setMenuOpen(true);
+              }}
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
