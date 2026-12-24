@@ -1,203 +1,223 @@
-import { test, expect } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  samplePublicHazards,
+  sampleServiceAreas,
+  uiIdentities,
+} from "../fixtures/ui";
 
-const CITIZEN_ID = "20000000-0000-4000-8000-000000000001";
-const VERIFIER_ID = "20000000-0000-4000-8000-000000000003";
-const DEPT_ROADS = "10000000-0000-4000-8000-000000000001";
-const REPORT_ID = "30000000-0000-4000-8000-000000000011";
-const TICKET_ID = "50000000-0000-4000-8000-000000000001";
+const unauth = {
+  status: 401,
+  json: { error: { code: "UNAUTHENTICATED", message: "Sign in required" } },
+};
 
-/**
- * UI tests below mock /api/** responses to exercise frontend states (success,
- * HTTP 501 pending backend, validation errors, and 375px responsiveness).
- * Real backend auth/read checks live separately in foundation.spec.ts.
- */
-test.describe("UI preview and mocked API flows", () => {
-  test("login form validates input and surfaces 503 when demo is disabled", async ({ page }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByText(/Too small|at least 1/i).first()).toBeVisible();
-
-    await page.getByLabel("Handle").fill("citizen");
-    await page.getByLabel("Access secret").fill("wrong-secret");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByText("Sign-in failed (UNAVAILABLE)", { exact: true })).toBeVisible();
-  });
-
-  test("explicit preview mode shows banner across role screens", async ({ page }) => {
-    for (const path of [
-      "/citizen?preview=1",
-      "/citizen/report?preview=1",
-      "/verifier?preview=1",
-      "/staff?preview=1",
-      "/supervisor?preview=1",
-      "/admin?preview=1",
-    ]) {
-      await page.goto(path);
-      await expect(
-        page.getByText("Synthetic UI preview — no persistence")
-      ).toBeVisible();
-    }
-  });
-
-  test("mocked citizen dashboard renders scoped data and surfaces 501 on ticket detail", async ({ page }) => {
-    await page.route("**/api/me", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: { id: CITIZEN_ID, handle: "citizen", name: "Demo Citizen", role: "citizen", department_id: null },
-        }),
-      })
+async function mockPublicApis(page: Page) {
+  const hazardRequests: string[] = [];
+  await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+  await page.route("**/api/public/service-areas", (r) =>
+    r.fulfill({ json: { data: sampleServiceAreas } })
+  );
+  await page.route("**/api/public/hazards**", (r) => {
+    const url = new URL(r.request().url());
+    hazardRequests.push(url.toString());
+    const city = url.searchParams.get("city");
+    const category = url.searchParams.get("category");
+    const status = url.searchParams.get("status");
+    const cursor = url.searchParams.get("cursor");
+    const items = samplePublicHazards.filter(
+      (h) =>
+        (!city || h.city === city) &&
+        (!category || h.category === category) &&
+        (!status || h.status === status)
     );
-    await page.route("**/api/reports", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: [
-            {
-              id: REPORT_ID,
-              citizen_id: CITIZEN_ID,
-              city: "durgapur",
-              ward: "demo-1",
-              category: "pothole",
-              description: "Mocked pothole report for UI check.",
-              latitude: 23.52,
-              longitude: 87.31,
-              source: "manual",
-              accuracy_m: null,
-              photo_id: null,
-              status: "pending",
-              review_reason: null,
-              created_at: "2026-12-20T09:00:00Z",
-            },
-          ],
-        }),
-      })
-    );
-    await page.route("**/api/tickets", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: [
-            {
-              id: TICKET_ID,
-              hazard_id: "40000000-0000-4000-8000-000000000001",
-              department_id: DEPT_ROADS,
-              priority: "medium",
-              status: "assigned",
-              assigned_at: "2026-12-13T09:00:00Z",
-              ack_due_at: "2026-12-14T09:00:00Z",
-              resolve_due_at: "2026-12-20T09:00:00Z",
-              acknowledged_at: null,
-              closed_at: null,
-              escalated: true,
-              created_at: "2026-12-13T09:00:00Z",
-            },
-          ],
-        }),
-      })
-    );
-    await page.route("**/api/catalog", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
+    if (cursor === "page-2") {
+      return r.fulfill({
+        json: {
           data: {
-            departments: [{ id: DEPT_ROADS, name: "Demo Roads", active: true }],
-            rules: [],
-            deadlines: [{ priority: "medium", ack_hours: 24, resolve_hours: 168 }],
+            items: [
+              {
+                ...samplePublicHazards[0],
+                id: "40000000-0000-4000-8000-000000000099",
+                category: "manhole",
+              },
+            ],
+            next_cursor: null,
           },
-        }),
-      })
-    );
-    await page.route(`**/api/tickets/${TICKET_ID}`, (route) =>
-      route.fulfill({
-        status: 501,
-        contentType: "application/json",
-        body: JSON.stringify({
-          error: { code: "NOT_IMPLEMENTED", message: "Detail reserved for Stage B" },
-        }),
-      })
-    );
+        },
+      });
+    }
+    return r.fulfill({
+      json: {
+        data: {
+          items,
+          next_cursor: city === "durgapur" && !category && !status ? "page-2" : null,
+        },
+      },
+    });
+  });
+  return hazardRequests;
+}
 
-    await page.goto("/citizen");
-    await expect(page.getByText("Mocked pothole report for UI check.")).toBeVisible();
-    await expect(page.getByText("Escalated")).toBeVisible();
+test.describe("v0.2 public map, Google login, and responsiveness", () => {
+  test("public map loads before login, supports filters, pagination, and city switch", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    const requests = await mockPublicApis(page);
 
-    await page.getByRole("link", { name: "View timeline" }).click();
-    await expect(page.getByText(/HTTP 501.*NOT_IMPLEMENTED/)).toBeVisible();
-    await expect(page.getByText("Detail reserved for Stage B")).toBeVisible();
+    await page.goto("/");
+    await expect(
+      page.getByRole("region", { name: "Civic hazard map" })
+    ).toBeVisible();
+    const list = page.getByRole("list", { name: "Visible hazards" });
+    await expect(list.getByText("Pothole")).toBeVisible();
+    await expect(list.getByText("Drain")).toBeVisible();
+    // No authority links exposed publicly
+    await expect(page.locator('a[href^="/authority"]')).toHaveCount(0);
+    // No synthetic preview banner
+    await expect(page.getByText(/Synthetic UI preview/i)).toHaveCount(0);
+
+    // Load more pagination
+    await page.getByRole("button", { name: "Load more" }).click();
+    await expect(list.getByText("Manhole")).toBeVisible();
+
+    // Filter by category
+    await page.getByLabel("Category").selectOption("drain");
+    await expect(list.getByText("Drain")).toBeVisible();
+    await expect(list.getByText("Pothole")).toHaveCount(0);
+
+    // Switch city
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByLabel("City", { exact: true }).selectOption("bardhaman");
+    await expect(list.getByText("Exposed wiring")).toBeVisible();
+
+    expect(requests.length).toBeGreaterThanOrEqual(3);
   });
 
-  test("mocked verifier review shows mocked 501 error and never fakes success", async ({ page }) => {
-    await page.route("**/api/me", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: { id: VERIFIER_ID, handle: "verifier", name: "Demo Verifier", role: "verifier", department_id: null },
-        }),
-      })
+  test("handles geolocation denied state", async ({ page, context }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await context.grantPermissions([]);
+    await page.goto("/");
+    await expect(
+      page.getByText(/Location permission was denied|Location is unavailable/)
+    ).toBeVisible();
+  });
+
+  test("handles geolocation allowed state", async ({ page }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (success) => {
+        success({
+          coords: { latitude: 23.233, longitude: 87.862, accuracy: 25 },
+        } as GeolocationPosition);
+      };
+    });
+    await page.goto("/");
+    await expect(
+      page.getByText("Map centered near your approximate location.")
+    ).toBeVisible();
+  });
+
+  test("handles geolocation timeout state", async ({ page }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (_s, error) => {
+        error?.({ code: 3, message: "Timeout" } as GeolocationPositionError);
+      };
+    });
+    await page.goto("/");
+    await expect(page.getByText(/timed out/i)).toBeVisible();
+  });
+
+  test("Google-only login shows cancellation state, no demo handles, and preserves next path", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+
+    await page.goto("/");
+    await page.getByRole("link", { name: "Report a hazard" }).first().click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fcitizen%2Freport/);
+    await expect(
+      page.getByRole("link", { name: "Continue with Google" })
+    ).toHaveAttribute("href", "/api/auth/google?next=%2Fcitizen%2Freport");
+    await expect(page.getByLabel("Access secret")).toHaveCount(0);
+    await expect(page.getByText(/Quick-fill/i)).toHaveCount(0);
+
+    await page.goto("/login?error=access_denied");
+    await expect(page.getByText(/cancelled/i)).toBeVisible();
+  });
+
+  test("public hazards error state shows real error and retry without fake data", async ({
+    page,
+  }) => {
+    await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await page.route("**/api/public/service-areas", (r) =>
+      r.fulfill({ json: { data: sampleServiceAreas } })
     );
-    await page.route("**/api/reports", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: [
-            {
-              id: REPORT_ID,
-              citizen_id: CITIZEN_ID,
-              city: "durgapur",
-              ward: "demo-1",
-              category: "drain",
-              description: "Mocked pending drain report.",
-              latitude: 23.52,
-              longitude: 87.31,
-              source: "manual",
-              accuracy_m: null,
-              photo_id: null,
-              status: "pending",
-              review_reason: null,
-              created_at: "2026-12-20T09:00:00Z",
+    let fail = true;
+    await page.route("**/api/public/hazards**", (r) =>
+      fail
+        ? r.fulfill({
+            status: 503,
+            json: {
+              error: { code: "UNAVAILABLE", message: "Spatial index offline" },
             },
-          ],
-        }),
-      })
-    );
-    await page.route("**/api/tickets", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ data: [] }),
-      })
-    );
-    await page.route(`**/api/reports/${REPORT_ID}/review`, (route) =>
-      route.fulfill({
-        status: 501,
-        contentType: "application/json",
-        body: JSON.stringify({
-          error: { code: "NOT_IMPLEMENTED", message: "Workflow is reserved for Stage B" },
-        }),
-      })
+          })
+        : r.fulfill({
+            json: {
+              data: { items: [samplePublicHazards[0]], next_cursor: null },
+            },
+          })
     );
 
-    await page.goto("/verifier");
-    await page.getByLabel("Review reason (required)").fill("Verified synthetic location");
-    await page.getByRole("button", { name: /Approve/ }).click();
-    await expect(page.getByText(/HTTP 501.*NOT_IMPLEMENTED/)).toBeVisible();
-    await expect(page.getByText("Workflow is reserved for Stage B")).toBeVisible();
+    await page.goto("/");
+    await expect(page.getByText("Spatial index offline")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Visible hazards" })).toHaveCount(0);
+    fail = false;
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(
+      page.getByRole("list", { name: "Visible hazards" }).getByText("Pothole")
+    ).toBeVisible();
   });
 
-  test("mobile 375px layout renders without horizontal overflow", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/citizen?preview=1");
-    await expect(page.getByRole("heading", { name: "Citizen dashboard" })).toBeVisible();
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1
+  test("citizen cannot access authority portal", async ({ page }) => {
+    await page.route("**/api/me", (r) =>
+      r.fulfill({ json: { data: uiIdentities.citizen } })
     );
-    expect(overflow).toBe(false);
+    await page.goto("/authority");
+    await expect(page.getByText("Access restricted")).toBeVisible();
+    await page.goto("/authority/admin");
+    await expect(page.getByText("Access restricted")).toBeVisible();
+  });
+
+  test("mobile, tablet, and desktop layouts have no horizontal overflow or nested buttons", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    for (const vp of [
+      { width: 375, height: 812, name: "mobile" },
+      { width: 768, height: 1024, name: "tablet" },
+      { width: 1280, height: 800, name: "desktop" },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto("/");
+      await expect(
+        page.getByRole("region", { name: "Civic hazard map" })
+      ).toBeVisible();
+      await expect(page.locator("button button")).toHaveCount(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        vp.name
+      ).toBeLessThanOrEqual(vp.width + 1);
+    }
+    expect(errors).toEqual([]);
   });
 });

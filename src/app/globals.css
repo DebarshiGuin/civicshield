@@ -4,38 +4,57 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-navy: var(--navy);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-ring: var(--ring);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
   --color-info: var(--info);
+  --color-success: var(--success);
 }
 
 :root {
-  --background: #f6f7f8;
+  --background: #f4f6f6;
   --surface: #ffffff;
-  --foreground: #141a18;
-  --muted: #eef1ef;
-  --muted-foreground: #52605a;
-  --primary: #166534;
-  --primary-hover: #14532d;
+  --surface-muted: #f8fafa;
+  --foreground: #122029;
+  --muted: #eaf0f0;
+  --muted-foreground: #4c5f6a;
+  --primary: #0f766e;
+  --primary-hover: #115e59;
   --primary-foreground: #ffffff;
-  --border: #d5dcd7;
-  --ring: #15803d;
-  --danger: #b91c1c;
-  --warning: #b45309;
-  --info: #1d4ed8;
+  --navy: #0f1f2a;
+  --border: #d5dfe1;
+  --border-strong: #b6c5c8;
+  --ring: #0f766e;
+  --danger: #b42318;
+  --warning: #b54708;
+  --info: #175cd3;
+  --success: #067647;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 5rem;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
 }
 
 :focus-visible {
@@ -43,15 +62,31 @@ body {
   outline-offset: 2px;
 }
 
-/* Keep long references and form controls inside narrow dashboard columns. */
 main {
   overflow-wrap: anywhere;
 }
 
-main .grid > *, main select, main input, main textarea {
+main .grid > *,
+main select,
+main input,
+main textarea {
   min-width: 0;
 }
 
-html {
-  scroll-padding-top: 7rem;
+/* Keep Leaflet controls subordinate to app headers and drawers */
+.leaflet-container {
+  font-family: inherit;
+  z-index: 0;
+  background: #e9eff0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

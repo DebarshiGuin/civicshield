@@ -1,17 +1,17 @@
 import type { Role, TicketStatus } from "@/lib/contracts";
 import { imageMimeTypes, MAX_IMAGE_BYTES } from "@/lib/contracts";
 
-export const CITY_CENTERS = {
-  durgapur: { lat: 23.52, lng: 87.31, label: "Durgapur" },
-  bardhaman: { lat: 23.23, lng: 87.86, label: "Bardhaman" },
+export const DEFAULT_CITY_CENTERS = {
+  durgapur: { lat: 23.5204, lng: 87.3119, label: "Durgapur" },
+  bardhaman: { lat: 23.2324, lng: 87.8615, label: "Bardhaman" },
 } as const;
 
 export const ROLE_ROUTES: Record<Role, string> = {
   citizen: "/citizen",
-  verifier: "/verifier",
-  staff: "/staff",
-  supervisor: "/supervisor",
-  admin: "/admin",
+  verifier: "/authority/verifier",
+  staff: "/authority/staff",
+  supervisor: "/authority/supervisor",
+  admin: "/authority/admin",
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -24,23 +24,39 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 export const CATEGORY_LABELS = {
   pothole: "Pothole",
-  manhole: "Open / Damaged Manhole",
-  drain: "Blocked / Damaged Drain",
-  wiring: "Exposed Wiring",
-  other: "Other Hazard",
+  manhole: "Manhole",
+  drain: "Drain",
+  wiring: "Exposed wiring",
+  other: "Other hazard",
 } as const;
 
 export const STATUS_LABELS: Record<TicketStatus, string> = {
   unassigned: "Unassigned",
   assigned: "Assigned",
   acknowledged: "Acknowledged",
-  in_progress: "In Progress",
-  proof_pending: "Proof Pending",
+  in_progress: "In progress",
+  proof_pending: "Proof pending",
   closed: "Closed",
 };
 
+/**
+ * High-contrast status marker colors for the Leaflet public map.
+ * Always paired with accessible text labels in lists, popups, and details.
+ */
+export const STATUS_MARKER_COLORS: Record<
+  TicketStatus,
+  { stroke: string; fill: string }
+> = {
+  unassigned: { stroke: "#92400e", fill: "#d97706" },
+  assigned: { stroke: "#1e40af", fill: "#2563eb" },
+  acknowledged: { stroke: "#0e7490", fill: "#0891b2" },
+  in_progress: { stroke: "#0f766e", fill: "#14b8a6" },
+  proof_pending: { stroke: "#6d28d9", fill: "#7c3aed" },
+  closed: { stroke: "#065f46", fill: "#059669" },
+};
+
 export const REPORT_STATUS_LABELS = {
-  pending: "Pending Review",
+  pending: "Pending review",
   approved: "Approved",
   rejected: "Rejected",
 } as const;
@@ -56,12 +72,12 @@ export const EVENT_KIND_LABELS: Record<string, string> = {
   report_approved: "Report approved",
   acknowledged: "Acknowledged by staff",
   started: "Work started",
-  work_updated: "Work progress updated",
+  work_updated: "Work update",
   proof_submitted: "Repair proof submitted",
-  proof_accepted: "Repair proof accepted — closed",
-  proof_rejected: "Repair proof rejected",
-  deadline_missed: "Deadline missed (escalation)",
-  complaint_created: "Citizen complaint logged",
+  proof_accepted: "Proof accepted — closed",
+  proof_rejected: "Proof rejected",
+  deadline_missed: "Deadline missed (escalated)",
+  complaint_created: "Complaint logged",
   reopen_requested: "Reopen requested",
   reopen_approved: "Reopen approved",
   reopen_rejected: "Reopen rejected",
@@ -71,10 +87,6 @@ export function shortId(id: string): string {
   return id.slice(0, 8);
 }
 
-/**
- * Formats a UTC ISO timestamp into local display time with explicit timezone label
- * and ISO UTC reference tooltip.
- */
 export function formatTimestamp(utcIso: string | null | undefined): string {
   if (!utcIso) return "—";
   const date = new Date(utcIso);
@@ -108,10 +120,8 @@ export function isOverdue(
 }
 
 export function validateImageFile(file: File | null): string | null {
-  if (!file) return "Please select an image file.";
-  if (
-    !imageMimeTypes.includes(file.type as (typeof imageMimeTypes)[number])
-  ) {
+  if (!file) return "Select an image file.";
+  if (!imageMimeTypes.includes(file.type as (typeof imageMimeTypes)[number])) {
     return "Only JPEG, PNG, or WebP images are supported.";
   }
   if (file.size === 0) {
@@ -128,15 +138,4 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-}
-
-export function isPreviewParam(
-  value: string | null | undefined
-): boolean {
-  return value === "1" || value === "true";
-}
-
-export function withPreview(path: string, preview: boolean): string {
-  if (!preview) return path;
-  return path.includes("?") ? `${path}&preview=1` : `${path}?preview=1`;
 }

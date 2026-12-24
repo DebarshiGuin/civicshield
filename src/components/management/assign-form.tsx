@@ -13,32 +13,33 @@ import { Label, Select, Textarea } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
 
 export function canAssign(ticket: Ticket) {
-  return transitions.assign.from.some(status => status === ticket.status);
+  return transitions.assign.from.some((status) => status === ticket.status);
 }
 
 export function canReassign(ticket: Ticket) {
-  return ticket.escalated && ["assigned", "acknowledged", "in_progress"].includes(ticket.status);
+  return (
+    ticket.escalated &&
+    ["assigned", "acknowledged", "in_progress"].includes(ticket.status)
+  );
 }
 
 export function ManualAssignForm({
   reassign = false,
   ticket,
   departments,
-  preview,
   onAssigned,
 }: {
   reassign?: boolean;
   ticket: Ticket;
   departments: Catalog["departments"];
-  preview: boolean;
   onAssigned: () => void;
 }) {
-  const activeDepts = departments.filter(d => d.active && d.id !== ticket.department_id);
+  const activeDepts = departments.filter(
+    (d) => d.active && d.id !== ticket.department_id
+  );
   const { getRequestId, reset } = useRequestId();
 
-  const [departmentId, setDepartmentId] = useState(
-    activeDepts[0]?.id ?? ""
-  );
+  const [departmentId, setDepartmentId] = useState(activeDepts[0]?.id ?? "");
   const [priority, setPriority] = useState<"low" | "medium" | "high">(
     ticket.priority
   );
@@ -50,7 +51,13 @@ export function ManualAssignForm({
   const [notice, setNotice] = useState<string | null>(null);
 
   if (!(reassign ? canReassign(ticket) : canAssign(ticket))) return null;
-  if (!activeDepts.length) return <p role="status">No active departments available.</p>;
+  if (!activeDepts.length) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        No other active departments available.
+      </p>
+    );
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -72,14 +79,11 @@ export function ManualAssignForm({
       });
       return;
     }
-    if (preview) {
-      setNotice(
-        `Synthetic preview only: validated manual assignment for ticket ${ticket.id.slice(0, 8)} (${priority}). Not persisted.`
-      );
-      return;
-    }
     setSubmitting(true);
-    const res = await postJson<Ticket>(`tickets/${ticket.id}/assign`, parsed.data);
+    const res = await postJson<Ticket>(
+      `tickets/${ticket.id}/assign`,
+      parsed.data
+    );
     setSubmitting(false);
     if ("error" in res) {
       setError(res.error);
@@ -93,9 +97,7 @@ export function ManualAssignForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {notice && (
-        <Alert variant={preview ? "info" : "success"}>{notice}</Alert>
-      )}
+      {notice && <Alert variant="success">{notice}</Alert>}
       {error && <ApiErrorBanner error={error} context="Assignment failed" />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">
@@ -137,15 +139,23 @@ export function ManualAssignForm({
         </Label>
         <Textarea
           id={`assign-reason-${ticket.id}`}
-          placeholder="Document why this ticket is being manually assigned…"
+          placeholder="Document why this ticket is being assigned…"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           disabled={submitting}
         />
       </div>
-      <Button type="submit" size="sm" disabled={submitting || activeDepts.length === 0}>
+      <Button
+        type="submit"
+        size="sm"
+        disabled={submitting || activeDepts.length === 0}
+      >
         <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-        {submitting ? "Assigning…" : reassign ? "Reassign ticket" : "Assign manually"}
+        {submitting
+          ? "Assigning…"
+          : reassign
+            ? "Reassign ticket"
+            : "Assign manually"}
       </Button>
     </form>
   );

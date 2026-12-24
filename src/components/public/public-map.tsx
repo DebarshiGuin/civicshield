@@ -1,0 +1,146 @@
+"use client";
+
+import "leaflet/dist/leaflet.css";
+import React, { useEffect, useRef } from "react";
+import {
+  CircleMarker,
+  MapContainer,
+  TileLayer,
+  Tooltip,
+  useMap,
+  useMapEvents,
+} from "react-leaflet";
+import type { PublicHazard } from "@/lib/ui/public-contracts";
+import {
+  CATEGORY_LABELS,
+  STATUS_LABELS,
+  STATUS_MARKER_COLORS,
+} from "@/lib/ui/format";
+
+export type MapBounds = [number, number, number, number]; // [west, south, east, north]
+
+interface PublicMapProps {
+  center: { lat: number; lng: number };
+  zoom: number;
+  hazards: PublicHazard[];
+  selectedId: string | null;
+  userPosition: { lat: number; lng: number } | null;
+  viewKey: number;
+  onSelect: (id: string) => void;
+  onBoundsChange: (bounds: MapBounds) => void;
+}
+
+function getBbox(map: ReturnType<typeof useMap>): MapBounds {
+  const b = map.getBounds();
+  return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+}
+
+function MapController({
+  center,
+  zoom,
+  viewKey,
+  onBoundsChange,
+}: {
+  center: { lat: number; lng: number };
+  zoom: number;
+  viewKey: number;
+  onBoundsChange: (bounds: MapBounds) => void;
+}) {
+  const map = useMap();
+  const initialized = useRef(false);
+  const lastViewKey = useRef(viewKey);
+
+  useEffect(() => {
+    if (!initialized.current) {
+      initialized.current = true;
+      onBoundsChange(getBbox(map));
+    }
+  }, [map, onBoundsChange]);
+
+  useEffect(() => {
+    if (lastViewKey.current === viewKey) return;
+    lastViewKey.current = viewKey;
+    map.setView([center.lat, center.lng], zoom, { animate: false });
+    onBoundsChange(getBbox(map));
+  }, [center.lat, center.lng, zoom, viewKey, map, onBoundsChange]);
+
+  useMapEvents({
+    moveend() {
+      onBoundsChange(getBbox(map));
+    },
+  });
+
+  return null;
+}
+
+export default function PublicMap({
+  center,
+  zoom,
+  hazards,
+  selectedId,
+  userPosition,
+  viewKey,
+  onSelect,
+  onBoundsChange,
+}: PublicMapProps) {
+  return (
+    <MapContainer
+      center={[center.lat, center.lng]}
+      zoom={zoom}
+      scrollWheelZoom
+      className="h-full w-full"
+      aria-label="Interactive public hazard map"
+    >
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        maxZoom={18}
+      />
+      <MapController
+        center={center}
+        zoom={zoom}
+        viewKey={viewKey}
+        onBoundsChange={onBoundsChange}
+      />
+
+      {userPosition && (
+        <CircleMarker
+          center={[userPosition.lat, userPosition.lng]}
+          radius={6}
+          pathOptions={{
+            color: "#0f1f2a",
+            fillColor: "#0ea5e9",
+            fillOpacity: 0.9,
+            weight: 2,
+          }}
+        >
+          <Tooltip>Your approximate location</Tooltip>
+        </CircleMarker>
+      )}
+
+      {hazards.map((hazard) => {
+        const colors = STATUS_MARKER_COLORS[hazard.status];
+        const isSelected = hazard.id === selectedId;
+        const label = `${CATEGORY_LABELS[hazard.category]} — ${STATUS_LABELS[hazard.status]}`;
+        return (
+          <CircleMarker
+            key={hazard.id}
+            center={[hazard.latitude, hazard.longitude]}
+            radius={isSelected ? 11 : 8}
+            pathOptions={{
+              color: isSelected ? "#0f1f2a" : colors.stroke,
+              fillColor: colors.fill,
+              fillOpacity: isSelected ? 0.95 : 0.8,
+              weight: isSelected ? 3 : 2,
+            }}
+            eventHandlers={{
+              click: () => onSelect(hazard.id),
+            }}
+          >
+            <Tooltip>{label}</Tooltip>
+          </CircleMarker>
+        );
+      })}
+    </MapContainer>
+  );
+}
