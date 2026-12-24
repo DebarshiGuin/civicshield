@@ -16,6 +16,7 @@ import {
   STATUS_LABELS,
   STATUS_MARKER_COLORS,
 } from "@/lib/ui/format";
+import { useTheme } from "@/components/shared/theme-provider";
 
 export type MapBounds = [number, number, number, number]; // [west, south, east, north]
 
@@ -83,6 +84,10 @@ export default function PublicMap({
   onSelect,
   onBoundsChange,
 }: PublicMapProps) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+  const ringColor = isDark ? "#f8fafc" : "#0f1f2a";
+
   return (
     <MapContainer
       center={[center.lat, center.lng]}
@@ -109,9 +114,9 @@ export default function PublicMap({
           center={[userPosition.lat, userPosition.lng]}
           radius={6}
           pathOptions={{
-            color: "#0f1f2a",
+            color: ringColor,
             fillColor: "#0ea5e9",
-            fillOpacity: 0.9,
+            fillOpacity: 0.95,
             weight: 2,
           }}
         >
@@ -129,19 +134,19 @@ export default function PublicMap({
             center={[hazard.latitude, hazard.longitude]}
             radius={isSelected ? 11 : 8}
             pathOptions={{
-              color: isSelected ? "#0f1f2a" : colors.stroke,
+              color: isSelected ? ringColor : isDark ? "#e2e8f0" : colors.stroke,
               fillColor: colors.fill,
-              fillOpacity: isSelected ? 0.95 : 0.8,
+              fillOpacity: isSelected ? 0.98 : 0.85,
               weight: isSelected ? 3 : 2,
             }}
             eventHandlers={{
-              add: event => {
+              add: (event) => {
                 const node = event.target.getElement() as SVGElement | undefined;
                 if (!node) return;
                 node.setAttribute("role", "button");
                 node.setAttribute("aria-label", label);
                 node.setAttribute("tabindex", "0");
-                node.onkeydown = e => {
+                node.onkeydown = (e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     onSelect(hazard.id);

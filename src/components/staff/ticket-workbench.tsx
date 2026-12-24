@@ -371,7 +371,7 @@ export function StaffTicketWorkbench({
                     label="View submitted proof photo"
                   />
                   {proof.review_reason && (
-                    <p className="rounded bg-[#fffaeb] px-2 py-1 text-[#93370d]">
+                    <p className="rounded border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2 py-1 text-[var(--warning-fg)]">
                       <span className="font-semibold">Verifier note:</span>{" "}
                       {proof.review_reason}
                     </p>

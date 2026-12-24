@@ -10,7 +10,12 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type { TicketDetail } from "@/lib/contracts";
-import { CATEGORY_LABELS, EVENT_KIND_LABELS, formatUtc } from "@/lib/ui/format";
+import {
+  CATEGORY_LABELS,
+  EVENT_KIND_LABELS,
+  cityLabel,
+  formatUtc,
+} from "@/lib/ui/format";
 import { safeApi } from "@/lib/ui/api";
 import {
   ApiErrorBanner,
@@ -60,11 +65,11 @@ export function TicketTimeline({
             key={ev.id}
             className={`relative rounded-md border px-3 py-2.5 ${
               isEscalation
-                ? "border-[#fecdca] bg-[#fef3f2]/50"
+                ? "border-[var(--danger-border)] bg-[var(--danger-bg)]"
                 : isNegative
-                  ? "border-[#fedf89] bg-[#fffaeb]/60"
+                  ? "border-[var(--warning-border)] bg-[var(--warning-bg)]"
                   : isPositive
-                    ? "border-[#abefc6] bg-[#ecfdf3]/40"
+                    ? "border-[var(--success-border)] bg-[var(--success-bg)]"
                     : "border-border bg-surface"
             }`}
           >
@@ -88,7 +93,7 @@ export function TicketTimeline({
                 <TimestampText value={ev.created_at} />
               </span>
             </div>
-            <p className="mt-1 text-sm text-foreground/85 break-words">
+            <p className="mt-1 break-words text-sm text-foreground/85">
               {ev.description}
             </p>
             <p className="mt-1 font-mono text-[11px] text-muted-foreground">
@@ -115,18 +120,18 @@ export function ReportSummary({
           <span className="font-semibold text-foreground">
             {CATEGORY_LABELS[report.category]}
           </span>
-          <span className="text-xs text-muted-foreground capitalize">
-            {report.city} · ward {report.ward}
+          <span className="text-xs text-muted-foreground">
+            {cityLabel(report.city)} · ward {report.ward}
           </span>
         </div>
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           Report: <CopyId id={report.id} label="report ID" />
         </span>
       </div>
-      <p className="text-foreground/90 break-words">{report.description}</p>
+      <p className="break-words text-foreground/90">{report.description}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1 font-mono">
-          <MapPin className="h-3 w-3 text-primary shrink-0" aria-hidden="true" />
+          <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
           {report.latitude.toFixed(5)}, {report.longitude.toFixed(5)} (
           {report.source}
           {report.accuracy_m !== null ? ` ±${report.accuracy_m}m` : ""})

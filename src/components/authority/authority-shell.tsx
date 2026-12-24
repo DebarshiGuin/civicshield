@@ -10,7 +10,6 @@ import {
   Map,
   Menu,
   Settings,
-  Shield,
   Wrench,
   X,
 } from "lucide-react";
@@ -19,6 +18,8 @@ import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
 import { messages } from "@/lib/ui/messages";
 import { useSession } from "@/lib/ui/use-session";
 import type { WorkspaceProps } from "@/lib/ui/use-workspace";
+import { BrandMark } from "@/components/shared/brand-mark";
+import { ThemeSelector } from "@/components/shared/theme-selector";
 import { RoleGate } from "@/components/shared/shell";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -67,13 +68,13 @@ function AuthorityFrame({
     : [{ href: "/", label: messages.app.mapView, icon: Map }];
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-navy text-white">
-      <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
+    <div className="flex h-full flex-col bg-[var(--sidebar-bg)] text-[var(--sidebar-fg)]">
+      <div className="flex h-14 items-center justify-between border-b border-[var(--sidebar-border)] px-4">
         <Link
           href={authorityRole ? ROLE_ROUTES[authorityRole] : "/authority"}
           className="inline-flex items-center gap-2 font-semibold tracking-tight text-white"
         >
-          <Shield className="h-4 w-4 text-[#5eead4] shrink-0" aria-hidden="true" />
+          <BrandMark className="h-5 w-5" />
           <span className="text-sm">CivicShield Authority</span>
         </Link>
         <button
@@ -110,7 +111,14 @@ function AuthorityFrame({
         })}
       </nav>
 
-      <div className="border-t border-white/10 p-3 space-y-3">
+      <div className="space-y-3 border-t border-[var(--sidebar-border)] p-3">
+        <div className="space-y-1">
+          <p className="px-1 text-[10px] font-medium uppercase tracking-wider text-white/55">
+            {messages.theme.label}
+          </p>
+          <ThemeSelector variant="sidebar" showLabels />
+        </div>
+
         {identity && (
           <div className="px-1 text-xs">
             <p className="truncate font-medium text-white">{identity.name}</p>
@@ -122,13 +130,13 @@ function AuthorityFrame({
             variant="outline"
             size="sm"
             onClick={onLogout}
-            className="w-full border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white hover:border-white/30"
+            className="w-full border-white/20 bg-transparent text-white hover:border-white/30 hover:bg-white/10 hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             {messages.app.signOut}
           </Button>
         )}
-        <p className="px-1 text-[10px] leading-snug text-white/50">
+        <p className="px-1 text-[10px] leading-snug text-white/55">
           {messages.app.disclaimerShort}
         </p>
       </div>
@@ -137,7 +145,7 @@ function AuthorityFrame({
 
   return (
     <div className="flex min-h-screen bg-background">
-      <aside className="hidden w-60 shrink-0 lg:block sticky top-0 h-screen">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 lg:block">
         {sidebarContent}
       </aside>
 
@@ -148,39 +156,43 @@ function AuthorityFrame({
           aria-modal="true"
           aria-label="Authority navigation menu"
         >
-          <div className="w-64 max-w-[82vw] h-full shadow-lg">
+          <div className="h-full w-64 max-w-[82vw] shadow-lg">
             {sidebarContent}
           </div>
           <button
             type="button"
             aria-label="Dismiss navigation drawer"
-            className="flex-1 bg-navy/40 cursor-pointer"
+            className="flex-1 cursor-pointer bg-black/50"
             onClick={() => setMenuOpen(false)}
           />
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:hidden">
-          <div className="flex items-center gap-2.5">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border bg-surface px-3 sm:px-4 lg:hidden">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground cursor-pointer"
+              className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border text-foreground"
               aria-expanded={menuOpen}
               aria-label="Open authority navigation"
               onClick={() => setMenuOpen(true)}
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
-            <span className="text-sm font-semibold text-navy">
+            <BrandMark className="h-5 w-5" />
+            <span className="truncate text-sm font-semibold text-heading">
               CivicShield Authority
             </span>
           </div>
-          {authorityRole && (
-            <span className="text-xs font-medium text-muted-foreground">
-              {ROLE_LABELS[authorityRole]}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {authorityRole && (
+              <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+                {ROLE_LABELS[authorityRole]}
+              </span>
+            )}
+            <ThemeSelector />
+          </div>
         </header>
 
         <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
