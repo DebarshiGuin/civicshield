@@ -44,14 +44,22 @@ export async function session(handle) {
     cookieOptions:{name:"cs-auth"},
     cookies:{getAll:()=>[],setAll:values=>cookies.push(...values)},
   });
-  const {error} = await client.auth.signInWithPassword({email,password});
+  const {data,error} = await client.auth.signInWithPassword({email,password});
   assert.equal(error,null);
   assert.ok(cookies.some(c=>c.name.startsWith("cs-auth")));
   return {
     uid,
-    state:{cookies:cookies.filter(c=>c.value).map(({name,value})=>({
+    async refresh() {
+      // Rotate a genuine local refresh token. Never serialize credentials to disk.
+      cookies.length = 0;
+      const refreshed = await client.auth.refreshSession({refresh_token:data.session.refresh_token});
+      assert.equal(refreshed.error, null);
+      assert.equal(refreshed.data.user?.id, uid);
+      assert.ok(cookies.some(c => c.name.startsWith("cs-auth") && c.value));
+    },
+    get state() { return {cookies:cookies.filter(c=>c.value).map(({name,value})=>({
       name,value,domain:"localhost",path:"/",expires:-1,httpOnly:true,secure:false,sameSite:"Lax",
-    })),origins:[]},
+    })),origins:[]}; },
     simulateGoogle() {
       sql(`update auth.mfa_amr_claims set authentication_method='oauth' where authentication_method='password'
            and session_id in (select id from auth.sessions where user_id='${uid}');`);

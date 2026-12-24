@@ -1,7 +1,7 @@
 name: CivicShield CI
 on:
   push:
-    branches: [main, "stage-a/**", "gemini/**", "v02/backend"]
+    branches: [main, "stage-a/**", "gemini/**", "v02/backend", "v02/backend-audit"]
   pull_request:
     branches: [main, "stage-a/**"]
 permissions:

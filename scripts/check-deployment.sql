@@ -7,7 +7,7 @@ declare
   routine regprocedure;
 begin
   if (select array_agg(version::text order by version) from supabase_migrations.schema_migrations)
-      is distinct from array['20261221000100','20261221000200','20261221000300','20261221000400','20261224000100','20261224000200'] then
+      is distinct from array['20261221000100','20261221000200','20261221000300','20261221000400','20261224000100','20261224000200','20261224000300'] then
     raise exception 'Unexpected migration history';
   end if;
   if not exists (select from pg_extension where extname='postgis' and extnamespace='extensions'::regnamespace)
@@ -22,6 +22,10 @@ begin
        or exists (select from pg_policies where schemaname='public' and tablename=tbl)
        or not has_table_privilege('service_role','public.'||tbl,'SELECT') then
       raise exception 'Table security mismatch on %',tbl;
+    end if;
+    if has_table_privilege('service_role','public.'||tbl,'INSERT,UPDATE,TRUNCATE')
+       or has_table_privilege('service_role','public.'||tbl,'DELETE') is distinct from (tbl='media') then
+      raise exception 'Unexpected direct write grants on %',tbl;
     end if;
     foreach role_name in array array['anon','authenticated'] loop
       if has_table_privilege(role_name,'public.'||tbl,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
@@ -65,6 +69,10 @@ begin
          and relrowsecurity) <> 2
      or exists (select from pg_policies where schemaname='storage' and tablename in ('objects','buckets')) then
     raise exception 'Review Storage privacy, limits or policies before proceeding';
+  end if;
+  if not exists (select from civic_private.areas where city='bardhaman' and label='Burdwan')
+     or not exists (select from civic_private.areas where city='durgapur') then
+    raise exception 'Missing service area or incorrect display label';
   end if;
   if (select count(*) from cron.job where jobname='civicshield-deadlines'
        or command like '%civic_private.escalate%') <> 1

@@ -17,6 +17,8 @@ export async function rpc(name: string, args: Record<string, unknown>): Promise<
   if (!error) return data;
   if (error.code === "P0001" && error.message === "OUTSIDE_AREA")
     throw new ApiError("BAD_REQUEST", "Location outside an enabled service area");
+  if (error.code === "P0001" && error.message === "DEPARTMENT_HAS_WORK")
+    throw new ApiError("CONFLICT", "Department still has open tickets. Resolve or transfer eligible work first.");
   if (error.code === "P0001" && Object.hasOwn(messages, error.message)) {
     const code = error.message as keyof typeof messages;
     throw new ApiError(code, messages[code]);
