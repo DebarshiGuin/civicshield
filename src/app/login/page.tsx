@@ -1,247 +1,166 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { LogIn, ArrowRight, LogOut } from "lucide-react";
-import { notifySessionChange } from "@/lib/ui/use-session";
-import { Login, type Identity } from "@/lib/contracts";
-import { ROLE_LABELS, ROLE_ROUTES, withPreview } from "@/lib/ui/format";
-import { postJson, safeApi } from "@/lib/ui/api";
+import { useSearchParams } from "next/navigation";
+import { ArrowRight, LogOut, Shield } from "lucide-react";
+import { messages } from "@/lib/ui/messages";
+import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
+import { safeInternalPath } from "@/lib/ui/public-contracts";
+import { useSession } from "@/lib/ui/use-session";
 import { AppShell } from "@/components/shared/shell";
 import { ApiErrorBanner, LoadingState } from "@/components/shared/status";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input, Label } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
-type LoginValues = {
-  handle: string;
-  secret: string;
-};
+function LoginContent() {
+  const searchParams = useSearchParams();
+  const nextPath = safeInternalPath(searchParams.get("next"), "/citizen");
+  const oauthError = searchParams.get("error");
+  const { identity, loading, error, logout, logoutError, refresh } =
+    useSession();
 
-const DEMO_HANDLES = [
-  { handle: "citizen", label: "Citizen (demo)" },
-  { handle: "citizen2", label: "Second Citizen" },
-  { handle: "verifier", label: "Verifier" },
-  { handle: "roads", label: "Staff · Demo Roads" },
-  { handle: "drainage", label: "Staff · Demo Drainage" },
-  { handle: "supervisor", label: "Supervisor" },
-  { handle: "admin", label: "Administrator" },
-];
+  const googleHref = `/api/auth/google?next=${encodeURIComponent(nextPath)}`;
 
-export default function LoginPage() {
-  const router = useRouter();
-  const [session, setSession] = useState<Identity | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [sessionError, setSessionError] = useState<{ code: string; message: string } | null>(null);
-  const [submitError, setSubmitError] = useState<{ code: string; message: string } | null>(null);
-
-  const {
-    register,
-    control,
-    handleSubmit,
-    setValue,
-    formState: { errors, isSubmitting },
-  } = useForm<LoginValues>({
-    resolver: zodResolver(Login),
-    defaultValues: { handle: "", secret: "" },
-  });
-
-  const activeHandle = useWatch({ control, name: "handle" });
-
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      const res = await safeApi<Identity>("me");
-      if (!active) return;
-      if ("data" in res) {
-        setSession(res.data);
-      } else if (res.error.code !== "UNAUTHENTICATED") {
-        setSessionError(res.error);
-      }
-      setChecking(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  async function onSubmit(values: LoginValues) {
-    setSessionError(null);
-    setSubmitError(null);
-    const res = await postJson<Identity>("session", {
-      handle: values.handle.trim(),
-      secret: values.secret,
-    });
-    if ("error" in res) {
-      setSubmitError(res.error);
-      return;
-    }
-    setValue("secret", "");
-    setSession(res.data);
-    notifySessionChange();
-    router.replace(ROLE_ROUTES[res.data.role]);
-  }
-
-  async function handleLogout() {
-    const res = await safeApi<{ signedOut: true }>("session", { method: "DELETE" });
-    if ("data" in res) {
-      notifySessionChange();
-      setSession(null);
-      setSessionError(null);
-    } else {
-      setSubmitError(res.error);
-    }
-  }
+  const errorText =
+    oauthError === "access_denied" || oauthError === "cancelled"
+      ? messages.auth.cancelled
+      : oauthError
+        ? messages.auth.failed
+        : null;
 
   return (
-    <AppShell identity={session} preview={false} onLogout={handleLogout}>
-      <div className="mx-auto max-w-md space-y-6 py-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Sign in to CivicShield
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Enter your predefined demo handle and the private shared access
-            secret provided for this academic demonstration.
+    <AppShell identity={identity} onLogout={logout}>
+      <div className="mx-auto max-w-md space-y-5 py-6 sm:py-10">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-2 text-navy">
+            <Shield className="h-5 w-5 text-primary" aria-hidden="true" />
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
+              {messages.auth.title}
+            </h1>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {messages.auth.subtitle}
           </p>
         </div>
 
-        {checking ? (
-          <LoadingState label="Checking existing session…" />
-        ) : session ? (
+        {errorText && (
+          <Alert variant="warning" title="Sign-in not completed">
+            {errorText}
+          </Alert>
+        )}
+
+        {logoutError && (
+          <Alert variant="error" title="Sign-out failed">
+            {logoutError}
+          </Alert>
+        )}
+
+        {loading ? (
+          <LoadingState label="Checking session…" />
+        ) : identity ? (
           <Card>
             <CardHeader>
-              <CardTitle>Active session</CardTitle>
+              <CardTitle>Signed in</CardTitle>
               <CardDescription>
-                Signed in as <strong>{session.name}</strong> (@{session.handle})
+                {identity.name} · {ROLE_LABELS[identity.role]}
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-wrap gap-3">
+            <CardContent className="flex flex-wrap gap-2.5">
               <Link
-                href={ROLE_ROUTES[session.role]}
+                href={ROLE_ROUTES[identity.role]}
                 className={buttonVariants()}
               >
-                Open {ROLE_LABELS[session.role]} workspace
+                Open {ROLE_LABELS[identity.role]} workspace
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
-              <Button variant="outline" onClick={handleLogout}>
+              <Button variant="outline" onClick={logout}>
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                Sign out
+                {messages.app.signOut}
               </Button>
             </CardContent>
           </Card>
-        ) : null}
-
-        {sessionError && (
-          <ApiErrorBanner error={sessionError} context="Demo environment status" />
-        )}
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Demo credentials</CardTitle>
-            <CardDescription>
-              Access secrets are never stored in browser storage. Role routing is
-              determined strictly by the server session response.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form
-              method="post"
-              onSubmit={handleSubmit(onSubmit)}
-              className="space-y-4"
-              noValidate
-            >
-              <div className="space-y-1.5">
-                <Label htmlFor="handle">Handle</Label>
-                <Input
-                  id="handle"
-                  autoComplete="username"
-                  placeholder="e.g. citizen, verifier, roads"
-                  aria-invalid={Boolean(errors.handle)}
-                  aria-describedby={errors.handle ? "handle-error" : undefined}
-                  {...register("handle")}
+        ) : (
+          <Card>
+            <CardHeader>
+              <CardTitle>Continue with your Google account</CardTitle>
+              <CardDescription>{messages.auth.newAccountNote}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {error && error.code !== "UNAUTHENTICATED" && (
+                <ApiErrorBanner
+                  error={error}
+                  context="Authentication service status"
+                  onRetry={refresh}
                 />
-                {errors.handle && (
-                  <p id="handle-error" className="text-xs text-danger">
-                    {errors.handle.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="secret">Access secret</Label>
-                <Input
-                  id="secret"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Shared demo access secret"
-                  aria-invalid={Boolean(errors.secret)}
-                  aria-describedby={errors.secret ? "secret-error" : undefined}
-                  {...register("secret")}
-                />
-                {errors.secret && (
-                  <p id="secret-error" className="text-xs text-danger">
-                    {errors.secret.message}
-                  </p>
-                )}
-              </div>
-
-              {submitError && (
-                <ApiErrorBanner error={submitError} context="Sign-in failed" />
               )}
 
-              <Button type="submit" className="w-full" disabled={checking || isSubmitting}>
-                <LogIn className="h-4 w-4" aria-hidden="true" />
-                {isSubmitting ? "Signing in…" : "Sign in"}
-              </Button>
-            </form>
-
-            <div className="mt-5 border-t border-border pt-4">
-              <p className="text-xs font-medium text-muted-foreground">
-                Quick-fill predefined demo handle (secret still required):
-              </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {DEMO_HANDLES.map((item) => {
-                  const selected = activeHandle.trim() === item.handle;
-                  return (
-                    <button
-                      key={item.handle}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setValue("handle", item.handle, { shouldValidate: true })}
-                      className={`rounded border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                        selected
-                          ? "border-primary bg-emerald-50 text-emerald-900"
-                          : "border-border bg-muted/60 text-foreground hover:bg-muted"
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
+              <a
+                href={googleHref}
+                className={buttonVariants({
+                  size: "lg",
+                  className: "w-full",
                 })}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+              >
+                <svg
+                  className="h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill="currentColor"
+                    d="M21.35 11.1h-9.18v2.92h5.27c-.23 1.2-.9 2.22-1.92 2.9v2.4h3.1c1.82-1.67 2.87-4.14 2.87-7.08 0-.38-.04-.76-.14-1.14Z"
+                  />
+                  <path
+                    fill="currentColor"
+                    opacity="0.78"
+                    d="M12.17 21c2.6 0 4.78-.86 6.37-2.34l-3.1-2.4c-.86.58-1.96.92-3.27.92-2.52 0-4.65-1.7-5.41-3.98H3.57v2.5A9.62 9.62 0 0 0 12.17 21Z"
+                  />
+                  <path
+                    fill="currentColor"
+                    opacity="0.6"
+                    d="M6.76 13.2a5.76 5.76 0 0 1 0-3.68V7.02H3.57a9.62 9.62 0 0 0 0 8.68l3.19-2.5Z"
+                  />
+                  <path
+                    fill="currentColor"
+                    opacity="0.88"
+                    d="M12.17 6.82c1.42 0 2.69.49 3.69 1.44l2.77-2.77C16.95 3.92 14.77 3 12.17 3a9.62 9.62 0 0 0-8.6 5.32l3.19 2.5c.76-2.28 2.89-4 5.41-4Z"
+                  />
+                </svg>
+                {messages.auth.googleButton}
+              </a>
 
-        <Alert variant="info" title="UI-only preview mode">
-          <p>
-            If no backend database is configured locally, you can inspect the
-            interface with explicitly labeled synthetic data (zero persistence):{" "}
-            <Link
-              href={withPreview("/citizen", true)}
-              className="font-medium underline"
-            >
-              Open synthetic UI preview
-            </Link>
-            .
-          </p>
-        </Alert>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {messages.auth.privacyNote}
+              </p>
+
+              <div className="border-t border-border pt-3 text-center">
+                <Link
+                  href="/"
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Browse public hazard map without signing in
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </AppShell>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<LoadingState label="Loading sign-in…" />}>
+      <LoginContent />
+    </Suspense>
   );
 }

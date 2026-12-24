@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CivicShield — Academic Hazard Reporting Demo",
+  title: "CivicShield — Public Hazard Map & Reporting",
   description:
-    "Academic geospatial hazard-reporting demonstration using synthetic data for Durgapur and Bardhaman. No municipal affiliation.",
+    "Map-first civic hazard reporting for Durgapur and Bardhaman, West Bengal. Academic demonstration with no municipal affiliation.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen flex flex-col antialiased">{children}</body>
+      <body className="min-h-screen flex flex-col bg-background text-foreground">
+        {children}
+      </body>
     </html>
   );
 }

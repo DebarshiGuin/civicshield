@@ -1,0 +1,251 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  AlertTriangle,
+  ClipboardCheck,
+  LogOut,
+  Map,
+  Menu,
+  Settings,
+  Shield,
+  Wrench,
+  X,
+} from "lucide-react";
+import type { Identity, Role } from "@/lib/contracts";
+import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
+import { messages } from "@/lib/ui/messages";
+import { useSession } from "@/lib/ui/use-session";
+import type { WorkspaceProps } from "@/lib/ui/use-workspace";
+import { RoleGate } from "@/components/shared/shell";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const ROLE_ICONS: Record<
+  Exclude<Role, "citizen">,
+  React.ComponentType<{ className?: string }>
+> = {
+  verifier: ClipboardCheck,
+  staff: Wrench,
+  supervisor: AlertTriangle,
+  admin: Settings,
+};
+
+function AuthorityFrame({
+  identity,
+  onLogout,
+  logoutError,
+  children,
+}: {
+  identity: Identity | null;
+  onLogout: () => void;
+  logoutError: string | null;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const authorityRole =
+    identity && identity.role !== "citizen" ? identity.role : null;
+
+  const sidebarItems = authorityRole
+    ? [
+        {
+          href: ROLE_ROUTES[authorityRole],
+          label: `${ROLE_LABELS[authorityRole]} queue`,
+          icon: ROLE_ICONS[authorityRole],
+        },
+        {
+          href: "/",
+          label: messages.app.mapView,
+          icon: Map,
+        },
+      ]
+    : [{ href: "/", label: messages.app.mapView, icon: Map }];
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-navy text-white">
+      <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
+        <Link
+          href={authorityRole ? ROLE_ROUTES[authorityRole] : "/authority"}
+          className="inline-flex items-center gap-2 font-semibold tracking-tight text-white"
+        >
+          <Shield className="h-4 w-4 text-[#5eead4] shrink-0" aria-hidden="true" />
+          <span className="text-sm">CivicShield Authority</span>
+        </Link>
+        <button
+          type="button"
+          className="inline-flex h-8 w-8 items-center justify-center rounded text-white/80 hover:bg-white/10 lg:hidden cursor-pointer"
+          aria-label="Close navigation drawer"
+          onClick={() => setMenuOpen(false)}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <nav aria-label="Authority navigation" className="flex-1 space-y-1 p-3">
+        {sidebarItems.map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.href;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setMenuOpen(false)}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                active
+                  ? "bg-white/15 text-white"
+                  : "text-white/75 hover:bg-white/10 hover:text-white"
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="border-t border-white/10 p-3 space-y-3">
+        {identity && (
+          <div className="px-1 text-xs">
+            <p className="truncate font-medium text-white">{identity.name}</p>
+            <p className="text-white/65">{ROLE_LABELS[identity.role]}</p>
+          </div>
+        )}
+        {identity && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onLogout}
+            className="w-full border-white/20 bg-transparent text-white hover:bg-white/10 hover:text-white hover:border-white/30"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            {messages.app.signOut}
+          </Button>
+        )}
+        <p className="px-1 text-[10px] leading-snug text-white/50">
+          {messages.app.disclaimerShort}
+        </p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-background">
+      <aside className="hidden w-60 shrink-0 lg:block sticky top-0 h-screen">
+        {sidebarContent}
+      </aside>
+
+      {menuOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Authority navigation menu"
+        >
+          <div className="w-64 max-w-[82vw] h-full shadow-lg">
+            {sidebarContent}
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss navigation drawer"
+            className="flex-1 bg-navy/40 cursor-pointer"
+            onClick={() => setMenuOpen(false)}
+          />
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 lg:hidden">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground cursor-pointer"
+              aria-expanded={menuOpen}
+              aria-label="Open authority navigation"
+              onClick={() => setMenuOpen(true)}
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <span className="text-sm font-semibold text-navy">
+              CivicShield Authority
+            </span>
+          </div>
+          {authorityRole && (
+            <span className="text-xs font-medium text-muted-foreground">
+              {ROLE_LABELS[authorityRole]}
+            </span>
+          )}
+        </header>
+
+        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
+          {logoutError && (
+            <div className="mb-4">
+              <Alert variant="error" title="Sign-out failed">
+                {logoutError}
+              </Alert>
+            </div>
+          )}
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export function AuthorityWorkspace({
+  role,
+  content: Content,
+}: {
+  role: Exclude<Role, "citizen">;
+  content: React.ComponentType<WorkspaceProps>;
+}) {
+  const { identity, loading, error, refresh, logout, logoutError } =
+    useSession();
+
+  return (
+    <AuthorityFrame
+      identity={identity}
+      onLogout={logout}
+      logoutError={logoutError}
+    >
+      <RoleGate
+        identity={identity}
+        loading={loading}
+        error={error}
+        requiredRole={role}
+        onRetry={refresh}
+      >
+        {identity && <Content key={identity.id} identity={identity} />}
+      </RoleGate>
+    </AuthorityFrame>
+  );
+}
+
+export function AuthorityPortalFrame({
+  children,
+}: {
+  children: (state: {
+    identity: Identity | null;
+    loading: boolean;
+    error: { code: string; message: string } | null;
+    refresh: () => void;
+  }) => React.ReactNode;
+}) {
+  const { identity, loading, error, refresh, logout, logoutError } =
+    useSession();
+  return (
+    <AuthorityFrame
+      identity={identity}
+      onLogout={logout}
+      logoutError={logoutError}
+    >
+      {children({ identity, loading, error, refresh })}
+    </AuthorityFrame>
+  );
+}

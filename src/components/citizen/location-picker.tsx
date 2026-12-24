@@ -1,10 +1,10 @@
 "use client";
 
-import { Location } from "@/lib/contracts";
 import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Crosshair, MapPin } from "lucide-react";
-import { CITY_CENTERS } from "@/lib/ui/format";
+import { Location } from "@/lib/contracts";
+import { DEFAULT_CITY_CENTERS } from "@/lib/ui/format";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
@@ -14,8 +14,8 @@ const DynamicLocationMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-64 items-center justify-center rounded-md border border-border bg-muted/40 text-sm text-muted-foreground">
-        Loading interactive map…
+      <div className="flex h-64 items-center justify-center rounded-md border border-border bg-surface-muted text-sm text-muted-foreground">
+        Loading map…
       </div>
     ),
   }
@@ -44,10 +44,15 @@ export function LocationPicker({
   setLocating: (value: boolean) => void;
 }) {
   const generation = useRef(0);
-  useEffect(() => () => { generation.current++; }, []);
+  useEffect(
+    () => () => {
+      generation.current++;
+    },
+    []
+  );
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
   const [gpsWarning, setGpsWarning] = useState<string | null>(null);
-  const center = CITY_CENTERS[city];
+  const center = DEFAULT_CITY_CENTERS[city];
 
   const position = Location.safeParse(value).success
     ? { lat: value.latitude, lng: value.longitude }
@@ -62,7 +67,9 @@ export function LocationPicker({
     function fallback(reason: string) {
       if (generation.current !== request) return;
       setLocating(false);
-      setGpsWarning(`GPS unavailable (${reason}). Use the manual pin or enter coordinates.`);
+      setGpsWarning(
+        `GPS unavailable (${reason}). Tap the map or enter coordinates manually.`
+      );
       onChange({ ...value, source: "manual", accuracy_m: null });
     }
 
@@ -77,12 +84,22 @@ export function LocationPicker({
             source: "gps",
             accuracy_m: coords.accuracy,
           });
-          if (!fix.success) return fallback("invalid coordinates or accuracy");
+          if (!fix.success) {
+            return fallback("invalid coordinates or accuracy");
+          }
           setLocating(false);
           onChange(fix.data);
-          setGpsStatus(`GPS fix captured (±${coords.accuracy} m accuracy). Click the map to switch to a manual pin if needed.`);
+          setGpsStatus(
+            `GPS fix captured (±${coords.accuracy} m accuracy). Tap the map to switch to a manual pin.`
+          );
         },
-        err => fallback(err.message || "permission denied"),
+        (err) => {
+          if (err.code === err.TIMEOUT) {
+            fallback("request timed out");
+          } else {
+            fallback(err.message || "permission denied");
+          }
+        },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     } catch {
@@ -107,12 +124,11 @@ export function LocationPicker({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
-          <span className="text-sm font-medium text-foreground">
+          <span className="text-xs font-medium text-foreground sm:text-sm">
             Hazard location
           </span>
           <p className="text-xs text-muted-foreground">
-            Reference pin only — map does not auto-detect municipal wards. Select
-            your ward manually above.
+            Tap the map to set a pin or use device GPS.
           </p>
         </div>
         <Button
@@ -122,7 +138,7 @@ export function LocationPicker({
           onClick={handleUseGps}
           disabled={locating}
         >
-          <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
+          <Crosshair className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           {locating ? "Getting GPS…" : "Use GPS location"}
         </Button>
       </div>
@@ -145,7 +161,9 @@ export function LocationPicker({
             step="any"
             value={Number.isFinite(value.latitude) ? value.latitude : ""}
             aria-describedby={error ? "location-error" : undefined}
-            onChange={e => handleManualPick(e.target.valueAsNumber, value.longitude)}
+            onChange={(e) =>
+              handleManualPick(e.target.valueAsNumber, value.longitude)
+            }
           />
         </div>
         <div className="space-y-1">
@@ -156,19 +174,26 @@ export function LocationPicker({
             step="any"
             value={Number.isFinite(value.longitude) ? value.longitude : ""}
             aria-describedby={error ? "location-error" : undefined}
-            onChange={e => handleManualPick(value.latitude, e.target.valueAsNumber)}
+            onChange={(e) =>
+              handleManualPick(value.latitude, e.target.valueAsNumber)
+            }
           />
         </div>
         <div className="space-y-1">
-          <span className="text-sm font-medium">Source / accuracy</span>
+          <span className="text-xs font-medium text-foreground sm:text-sm">
+            Source
+          </span>
           <div
             id="loc-source"
-            className="flex h-10 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 text-xs font-medium text-foreground"
+            className="flex h-10 items-center gap-1.5 rounded-md border border-border bg-surface-muted px-3 text-xs font-medium text-foreground"
           >
-            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+            <MapPin
+              className="h-3.5 w-3.5 text-primary shrink-0"
+              aria-hidden="true"
+            />
             {value.source === "gps"
               ? `GPS (±${value.accuracy_m ?? "?"} m)`
-              : "Manual pin (accuracy: null)"}
+              : "Manual pin"}
           </div>
         </div>
       </div>

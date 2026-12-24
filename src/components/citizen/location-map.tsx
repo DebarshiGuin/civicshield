@@ -19,12 +19,16 @@ export interface MapProps {
 function Recenter({ center }: { center: { lat: number; lng: number } }) {
   const map = useMap();
   useEffect(() => {
-    map.setView([center.lat, center.lng], map.getZoom(), { animate: true });
+    map.setView([center.lat, center.lng], map.getZoom(), { animate: false });
   }, [center.lat, center.lng, map]);
   return null;
 }
 
-function ClickHandler({ onPick }: { onPick: (lat: number, lng: number) => void }) {
+function ClickHandler({
+  onPick,
+}: {
+  onPick: (lat: number, lng: number) => void;
+}) {
   useMapEvents({
     click(e) {
       onPick(
@@ -43,8 +47,8 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
         center={[position.lat, position.lng]}
         zoom={14}
         scrollWheelZoom={false}
-        className="h-64 w-full z-0"
-        aria-label="Interactive reference map for selecting hazard pin"
+        className="h-64 w-full"
+        aria-label="Interactive reference map for selecting hazard location"
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
@@ -57,9 +61,9 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
           center={[position.lat, position.lng]}
           radius={9}
           pathOptions={{
-            color: "#166534",
-            fillColor: "#22c55e",
-            fillOpacity: 0.75,
+            color: "#0f1f2a",
+            fillColor: "#0f766e",
+            fillOpacity: 0.85,
             weight: 3,
           }}
         />

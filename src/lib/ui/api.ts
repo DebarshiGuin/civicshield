@@ -1,15 +1,30 @@
-import { api } from "@/lib/contracts/client";
 import { z } from "zod";
 import {
-  Catalog, Deadline, Department, ErrorCode, Identity, MediaLink, Report,
-  RoutingRule, SchedulerResult, Ticket, TicketDetail, UploadResult, type Result,
+  Catalog,
+  Deadline,
+  Department,
+  ErrorCode,
+  Identity,
+  MediaLink,
+  Report,
+  RoutingRule,
+  SchedulerResult,
+  Ticket,
+  TicketDetail,
+  UploadResult,
+  type Result,
 } from "@/lib/contracts";
+import {
+  PublicHazardsPage,
+  ServiceArea,
+  type PublicHazardsPage as PublicHazardsPageType,
+  type ServiceArea as ServiceAreaType,
+} from "@/lib/ui/public-contracts";
 
 export const sessionExpired = "civicshield:session-expired";
 
 const successSchemas: Record<string, z.ZodType> = {
   me: Identity,
-  session: Identity,
   reports: Report.array(),
   tickets: Ticket.array(),
   catalog: Catalog,
@@ -18,25 +33,34 @@ const successSchemas: Record<string, z.ZodType> = {
   "admin/rules": RoutingRule,
   "admin/deadlines": Deadline,
   "admin/scheduler": SchedulerResult,
+  "public/service-areas": ServiceArea.array(),
 };
 
-function responseSchema(path: string, method: string) {
-  if (path === "session" && method === "DELETE") return z.object({ signedOut: z.literal(true) });
-  if (path === "reports" && method === "POST") return Report;
-  if (path.startsWith("reports/")) return z.object({ report: Report, ticket: Ticket.nullable() });
-  if (path.startsWith("media/")) return MediaLink;
-  if (path.startsWith("tickets/")) {
+function responseSchema(path: string, method: string): z.ZodType | undefined {
+  const cleanPath = path.split("?")[0];
+  if (cleanPath === "session" && method === "DELETE") {
+    return z.object({ signedOut: z.literal(true) });
+  }
+  if (cleanPath === "public/hazards") return PublicHazardsPage;
+  if (cleanPath === "public/service-areas") return ServiceArea.array();
+  if (cleanPath === "reports" && method === "POST") return Report;
+  if (cleanPath.startsWith("reports/")) {
+    return z.object({ report: Report, ticket: Ticket.nullable() });
+  }
+  if (cleanPath.startsWith("media/")) return MediaLink;
+  if (cleanPath.startsWith("tickets/")) {
     if (method === "GET") return TicketDetail;
-    if (path.endsWith("/complaints") || path.endsWith("/reopen")) return UploadResult;
+    if (cleanPath.endsWith("/complaints") || cleanPath.endsWith("/reopen")) {
+      return UploadResult;
+    }
     return Ticket;
   }
-  return successSchemas[path];
+  return successSchemas[cleanPath];
 }
 
 export interface ApiMeta {
   code?: ErrorCode;
   message?: string;
-  isPending?: boolean;
   isAuthError?: boolean;
   isUnavailable?: boolean;
 }
@@ -47,32 +71,59 @@ export function extractError(result: Result<unknown>): ApiMeta | null {
   return {
     code,
     message,
-    isPending: code === "NOT_IMPLEMENTED",
     isAuthError: code === "UNAUTHENTICATED" || code === "FORBIDDEN",
     isUnavailable: code === "UNAVAILABLE",
   };
 }
 
-/**
- * Wraps the canonical src/lib/contracts/client.ts api() helper to catch
- * network failures and non-JSON parse exceptions so UI never crashes silently.
- */
 export async function safeApi<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<Result<T>> {
+  const method = (options.method ?? "GET").toUpperCase();
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
   try {
-    const result = await api<unknown>(path, options);
-    const schema = responseSchema(path, options.method ?? "GET");
-    const parsed = z.union([
-      z.strictObject({ data: schema }),
-      z.strictObject({ error: z.object({ code: ErrorCode, message: z.string() }) }),
-    ]).safeParse(result);
+    const res = await fetch("/api/" + path, {
+      ...options,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+        ...options.headers,
+      },
+    });
+    const raw = await res.json();
+    const cleanPath = path.split("?")[0];
+    const schema = responseSchema(cleanPath, method);
+    if (!schema) {
+      return {
+        error: {
+          code: "INTERNAL",
+          message: "Unsupported API response contract.",
+        },
+      };
+    }
+    const parsed = z
+      .union([
+        z.strictObject({ data: schema }),
+        z.strictObject({
+          error: z.object({ code: ErrorCode, message: z.string() }),
+        }),
+      ])
+      .safeParse(raw);
     if (parsed.success) {
       const envelope = parsed.data as Result<T>;
-      if ("error" in envelope && envelope.error.code === "UNAUTHENTICATED" &&
-          path !== "session" && path !== "me" && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent(sessionExpired, { detail: envelope.error }));
+      if (
+        "error" in envelope &&
+        envelope.error.code === "UNAUTHENTICATED" &&
+        cleanPath !== "me" &&
+        !cleanPath.startsWith("public/") &&
+        typeof window !== "undefined"
+      ) {
+        window.dispatchEvent(
+          new CustomEvent(sessionExpired, { detail: envelope.error })
+        );
       }
       return envelope;
     }
@@ -83,6 +134,9 @@ export async function safeApi<T>(
       },
     };
   } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
     const detail =
       err instanceof Error && err.message
         ? err.message
@@ -90,13 +144,13 @@ export async function safeApi<T>(
     return {
       error: {
         code: "UNAVAILABLE",
-        message: `Request failed (${detail}). Verify the server is running and reachable.`,
+        message: `Request failed (${detail}). Please check your connection and try again.`,
       },
     };
   }
 }
 
-export async function postJson<T>(
+export function postJson<T>(
   path: string,
   body: unknown
 ): Promise<Result<T>> {
@@ -106,12 +160,43 @@ export async function postJson<T>(
   });
 }
 
-export async function postForm<T>(
+export function postForm<T>(
   path: string,
   formData: FormData
 ): Promise<Result<T>> {
   return safeApi<T>(path, {
     method: "POST",
     body: formData,
+  });
+}
+
+export function fetchServiceAreas(
+  signal?: AbortSignal
+): Promise<Result<ServiceAreaType[]>> {
+  return safeApi<ServiceAreaType[]>("public/service-areas", { signal });
+}
+
+export interface PublicHazardsQuery {
+  city: "durgapur" | "bardhaman";
+  bbox: [number, number, number, number];
+  category?: string;
+  status?: string;
+  cursor?: string | null;
+  limit?: number;
+}
+
+export function fetchPublicHazards(
+  query: PublicHazardsQuery,
+  signal?: AbortSignal
+): Promise<Result<PublicHazardsPageType>> {
+  const params = new URLSearchParams();
+  params.set("city", query.city);
+  params.set("bbox", query.bbox.map((n) => n.toFixed(5)).join(","));
+  params.set("limit", String(query.limit ?? 100));
+  if (query.category) params.set("category", query.category);
+  if (query.status) params.set("status", query.status);
+  if (query.cursor) params.set("cursor", query.cursor);
+  return safeApi<PublicHazardsPageType>(`public/hazards?${params.toString()}`, {
+    signal,
   });
 }

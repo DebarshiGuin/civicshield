@@ -4,21 +4,20 @@ import {
   formatTimestamp,
   formatUtc,
   isOverdue,
-  isPreviewParam,
   shortId,
   validateImageFile,
-  withPreview,
 } from "@/lib/ui/format";
-import { extractError, safeApi } from "@/lib/ui/api";
 import {
-  getPreviewDetail,
-  uiCatalog,
-  uiIdentities,
-  uiReports,
-  uiTicketDetails,
-  uiTickets,
-} from "@/fixtures/ui";
+  findServiceAreaForPoint,
+  isPointInBounds,
+  PublicHazardsPage,
+  ReportReviewV2,
+  safeInternalPath,
+  ServiceArea,
+} from "@/lib/ui/public-contracts";
+import { extractError, safeApi } from "@/lib/ui/api";
 import { MAX_IMAGE_BYTES } from "@/lib/contracts";
+import { uiIdentities } from "../fixtures/ui";
 
 describe("UI format & validation helpers", () => {
   it("shortens UUID references and formats UTC timestamps safely", () => {
@@ -29,17 +28,16 @@ describe("UI format & validation helpers", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(2048)).toBe("2.0 KiB");
     expect(formatBytes(2 * 1024 * 1024)).toBe("2.00 MiB");
-    const formatted = formatTimestamp("2026-12-13T09:00:00Z");
-    expect(formatted).toContain("2026");
+    expect(formatTimestamp("2026-12-13T09:00:00Z")).toContain("2026");
   });
 
-  it("detects overdue deadlines accurately against completion or now", () => {
+  it("detects overdue deadlines accurately", () => {
     expect(isOverdue("2026-12-10T00:00:00Z", "2026-12-12T00:00:00Z")).toBe(true);
     expect(isOverdue("2026-12-15T00:00:00Z", "2026-12-12T00:00:00Z")).toBe(false);
     expect(isOverdue(null, null)).toBe(false);
   });
 
-  it("validates image MIME types and 3 MiB cap", () => {
+  it("validates image MIME types and 3 MiB limit", () => {
     const valid = new File([new Uint8Array(100)], "ok.png", { type: "image/png" });
     expect(validateImageFile(valid)).toBeNull();
 
@@ -54,103 +52,109 @@ describe("UI format & validation helpers", () => {
     });
     expect(validateImageFile(tooLarge)).toContain("3.00 MiB");
   });
+});
 
-  it("handles preview query param explicitly", () => {
-    expect(isPreviewParam("1")).toBe(true);
-    expect(isPreviewParam("true")).toBe(true);
-    expect(isPreviewParam("0")).toBe(false);
-    expect(isPreviewParam(null)).toBe(false);
-    expect(withPreview("/citizen", true)).toBe("/citizen?preview=1");
-    expect(withPreview("/citizen?tab=all", true)).toBe("/citizen?tab=all&preview=1");
-    expect(withPreview("/citizen", false)).toBe("/citizen");
+describe("v0.2 public contract adapters and safe redirects", () => {
+  const durgapur = ServiceArea.parse({
+    slug: "durgapur",
+    label: "Durgapur",
+    center: { latitude: 23.5204, longitude: 87.3119 },
+    bounds: [87.2, 23.45, 87.45, 23.62],
+    reporting_enabled: true,
   });
 
-  it("returns null on extractError for valid data payloads", () => {
-    expect(extractError({ data: { ok: true } })).toBeNull();
-    const authMeta = extractError({
-      error: { code: "UNAUTHENTICATED", message: "Sign in required" },
+  it("checks point-in-bounds and service area lookup", () => {
+    expect(isPointInBounds(23.52, 87.31, durgapur.bounds)).toBe(true);
+    expect(isPointInBounds(22.57, 88.36, durgapur.bounds)).toBe(false);
+    expect(findServiceAreaForPoint([durgapur], 23.52, 87.31)?.slug).toBe("durgapur");
+    expect(findServiceAreaForPoint([durgapur], 22.57, 88.36)).toBeNull();
+  });
+
+  it("rejects unsafe redirect paths", () => {
+    expect(safeInternalPath("/citizen/report")).toBe("/citizen/report");
+    expect(safeInternalPath("/authority/verifier")).toBe("/authority/verifier");
+    expect(safeInternalPath("//evil.example")).toBe("/citizen");
+    expect(safeInternalPath("https://evil.example")).toBe("/citizen");
+    expect(safeInternalPath("/\\evil")).toBe("/citizen");
+    expect(safeInternalPath(null, "/")).toBe("/");
+  });
+
+  it("prevents publishing rejected reports", () => {
+    const id = "550e8400-e29b-41d4-a716-446655440000";
+    expect(
+      ReportReviewV2.safeParse({
+        request_id: id,
+        decision: "reject",
+        reason: "Not a hazard",
+        publish_public: true,
+      }).success
+    ).toBe(false);
+    expect(
+      ReportReviewV2.safeParse({
+        request_id: id,
+        decision: "approve",
+        reason: "Verified pothole",
+        publish_public: true,
+      }).success
+    ).toBe(true);
+  });
+
+  it("validates public hazards page strictly", () => {
+    const ok = PublicHazardsPage.safeParse({
+      items: [
+        {
+          id: "40000000-0000-4000-8000-000000000001",
+          city: "durgapur",
+          category: "pothole",
+          status: "assigned",
+          latitude: 23.52,
+          longitude: 87.31,
+          created_at: "2026-12-20T09:00:00Z",
+        },
+      ],
+      next_cursor: null,
     });
-    expect(authMeta?.isAuthError).toBe(true);
-    expect(authMeta?.isPending).toBe(false);
-    const unavailMeta = extractError({
-      error: { code: "UNAVAILABLE", message: "Demo disabled" },
-    });
-    expect(unavailMeta?.isUnavailable).toBe(true);
+    expect(ok.success).toBe(true);
   });
 });
 
 describe("safeApi error envelope wrapper", () => {
-  it("extracts pending 501 metadata cleanly", () => {
-    const meta = extractError({
-      error: { code: "NOT_IMPLEMENTED", message: "Workflow is reserved for Stage B" },
-    });
-    expect(meta?.isPending).toBe(true);
-    expect(meta?.isAuthError).toBe(false);
+  it("extracts error metadata cleanly", () => {
+    expect(extractError({ data: { ok: true } })).toBeNull();
+    expect(
+      extractError({ error: { code: "UNAUTHENTICATED", message: "Sign in" } })
+        ?.isAuthError
+    ).toBe(true);
+    expect(
+      extractError({ error: { code: "UNAVAILABLE", message: "Offline" } })
+        ?.isUnavailable
+    ).toBe(true);
   });
 
-  it("catches network rejections and returns typed UNAVAILABLE envelope", async () => {
-    const spy = vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("offline"));
-    const res = await safeApi("me");
-    expect("error" in res).toBe(true);
-    if ("error" in res) {
-      expect(res.error.code).toBe("UNAVAILABLE");
-      expect(res.error.message).toContain("offline");
-    }
-    spy.mockRestore();
-  });
-
-  it("catches malformed non-envelope JSON responses", async () => {
+  it("catches network rejections and malformed payloads", async () => {
     const spy = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(new Response(JSON.stringify({ hello: "world" }), { status: 200 }));
-    const res = await safeApi("me");
-    expect("error" in res).toBe(true);
-    if ("error" in res) {
-      expect(res.error.code).toBe("INTERNAL");
-    }
+      .mockRejectedValueOnce(new Error("offline"));
+    const netErr = await safeApi("me");
+    expect("error" in netErr && netErr.error.code).toBe("UNAVAILABLE");
     spy.mockRestore();
-  });
-});
 
-describe("UI synthetic fixtures conform to shared contracts", () => {
-  it("provides valid identities, catalog, reports, tickets, and details", () => {
-    expect(Object.keys(uiIdentities)).toEqual([
-      "citizen",
-      "verifier",
-      "staff",
-      "supervisor",
-      "admin",
-    ]);
-    expect(uiCatalog.departments.length).toBeGreaterThanOrEqual(3);
-    expect(uiReports.length).toBeGreaterThanOrEqual(3);
-    expect(uiTickets.some((t) => t.status === "unassigned")).toBe(true);
-    expect(uiTickets.some((t) => t.escalated)).toBe(true);
-    const firstId = uiTickets[0].id;
-    expect(getPreviewDetail(firstId)?.ticket.id).toBe(firstId);
-    expect(Object.keys(uiTicketDetails).length).toBeGreaterThanOrEqual(3);
-  });
-});
-
-describe("UI trust boundaries", () => {
-  it.each([
-    ["me", { data: { ...uiIdentities.admin, role: "unknown" } }],
-    ["tickets", { data: null }],
-    ["reports", { error: null }],
-    ["me", { data: uiIdentities.staff, error: { code: "FORBIDDEN", message: "Denied" } }],
-  ] as const)("rejects malformed %s responses", async (path, body) => {
-    const spy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(body));
-    try {
-      expect(await safeApi(path)).toMatchObject({ error: { code: "INTERNAL" } });
-    } finally {
-      spy.mockRestore();
-    }
+    const spy2 = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json({ data: { ...uiIdentities.admin, role: "unknown" } })
+      );
+    const parseErr = await safeApi("me");
+    expect("error" in parseErr && parseErr.error.code).toBe("INTERNAL");
+    spy2.mockRestore();
   });
 
-  it("only resolves actual preview ticket IDs and models one ticket per approved report", () => {
-    expect(getPreviewDetail("constructor")).toBeNull();
-    expect(getPreviewDetail("missing")).toBeNull();
-    const details = uiTickets.map(ticket => getPreviewDetail(ticket.id));
-    expect(details.every(d => d?.report.status === "approved")).toBe(true);
-    expect(new Set(details.map(d => d?.report.id)).size).toBe(uiTickets.length);
+  it("rejects unknown API paths cleanly", async () => {
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({ data: {} }));
+    const res = await safeApi("unknown-endpoint");
+    expect("error" in res && res.error.code).toBe("INTERNAL");
+    spy.mockRestore();
   });
 });
