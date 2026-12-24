@@ -13,11 +13,9 @@ import {
   Location,
   Reason,
   type Report,
-} from "@/lib/contracts";
-import {
-  isPointInBounds,
   type ServiceArea,
-} from "@/lib/ui/public-contracts";
+} from "@/lib/contracts";
+import { isPointInBounds } from "@/lib/ui/map";
 import { CATEGORY_LABELS, DEFAULT_CITY_CENTERS } from "@/lib/ui/format";
 import { messages } from "@/lib/ui/messages";
 import { fetchServiceAreas, postForm, postJson } from "@/lib/ui/api";
@@ -117,7 +115,7 @@ function ReportFormContent() {
     );
   }, [activeArea, location]);
 
-  const areaDisabled = Boolean(activeArea && !activeArea.reporting_enabled);
+  const areaDisabled = activeArea?.reporting_enabled === false;
 
   function handleCityChange(nextCity: "durgapur" | "bardhaman") {
     setLocating(false);
@@ -139,7 +137,7 @@ function ReportFormContent() {
   }
 
   async function onSubmit(values: ReportFormValues) {
-    if (locating || submitting) return;
+    if (locating || submitting || !activeArea) return;
     setSubmitError(null);
     setSubmittedReport(null);
 
@@ -183,7 +181,7 @@ function ReportFormContent() {
 
       const payloadWithoutId = {
         city: values.city,
-        ward: values.ward.trim() || "unmapped",
+        ward: "unmapped",
         category: values.category,
         description: values.description.trim(),
         location: values.location,
@@ -320,6 +318,7 @@ function ReportFormContent() {
               <Label htmlFor="report-ward">Ward reference</Label>
               <Input
                 id="report-ward"
+                readOnly
                 maxLength={40}
                 placeholder="unmapped"
                 aria-invalid={Boolean(errors.ward)}
@@ -400,7 +399,7 @@ function ReportFormContent() {
               </Link>
               <Button
                 type="submit"
-                disabled={submitting || locating || areaDisabled || outsideArea}
+                disabled={submitting || locating || !activeArea || areaDisabled || outsideArea}
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
                 {submitting ? "Submitting…" : "Submit report"}

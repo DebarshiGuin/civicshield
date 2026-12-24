@@ -19,7 +19,7 @@ import {
   ServiceArea,
   type PublicHazardsPage as PublicHazardsPageType,
   type ServiceArea as ServiceAreaType,
-} from "@/lib/ui/public-contracts";
+} from "@/lib/contracts";
 
 export const sessionExpired = "civicshield:session-expired";
 
@@ -79,7 +79,7 @@ export function extractError(result: Result<unknown>): ApiMeta | null {
 export async function safeApi<T>(
   path: string,
   options: RequestInit = {}
-): Promise<Result<T>> {
+): Promise<Result<T> & { nextCursor?: string }> {
   const method = (options.method ?? "GET").toUpperCase();
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
@@ -93,7 +93,8 @@ export async function safeApi<T>(
         ...options.headers,
       },
     });
-    const raw = await res.json();
+    const raw: unknown = await res.json().catch(() => null);
+    const authFailure = res.status === 401 || res.status === 403;
     const cleanPath = path.split("?")[0];
     const schema = responseSchema(cleanPath, method);
     if (!schema) {
@@ -112,20 +113,19 @@ export async function safeApi<T>(
         }),
       ])
       .safeParse(raw);
-    if (parsed.success) {
-      const envelope = parsed.data as Result<T>;
-      if (
-        "error" in envelope &&
-        envelope.error.code === "UNAUTHENTICATED" &&
-        cleanPath !== "me" &&
-        !cleanPath.startsWith("public/") &&
-        typeof window !== "undefined"
-      ) {
-        window.dispatchEvent(
-          new CustomEvent(sessionExpired, { detail: envelope.error })
-        );
-      }
-      return envelope;
+    if (authFailure) {
+      const code = res.status === 401 ? "UNAUTHENTICATED" : "FORBIDDEN";
+      const error = parsed.success && "error" in parsed.data && parsed.data.error.code === code
+        ? parsed.data.error
+        : { code: code as ErrorCode, message: res.status === 401 ? "Sign in required" : "Access denied" };
+      if (cleanPath !== "me" && !cleanPath.startsWith("public/") && typeof window !== "undefined")
+        window.dispatchEvent(new CustomEvent(sessionExpired, { detail: error }));
+      return { error };
+    }
+    if (parsed.success && "error" in parsed.data) return parsed.data;
+    if (parsed.success && res.ok) {
+      const nextCursor = res.headers.get("X-Next-Cursor");
+      return { ...parsed.data as Result<T>, ...(nextCursor ? { nextCursor } : {}) };
     }
     return {
       error: {

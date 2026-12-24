@@ -1,5 +1,4 @@
 import {
-  Id,
   Catalog,
   Identity,
   Report,
@@ -7,9 +6,9 @@ import {
   TicketDetail,
   type Role,
 } from "@/lib/contracts";
-import { demoDetail, demoIdentity, demoReport, demoTicket } from "@/fixtures/demo";
+import { demoDetail, demoIdentity, demoReport, demoTicket } from "./demo";
 
-export const PREVIEW_BANNER_TEXT = "Synthetic UI preview — no persistence";
+
 
 const DEPTS = {
   roads: "10000000-0000-4000-8000-000000000001",
@@ -401,10 +400,6 @@ export const uiTicketDetails: Record<string, TicketDetail> = {
     reopen_requests: [],
   }),
 };
-
-export function getPreviewDetail(ticketId: string): TicketDetail | null {
-  return Id.safeParse(ticketId).success ? uiTicketDetails[ticketId] ?? null : null;
-}
 
 export const sampleServiceAreas = [
   {

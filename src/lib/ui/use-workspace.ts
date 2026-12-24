@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Id,
   type Catalog,
@@ -13,48 +13,78 @@ import {
 import { safeApi } from "@/lib/ui/api";
 
 export type WorkspaceProps = { identity: Identity };
-type Queue = { reports: Report[]; tickets: Ticket[]; catalog: Catalog | null };
+type Queue = {
+  reports: Report[];
+  tickets: Ticket[];
+  catalog: Catalog | null;
+  reportCursor?: string;
+  ticketCursor?: string;
+};
 
-async function readQueue(role: Identity["role"]): Promise<Result<Queue>> {
+async function readPage<T extends { id: string }>(
+  path: string, signal: AbortSignal, previous?: T[], cursor?: string,
+): Promise<Result<T[]> & { nextCursor?: string }> {
+  if (previous && !cursor) return { data: previous };
+  const result = await safeApi<T[]>(path + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), {signal});
+  if ("error" in result || !previous) return result;
+  const seen = new Set(previous.map(row => row.id));
+  return { ...result, data: [...previous, ...result.data.filter(row => !seen.has(row.id))] };
+}
+
+async function readQueue(role: Identity["role"], signal: AbortSignal, previous?: Queue): Promise<Result<Queue>> {
   const [tickets, reports, catalog] = await Promise.all([
-    safeApi<Ticket[]>("tickets"),
+    readPage<Ticket>("tickets",signal,previous?.tickets,previous?.ticketCursor),
     role === "citizen" || role === "verifier"
-      ? safeApi<Report[]>("reports")
-      : Promise.resolve({ data: [] as Report[] }),
-    role === "verifier" || role === "staff"
-      ? Promise.resolve({ data: null as Catalog | null })
-      : safeApi<Catalog>("catalog"),
+      ? readPage<Report>("reports",signal,previous?.reports,previous?.reportCursor)
+      : Promise.resolve({ data: [] as Report[], nextCursor: undefined }),
+    previous || role === "verifier" || role === "staff"
+      ? Promise.resolve({ data: previous?.catalog ?? null })
+      : safeApi<Catalog>("catalog",{signal}),
   ]);
   if ("error" in tickets) return tickets;
   if ("error" in reports) return reports;
   if ("error" in catalog) return catalog;
-  return {
-    data: {
-      tickets: tickets.data,
-      reports: reports.data,
-      catalog: catalog.data,
-    },
-  };
+  return { data: {
+    tickets:tickets.data, reports:reports.data, catalog:catalog.data,
+    reportCursor:reports.nextCursor, ticketCursor:tickets.nextCursor,
+  } };
 }
 
 export function useQueue({ identity }: WorkspaceProps) {
   const [revision, setRevision] = useState(0);
   const [response, setResponse] = useState<Result<Queue> | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const request = useRef<AbortController | null>(null);
   const { role } = identity;
 
   useEffect(() => {
-    let active = true;
-    readQueue(role).then((result) => {
-      if (active) setResponse(result);
-    });
-    return () => {
-      active = false;
-    };
-  }, [role, revision]);
+    const controller = new AbortController();
+    request.current = controller;
+    readQueue(role, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setResponse(result);
+    }).catch(error => { if (!controller.signal.aborted) throw error; });
+    return () => controller.abort();
+  }, [role, identity.id, identity.department_id, revision]);
 
   function reload() {
+    request.current?.abort();
+    setLoadingMore(false);
     setResponse(null);
     setRevision((n) => n + 1);
+  }
+
+  async function loadMore() {
+    const signal = request.current?.signal;
+    if (loadingMore || !queue || !signal || signal.aborted) return;
+    setLoadingMore(true);
+    try {
+      const result = await readQueue(role,signal,queue);
+      if (!signal.aborted) setResponse(result);
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    } finally {
+      if (!signal.aborted) setLoadingMore(false);
+    }
   }
 
   const queue = response && "data" in response ? response.data : null;
@@ -74,6 +104,8 @@ export function useQueue({ identity }: WorkspaceProps) {
     catalog: queue?.catalog ?? null,
     error: response && "error" in response ? response.error : null,
     loading: !response,
+    hasMore: Boolean(queue?.ticketCursor || queue?.reportCursor),
+    loadingMore, loadMore,
     reload,
     revision,
   };

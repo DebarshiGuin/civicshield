@@ -1,7 +1,7 @@
 import { describe,expect,it } from "vitest";
-import { CreateReport,Location,DeadlineInput,Login } from "@/lib/contracts";
+import { CreateReport,Location,DeadlineInput } from "@/lib/contracts";
 import { allowed,transitions } from "@/lib/contracts/permissions";
-import { safeNext,matchesRole } from "@/lib/server/destination";
+import { safeNext,matchesRole } from "@/lib/contracts/destination";
 const id="20000000-0000-4000-8000-000000000001";
 describe("contracts",()=>{
  it("requires GPS accuracy and accepts a manual pin",()=>{
@@ -11,7 +11,7 @@ describe("contracts",()=>{
  });
  it("rejects missing photo and client role",()=>{
   expect(CreateReport.safeParse({request_id:id,city:"durgapur",ward:"demo-1",category:"pothole",description:"large hole",location:{latitude:23,longitude:87,source:"manual",accuracy_m:null}}).success).toBe(false);
-  expect(Login.safeParse({handle:"citizen",secret:"example",role:"admin"}).success).toBe(false);
+  expect(CreateReport.safeParse({request_id:id,photo_id:id,city:"durgapur",ward:"unmapped",category:"drain",description:"Clogged",location:{latitude:23,longitude:87,source:"manual",accuracy_m:null},role:"admin"}).success).toBe(false);
  });
  it("validates deadlines",()=>expect(DeadlineInput.safeParse({priority:"medium",ack_hours:48,resolve_hours:24}).success).toBe(false));
  it("separates roles and closure",()=>{

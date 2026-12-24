@@ -39,7 +39,7 @@ import {
 import { Input, Select } from "@/components/ui/form-controls";
 
 function SupervisorContent(props: WorkspaceProps) {
-  const { tickets, catalog, revision, loading, error, reload } =
+  const { tickets, catalog, revision, loading, error, reload, hasMore, loadingMore, loadMore } =
     useQueue(props);
   const [choice, setChoice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -92,6 +92,11 @@ function SupervisorContent(props: WorkspaceProps) {
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Refresh
         </Button>
+        {hasMore && (
+          <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>
+            {loadingMore ? "Loading…" : "Load older records"}
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

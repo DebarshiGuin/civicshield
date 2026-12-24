@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/card";
 
 function CitizenDashboardContent(props: WorkspaceProps) {
-  const { reports, tickets, catalog, loading, error, reload } = useQueue(props);
+  const { reports, tickets, catalog, loading, error, reload, hasMore, loadingMore, loadMore } = useQueue(props);
 
   const deptName = (deptId: string | null) => {
     if (!deptId) return "Unassigned";
@@ -59,6 +59,11 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Refresh
           </Button>
+        {hasMore && (
+          <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>
+            {loadingMore ? "Loading…" : "Load older records"}
+          </Button>
+        )}
           <Link
             href="/citizen/report"
             className={buttonVariants({ size: "sm" })}

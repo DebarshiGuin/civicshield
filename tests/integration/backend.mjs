@@ -63,6 +63,8 @@ try {
   await guest("me",401,{headers:{cookie:"civicshield_session=legacy"}});
   await guest("session",403,{method:"DELETE",headers:{origin:"https://unrelated.invalid"}});
   await guest("auth/google?next=//example.com",400);
+  await guest("auth/google?next=/citizen/report",403,{headers:{origin:"https://unrelated.invalid"}});
+  await guest("auth/google?next=/authority/admin&next=/",400);
   await guest("auth/callback?flow=wrong&code=fake",400);
   const begin = await guest.ctx.get("/api/auth/google?next=/citizen/report",{maxRedirects:0});
   assert.equal(begin.status(),303);
@@ -73,7 +75,7 @@ try {
   assert.equal(callback.origin,origin);
   assert.ok(callback.searchParams.has("flow"));
   const cancel = await guest.ctx.get(callback.href+"&error=access_denied",{maxRedirects:0});
-  assert.equal(new URL(cancel.headers().location,origin).href,origin+"/login?error=oauth");
+  assert.equal(new URL(cancel.headers().location,origin).href,origin+"/login?error=cancelled&next=%2Fcitizen%2Freport");
   await guest("auth/callback"+callback.search+"&code=fake",400);
   for (const role of ["staff","admin","supervisor","verifier"]) {
     const old = await guest.ctx.get("/"+role+"?preview=1",{maxRedirects:0});
@@ -314,6 +316,8 @@ try {
   await admin("admin/scheduler",403,post({}));
   sql(`select civic_private.provision('${admin.uid}','citizen',null,false,'Disable account');`);
   await admin("me",403);
+  // Restore the isolated browser fixture through the audited owner path.
+  sql(`select civic_private.provision('${admin.uid}','admin',null,true,'Prepare isolated browser suite');`);
   const replay = await client(await citizen.ctx.storageState());
   await citizen("session", 200, { method: "DELETE" });
   await citizen("me", 401);

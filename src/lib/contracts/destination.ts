@@ -10,3 +10,7 @@ export function matchesRole(role: string, path: string) {
   if (role === "citizen") return path === "/citizen" || path.startsWith("/citizen/");
   return path === "/authority" || path === "/authority/" + role;
 }
+
+export function safeInternalPath(value: string | null, fallback = "/citizen") {
+  return value && safeNext(value) ? value : safeNext(fallback) ? fallback : "/citizen";
+}

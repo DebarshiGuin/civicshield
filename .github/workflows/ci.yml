@@ -64,8 +64,6 @@ jobs:
           done
           exit 1
       - run: node tests/integration/backend.mjs
-      # The v0.1 browser harness uses the retired login until frontend integration.
-      - if: github.ref != 'refs/heads/v02/backend'
-        run: node tests/integration/browser.mjs
+      - run: node tests/integration/browser.mjs
       - if: always()
         run: supabase stop --no-backup

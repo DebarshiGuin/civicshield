@@ -3,7 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { config as settings } from "@/lib/server/config";
 import { ApiError } from "@/lib/server/http";
 import { actor, cookieName, cookieOptions } from "@/lib/server/session";
-import { matchesRole, safeNext } from "@/lib/server/destination";
+import { matchesRole, safeNext } from "@/lib/contracts/destination";
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;

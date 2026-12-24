@@ -2,17 +2,15 @@
 // No Playwright traces, failure screenshots or request logging with credentials.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { local, session } from "../../scripts/test-auth.mjs";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium, expect } from "@playwright/test";
 
-const local = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8" }));
-assert.ok(/^http:\/\/(127\.0\.0\.1|localhost):54321\/?$/.test(local.API_URL) && local.SERVICE_ROLE_KEY);
-const origin = "http://127.0.0.1:3123";
-const secret = randomUUID();
-const env = { ...process.env, APP_ORIGIN: origin, DEMO_ENABLED: "true", SESSION_SECRET: randomUUID(),
-  DEMO_ACCESS_SECRET: secret, SUPABASE_URL: local.API_URL, SUPABASE_SECRET_KEY: local.SERVICE_ROLE_KEY };
+const origin = "http://localhost:3123";
+const env = { ...process.env, APP_ORIGIN: origin, PUBLIC_API_SECRET: randomBytes(32).toString("hex"),
+  SUPABASE_PUBLISHABLE_KEY: local.ANON_KEY, SUPABASE_URL: local.API_URL, SUPABASE_SECRET_KEY: local.SERVICE_ROLE_KEY };
 const photo = { name: "synthetic.png", mimeType: "image/png",
   buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64") };
 const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH });
@@ -43,21 +41,22 @@ async function submit(page, control, path) {
 }
 async function login(handle, mobile = false) {
   console.log("Checking " + handle + " workspace");
-  const page = await browser.newPage({ baseURL: origin,
+  const auth = await session(handle);
+  auth.simulateGoogle();
+  const page = await browser.newPage({ baseURL: origin, storageState: auth.state,
     ...(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {}) });
   page.setDefaultTimeout(15000);
   page.on("pageerror", () => { pageError = true; });
   // Keep the map independent of the public tile service in CI. No API interception.
   await page.route("https://*.tile.openstreetmap.org/**", route => route.abort());
-  await page.goto("/login");
-  await expect(button(page, "Sign in")).toBeEnabled();
-  await page.getByLabel("Handle", { exact: true }).fill(handle);
-  await page.getByLabel("Access secret").fill(secret);
-  const actor = await submit(page, button(page, "Sign in"), "session");
+  const me = await page.request.get("/api/me");
+  assert.equal(me.status(),200);
+  const actor = (await me.json()).data;
   assert.equal(actor.handle, handle);
-  await page.waitForURL(origin + "/" + (handle === "roads" ? "staff" : handle));
-  const cookie = (await page.context().cookies()).find(c => c.name === "civicshield_session");
-  assert.ok(cookie?.httpOnly && cookie.sameSite === "Strict");
+  const path = actor.role === "citizen" ? "/citizen" : "/authority/" + actor.role;
+  const response = await page.goto(path);
+  assert.equal(response.status(),200);
+  await page.getByRole("heading",{level:1}).first().waitFor();
   return page;
 }
 async function inspectPhoto(scope, name) {
@@ -71,9 +70,10 @@ async function fits(page) {
 }
 try {
   await start();
+  console.log("Starting real Auth and Storage workflow");
   const citizen = await login("citizen", true);
   await citizen.goto("/citizen/report");
-  const description = "Synthetic Stage C road report " + randomUUID().slice(0, 8);
+  const description = "Synthetic v0.2 road report " + randomUUID().slice(0, 8);
   await citizen.getByLabel("Description", { exact: true }).fill(description);
   await citizen.getByLabel("Hazard photo (required)").setInputFiles(photo);
   await fits(citizen);
@@ -83,9 +83,17 @@ try {
   const card = verifier.getByRole("article").filter({ hasText: description });
   await inspectPhoto(card, "View report photo");
   await card.getByLabel("Review reason (required)").fill("Synthetic evidence reviewed");
+  await card.getByLabel(/Publish to public map/).check();
   const { ticket } = await submit(verifier, button(card, "Approve & route"), "reports/" + report.id + "/review");
   assert.equal(ticket.status, "assigned");
   assert.equal(ticket.department_id, "10000000-0000-4000-8000-000000000001");
+  const guest = await browser.newPage({ baseURL: origin });
+  await guest.route("https://*.tile.openstreetmap.org/**", route => route.abort());
+  await guest.goto("/");
+  await expect(guest.getByRole("list",{name:"Visible hazards"}).getByText("Pothole").first()).toBeVisible();
+  await expect(guest.getByText(description)).toHaveCount(0);
+  const map = await guest.request.get("/api/public/hazards?city=durgapur&bbox=87.2,23.4,87.4,23.6");
+  assert.ok((await map.json()).data.items.some(item => item.id === ticket.hazard_id));
   const path = "tickets/" + ticket.id;
   const selectTicket = page => page.getByRole("button").filter({
     hasText: ticket.id.slice(0, 8) + "…" + ticket.id.slice(-4),
@@ -137,13 +145,18 @@ try {
   await fresh.goto("/citizen/" + path);
   await fresh.getByText(description, { exact: true }).waitFor();
   await fresh.getByText("Logged complaints (1)").waitFor();
-  await inspectPhoto(fresh, "Load signed photo link");
+  await inspectPhoto(fresh, "Load photo");
   await fits(fresh);
   const history = (await (await fresh.request.get("/api/" + path)).json()).data;
   assert.equal(history.ticket.status, "in_progress");
   assert.equal(history.proofs[0].status, "approved");
   assert.equal(history.reopen_requests[0].status, "approved");
   assert.equal(pageError, false);
+  await browser.close();
+  // Playwright edge cases still pass through the same server-side guards.
+  execFileSync(process.execPath, ["node_modules/@playwright/test/cli.js", "test"], {
+    env: {...process.env, CIVICSHIELD_LOCAL_AUTH:"1"}, stdio:"inherit"
+  });
   console.log("Passed five-role Chromium workflow, mobile viewport, private images and persistence after server restart");
 } finally {
   await browser.close();

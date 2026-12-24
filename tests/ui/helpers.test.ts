@@ -10,13 +10,12 @@ import {
 import {
   findServiceAreaForPoint,
   isPointInBounds,
-  PublicHazardsPage,
-  ReportReviewV2,
-  safeInternalPath,
-  ServiceArea,
-} from "@/lib/ui/public-contracts";
+  visibleBounds,
+} from "@/lib/ui/map";
+import { PublicHazardsPage, Review, ServiceArea } from "@/lib/contracts";
+import { safeInternalPath } from "@/lib/contracts/destination";
 import { extractError, safeApi } from "@/lib/ui/api";
-import { MAX_IMAGE_BYTES } from "@/lib/contracts";
+import { RoutingUpsert, MAX_IMAGE_BYTES } from "@/lib/contracts";
 import { uiIdentities } from "../fixtures/ui";
 
 describe("UI format & validation helpers", () => {
@@ -54,7 +53,7 @@ describe("UI format & validation helpers", () => {
   });
 });
 
-describe("v0.2 public contract adapters and safe redirects", () => {
+describe("v0.2 public contracts and safe redirects", () => {
   const durgapur = ServiceArea.parse({
     slug: "durgapur",
     label: "Durgapur",
@@ -82,7 +81,7 @@ describe("v0.2 public contract adapters and safe redirects", () => {
   it("prevents publishing rejected reports", () => {
     const id = "550e8400-e29b-41d4-a716-446655440000";
     expect(
-      ReportReviewV2.safeParse({
+      Review.safeParse({
         request_id: id,
         decision: "reject",
         reason: "Not a hazard",
@@ -90,7 +89,7 @@ describe("v0.2 public contract adapters and safe redirects", () => {
       }).success
     ).toBe(false);
     expect(
-      ReportReviewV2.safeParse({
+      Review.safeParse({
         request_id: id,
         decision: "approve",
         reason: "Verified pothole",
@@ -157,4 +156,25 @@ describe("safeApi error envelope wrapper", () => {
     expect("error" in res && res.error.code).toBe("INTERNAL");
     spy.mockRestore();
   });
+});
+
+it("limits zoomed-out views to the selected city and keeps generalized edge markers",()=>{
+  const bounds: [number,number,number,number] = [87.2,23.4,87.4,23.6];
+  const area = visibleBounds([80,20,90,30],bounds)!;
+  expect(area[0]).toBeLessThan(bounds[0]);
+  expect(area[2]-area[0]).toBeLessThan(1);
+  expect(visibleBounds([0,0,5,5],bounds)).toBeNull();
+});
+it("reserves unmapped for manual assignment",()=>{
+  expect(RoutingUpsert.safeParse({city:"durgapur",category:"drain",ward:" unmapped ",department_id:crypto.randomUUID()}).success).toBe(false);
+});
+it("does not accept a success body on a failing HTTP status",async()=>{
+  const request=vi.spyOn(globalThis,"fetch").mockResolvedValue(Response.json({data:uiIdentities.admin},{status:503}));
+  try { expect(await safeApi("me")).toHaveProperty("error"); }
+  finally { request.mockRestore(); }
+});
+it.each([401,403])("handles HTTP %i even for non-JSON responses",async status=>{
+  const request=vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response("",{status}));
+  try { expect(await safeApi("me")).toHaveProperty("error.code",status===401?"UNAUTHENTICATED":"FORBIDDEN"); }
+  finally { request.mockRestore(); }
 });

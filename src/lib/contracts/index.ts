@@ -12,7 +12,6 @@ export const Timestamp = z.iso.datetime({offset:true});
 export const Reason = z.string().trim().min(3).max(1000);
 export const Identity = z.object({id:Id, handle:z.string(), name:z.string(), role:Role, department_id:Id.nullable()});
 export type Identity = z.infer<typeof Identity>;
-export const Login = z.strictObject({handle:z.string().trim().min(1).max(40), secret:z.string().min(1).max(256)});
 export const Location = z.strictObject({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180),source:z.enum(["gps","manual"]),accuracy_m:z.number().positive().max(100000).nullable()}).refine(v=>v.source==="gps"?v.accuracy_m!==null:v.accuracy_m===null,"GPS requires accuracy; manual pin uses null");
 export const CreateReport = z.strictObject({request_id:Id,city:City,ward:z.string().trim().min(1).max(40),category:Category,description:Reason,location:Location,photo_id:Id});
 const Decision = z.strictObject({request_id:Id,decision:z.enum(["approve","reject"]),reason:Reason});
@@ -22,7 +21,7 @@ export const Proof = z.strictObject({request_id:Id,photo_id:Id,description:Reaso
 export const CitizenAction = z.strictObject({request_id:Id,reason:Reason});
 export const Upload = z.strictObject({purpose:z.enum(["report","proof"]),ticket_id:Id.nullable()}).refine(v=>v.purpose==="proof"?v.ticket_id!==null:v.ticket_id===null);
 export const DepartmentInput = z.strictObject({name:z.string().trim().min(2).max(100),active:z.boolean()});
-export const RoutingInput = z.strictObject({city:City,ward:z.string().trim().min(1).max(40),category:Category,department_id:Id});
+export const RoutingInput = z.strictObject({city:City,ward:z.string().trim().min(1).max(40).refine(v=>v!=="unmapped","Unmapped reports require manual assignment"),category:Category,department_id:Id});
 export const DeadlineInput = z.strictObject({priority:Priority,ack_hours:z.number().int().min(1).max(720),resolve_hours:z.number().int().min(2).max(2160)}).refine(v=>v.resolve_hours>v.ack_hours);
 export const Report = z.object({id:Id,citizen_id:Id,city:City,ward:z.string(),category:Category,description:z.string(),latitude:z.number(),longitude:z.number(),source:z.enum(["gps","manual"]),accuracy_m:z.number().nullable(),photo_id:Id.nullable(),status:ReportStatus,review_reason:z.string().nullable(),created_at:Timestamp});
 export const Ticket = z.object({id:Id,hazard_id:Id,department_id:Id.nullable(),priority:Priority,status:TicketStatus,assigned_at:Timestamp.nullable(),ack_due_at:Timestamp.nullable(),resolve_due_at:Timestamp.nullable(),acknowledged_at:Timestamp.nullable(),closed_at:Timestamp.nullable(),escalated:z.boolean(),created_at:Timestamp});
@@ -66,3 +65,7 @@ export const PublicHazard = z.strictObject({
 });
 export type PublicHazard = z.infer<typeof PublicHazard>;
 export type ServiceArea = z.infer<typeof ServiceArea>;
+export const PublicHazardsPage = z.strictObject({
+  items: PublicHazard.array().max(100), next_cursor: z.string().min(1).max(256).nullable(),
+});
+export type PublicHazardsPage = z.infer<typeof PublicHazardsPage>;

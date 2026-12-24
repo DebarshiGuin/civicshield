@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   samplePublicHazards,
   sampleServiceAreas,
-  uiIdentities,
 } from "../fixtures/ui";
 
 const unauth = {
@@ -184,14 +183,12 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     ).toBeVisible();
   });
 
-  test("citizen cannot access authority portal", async ({ page }) => {
-    await page.route("**/api/me", (r) =>
-      r.fulfill({ json: { data: uiIdentities.citizen } })
-    );
-    await page.goto("/authority");
-    await expect(page.getByText("Access restricted")).toBeVisible();
-    await page.goto("/authority/admin");
-    await expect(page.getByText("Access restricted")).toBeVisible();
+  test("guest cannot open a workspace via legacy preview or an intercepted identity", async ({page}) => {
+    await page.route("**/api/me", r => r.fulfill(unauth));
+    for (const path of ["/citizen/report","/authority","/authority/admin"]) {
+      await page.goto(path+"?preview=1");
+      await expect(page).toHaveURL("/login?next="+encodeURIComponent(path));
+    }
   });
 
   test("mobile, tablet, and desktop layouts have no horizontal overflow or nested buttons", async ({
@@ -212,6 +209,15 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
       await expect(
         page.getByRole("region", { name: "Civic hazard map" })
       ).toBeVisible();
+      await expect(page.locator(".leaflet-container")).toBeVisible();
+      await expect(page.getByRole("button",{name:/Pothole —/}).first()).toBeAttached();
+      await page.locator(".leaflet-control-zoom-in").click({trial:true});
+      await page.screenshot({path:test.info().outputPath(vp.name+".png"),animations:"disabled"});
+      if (vp.width < 1024) {
+        await page.getByRole("button",{name:/Hazards \(/}).click();
+        await expect(page.getByRole("list",{name:"Visible hazards"})).toBeVisible();
+        await page.screenshot({path:test.info().outputPath(vp.name+"-drawer.png"),animations:"disabled"});
+      }
       await expect(page.locator("button button")).toHaveCount(0);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -220,4 +226,31 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     }
     expect(errors).toEqual([]);
   });
+});
+
+test("shows loading and empty results when the filtered map is empty", async ({page}) => {
+  await mockPublicApis(page);
+  await page.route("**/api/me", r=>r.fulfill(unauth));
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/public/hazards**",async r=>{
+    await release.promise;
+    await r.fulfill({json:{data:{items:[],next_cursor:null}}});
+  });
+  await page.goto("/");
+  await expect(page.getByText(/Loading public hazards/)).toBeVisible();
+  release.resolve();
+  await expect(page.getByText(/No published hazards match/)).toBeVisible();
+  const filter = page.waitForRequest(r=>new URL(r.url()).searchParams.get("status")==="closed");
+  await page.getByLabel("Status",{exact:true}).selectOption("closed");
+  await filter;
+  await expect(page.getByText(/No published hazards match/)).toBeVisible();
+});
+
+test("unsafe login return paths never reach the OAuth URL", async ({page})=>{
+  await page.route("**/api/me",r=>r.fulfill(unauth));
+  for(const value of ["/citizen/../admin","//example.org","/authority/admin?preview=1"]) {
+    await page.goto("/login?next="+encodeURIComponent(value));
+    await expect(page.getByRole("link",{name:"Continue with Google"}))
+      .toHaveAttribute("href","/api/auth/google?next=%2Fcitizen");
+  }
 });

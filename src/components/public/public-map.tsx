@@ -10,7 +10,7 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
-import type { PublicHazard } from "@/lib/ui/public-contracts";
+import type { PublicHazard } from "@/lib/contracts";
 import {
   CATEGORY_LABELS,
   STATUS_LABELS,
@@ -87,6 +87,7 @@ export default function PublicMap({
     <MapContainer
       center={[center.lat, center.lng]}
       zoom={zoom}
+      worldCopyJump
       scrollWheelZoom
       className="h-full w-full"
       aria-label="Interactive public hazard map"
@@ -134,6 +135,19 @@ export default function PublicMap({
               weight: isSelected ? 3 : 2,
             }}
             eventHandlers={{
+              add: event => {
+                const node = event.target.getElement() as SVGElement | undefined;
+                if (!node) return;
+                node.setAttribute("role", "button");
+                node.setAttribute("aria-label", label);
+                node.setAttribute("tabindex", "0");
+                node.onkeydown = e => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onSelect(hazard.id);
+                  }
+                };
+              },
               click: () => onSelect(hazard.id),
             }}
           >

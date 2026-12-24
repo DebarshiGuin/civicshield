@@ -42,7 +42,7 @@ import { Input, Label, Select } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
 
 function AdminContent(props: WorkspaceProps) {
-  const { tickets: allTickets, catalog, loading, error, reload } =
+  const { tickets: allTickets, catalog, loading, error, reload, hasMore, loadingMore, loadMore } =
     useQueue(props);
   const tickets = allTickets.filter(canAssign);
 
@@ -58,7 +58,7 @@ function AdminContent(props: WorkspaceProps) {
 
   const [ruleId, setRuleId] = useState("");
   const [ruleCity, setRuleCity] = useState<"durgapur" | "bardhaman">("durgapur");
-  const [ruleWard, setRuleWard] = useState("unmapped");
+  const [ruleWard, setRuleWard] = useState("");
   const [ruleCategory, setRuleCategory] = useState<
     "pothole" | "manhole" | "drain" | "wiring" | "other"
   >("pothole");
@@ -237,6 +237,11 @@ function AdminContent(props: WorkspaceProps) {
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Refresh catalog
         </Button>
+        {hasMore && (
+          <Button variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>
+            {loadingMore ? "Loading…" : "Load older records"}
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -491,7 +496,7 @@ function AdminContent(props: WorkspaceProps) {
                       );
                       setRuleId(rule?.id ?? "");
                       setRuleCity(rule?.city ?? "durgapur");
-                      setRuleWard(rule?.ward ?? "unmapped");
+                      setRuleWard(rule?.ward ?? "");
                       setRuleCategory(rule?.category ?? "pothole");
                       setRuleDeptId(rule?.department_id ?? "");
                       setRuleMsg(null);
@@ -530,6 +535,8 @@ function AdminContent(props: WorkspaceProps) {
                     <Label htmlFor="rule-ward">Ward</Label>
                     <Input
                       id="rule-ward"
+                      required
+                      placeholder="Verified ward reference"
                       value={ruleWard}
                       onChange={(e) => setRuleWard(e.target.value)}
                     />

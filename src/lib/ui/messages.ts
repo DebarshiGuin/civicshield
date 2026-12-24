@@ -21,7 +21,7 @@ export const messages = {
     privacyNote:
       "Public browsing requires no account. Google authentication is used only to verify your identity for submissions and private tracking.",
     newAccountNote:
-      "New Google accounts are registered as citizens. Authority access is assigned separately by an administrator.",
+      "New Google accounts are registered as citizens. Authority access is assigned separately by the project owner.",
     cancelled: "Google sign-in was cancelled. No session was created.",
     failed: "Unable to complete Google sign-in. Please try again.",
     sessionExpired: "Your session has expired. Sign in again to continue.",
@@ -61,6 +61,6 @@ export const messages = {
       "Selected coordinates are outside supported reporting areas (Durgapur and Bardhaman).",
     areaDisabled: "Reporting is currently disabled for the selected city.",
     wardNote:
-      "Verified municipal ward boundaries are not loaded. Leave ward as unmapped for manual department routing, or enter a local reference.",
+      "The server checks the pin against verified wards. Unmapped reports go to manual assignment.",
   },
 } as const;

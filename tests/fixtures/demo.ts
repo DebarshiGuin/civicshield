@@ -1,6 +1,5 @@
-import { Identity,Report,Ticket,TicketDetail,type Result } from "@/lib/contracts";
+import { Identity,Report,Ticket,TicketDetail } from "@/lib/contracts";
 export const demoIdentity=Identity.parse({id:"20000000-0000-4000-8000-000000000001",handle:"citizen",name:"Demo Citizen",role:"citizen",department_id:null});
 export const demoReport=Report.parse({id:"30000000-0000-4000-8000-000000000001",citizen_id:demoIdentity.id,city:"durgapur",ward:"demo-1",category:"pothole",description:"Synthetic overdue example (no photo).",latitude:23.52,longitude:87.31,source:"manual",accuracy_m:null,photo_id:null,status:"approved",review_reason:"Demo seed",created_at:"2026-12-12T09:00:00Z"});
 export const demoTicket=Ticket.parse({id:"50000000-0000-4000-8000-000000000001",hazard_id:"40000000-0000-4000-8000-000000000001",department_id:"10000000-0000-4000-8000-000000000001",priority:"medium",status:"assigned",assigned_at:"2026-12-13T09:00:00Z",ack_due_at:"2026-12-14T09:00:00Z",resolve_due_at:"2026-12-20T09:00:00Z",acknowledged_at:null,closed_at:null,escalated:false,created_at:"2026-12-13T09:00:00Z"});
 export const demoDetail=TicketDetail.parse({ticket:demoTicket,report:demoReport,events:[{id:"60000000-0000-4000-8000-000000000001",ticket_id:demoTicket.id,kind:"assigned",description:"Synthetic overdue ticket",created_at:demoTicket.created_at}],proofs:[],escalations:[],complaints:[],reopen_requests:[]});
-export const unavailable:Result<never>={error:{code:"NOT_IMPLEMENTED",message:"Workflow is reserved for Stage B"}};

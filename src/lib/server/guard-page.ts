@@ -2,7 +2,7 @@ import "server-only";
 import { redirect, notFound } from "next/navigation";
 import { cache } from "react";
 import { actor, authClient } from "./session";
-import { matchesRole } from "./destination";
+import { matchesRole } from "@/lib/contracts/destination";
 import { ApiError } from "./http";
 
 const current = cache(async () => actor(await authClient(false)));

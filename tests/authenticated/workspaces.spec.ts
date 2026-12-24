@@ -2,7 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   sampleServiceAreas,
   uiCatalog,
-  uiIdentities,
   uiReports,
   uiTicketDetails,
   uiTickets,
@@ -13,7 +12,8 @@ import {
   ProofReview,
   type Role,
 } from "../../src/lib/contracts";
-import { ReportReviewV2 } from "../../src/lib/ui/public-contracts";
+import { Review } from "../../src/lib/contracts";
+import { session, sql } from "../../scripts/test-auth.mjs";
 
 const photo = {
   name: "demo.png",
@@ -34,9 +34,13 @@ const unavailable = {
 };
 
 async function signIn(page: Page, role: Role) {
-  await page.route("**/api/me", (r) =>
-    r.fulfill({ json: { data: uiIdentities[role] } })
-  );
+  const auth = await session(role === "staff" ? "roads" : role);
+  auth.simulateGoogle();
+  await page.context().addCookies(auth.state.cookies.map(cookie => ({ ...cookie, sameSite:"Lax" as const })));
+  const me = await page.request.get("/api/me");
+  expect(me.status()).toBe(200);
+  expect((await me.json()).data.role).toBe(role);
+  return auth.uid;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -124,10 +128,11 @@ test("verifier sends publish_public on approval and forces false on rejection", 
   await page.getByLabel(/Publish to public map/).check();
   await page.getByRole("button", { name: /Approve/ }).click();
   await expect(page.getByText("Backend unavailable")).toBeVisible();
-  expect(ReportReviewV2.parse(payloads[0]).publish_public).toBe(true);
+  expect(Review.parse(payloads[0]).publish_public).toBe(true);
 
   await page.getByRole("button", { name: /Reject report/ }).click();
-  expect(ReportReviewV2.parse(payloads[1]).publish_public).toBe(false);
+  await expect.poll(() => payloads.length).toBe(2);
+  expect(Review.parse(payloads[1]).publish_public).toBe(false);
 });
 
 test("verifier ignores late detail responses and submits explicit proof IDs", async ({
@@ -289,4 +294,45 @@ test("citizen queue clears stale data on session expiration", async ({
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page.getByText("Sign in required")).toBeVisible();
   await expect(page.getByText(uiReports[0].description)).toHaveCount(0);
+});
+
+
+test("citizen cannot open authority pages even with a forged client identity", async ({page}) => {
+  await signIn(page,"citizen");
+  await page.route("**/api/me",r=>r.fulfill({json:{data:{role:"admin"}}}));
+  for (const path of ["/authority","/authority/admin?preview=1","/authority/verifier","/staff"]) {
+    expect((await page.goto(path))?.status()).toBe(404);
+  }
+});
+
+test("revoking an Auth session clears the rendered queue and denies a fresh navigation", async ({page}) => {
+  const uid = await signIn(page,"citizen");
+  await page.goto("/citizen");
+  await expect(page.getByText(/Synthetic overdue example/)).toBeVisible();
+  sql(`delete from auth.sessions where user_id='${uid}';`);
+  await page.getByRole("button",{name:"Refresh",exact:true}).click();
+  await expect(page.getByText("Sign in required",{exact:true})).toBeVisible();
+  await expect(page.getByText(/Synthetic overdue example/)).toHaveCount(0);
+  await page.goto("/citizen");
+  await expect(page).toHaveURL(/\/login\?next=/);
+});
+
+test("workspace follows independent cursors and clears sensitive records on revocation", async ({page}) => {
+  await signIn(page,"citizen");
+  let revoked = false;
+  await page.route("**/api/reports**",r=>{
+    if (revoked) return r.fulfill({status:403,json:{error:{code:"FORBIDDEN",message:"Account disabled"}}});
+    if (new URL(r.request().url()).searchParams.get("cursor")==="older")
+      return r.fulfill({json:{data:[uiReports[1]]}});
+    return r.fulfill({headers:{"X-Next-Cursor":"older"},json:{data:[uiReports[0]]}});
+  });
+  await page.goto("/citizen");
+  const older = page.getByRole("button",{name:"Load older records"});
+  await older.click();
+  await expect(page.getByText(uiReports[1].description)).toBeVisible();
+  await expect(older).toHaveCount(0);
+  revoked = true;
+  await page.getByRole("button",{name:"Refresh",exact:true}).click();
+  await expect(page.getByText("Account disabled")).toBeVisible();
+  await expect(page.getByText(uiReports[1].description)).toHaveCount(0);
 });

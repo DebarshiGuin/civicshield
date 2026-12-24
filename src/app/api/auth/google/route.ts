@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { authClient, cookieOptions } from "@/lib/server/session";
 import { config } from "@/lib/server/config";
-import { safeNext } from "@/lib/server/destination";
+import { safeNext } from "@/lib/contracts/destination";
 import { fail, guard } from "@/lib/server/http";
 
 export function GET(request: Request) {

@@ -9,7 +9,7 @@ import {
   type Ticket,
   type TicketDetail,
 } from "@/lib/contracts";
-import { ReportReviewV2 } from "@/lib/ui/public-contracts";
+import { Review } from "@/lib/contracts";
 import { CATEGORY_LABELS } from "@/lib/ui/format";
 import { postJson } from "@/lib/ui/api";
 import { useRequestId } from "@/lib/ui/request-id";
@@ -45,7 +45,7 @@ export function ReportReviewItem({
     setNotice(null);
     const shouldPublish = decision === "approve" ? publishPublic : false;
     const signature = `report-review:${report.id}:${decision}:${shouldPublish}:${reason.trim()}`;
-    const parsed = ReportReviewV2.safeParse({
+    const parsed = Review.safeParse({
       request_id: getRequestId(signature),
       decision,
       reason: reason.trim(),

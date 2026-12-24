@@ -16,11 +16,8 @@ import {
 import { Category, type TicketStatus } from "@/lib/contracts";
 import type { z } from "zod";
 type HazardCategory = z.infer<typeof Category>;
-import {
-  findServiceAreaForPoint,
-  type PublicHazard,
-  type ServiceArea,
-} from "@/lib/ui/public-contracts";
+import { findServiceAreaForPoint, visibleBounds } from "@/lib/ui/map";
+import type { PublicHazard, ServiceArea } from "@/lib/contracts";
 import { fetchPublicHazards, fetchServiceAreas } from "@/lib/ui/api";
 import {
   CATEGORY_LABELS,
@@ -84,8 +81,9 @@ export function PublicMapApp() {
   const [userPosition, setUserPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [locationState, setLocationState] = useState<LocationState>({ status: "idle" });
   const autoLocated = useRef(false);
+  const locationRequest = useRef(0);
 
-  const [bbox, setBbox] = useState<MapBounds>(DEFAULT_BBOX.durgapur);
+  const [viewport, setBbox] = useState<MapBounds>(DEFAULT_BBOX.durgapur);
   const [hazards, setHazards] = useState<PublicHazard[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hazardsLoading, setHazardsLoading] = useState(true);
@@ -104,6 +102,8 @@ export function PublicMapApp() {
     [serviceAreas, city]
   );
 
+  const bbox = useMemo(() => visibleBounds(viewport, activeArea?.bounds), [viewport, activeArea]);
+
   // Load configured public service areas once.
   useEffect(() => {
     const controller = new AbortController();
@@ -114,7 +114,7 @@ export function PublicMapApp() {
           setAreasError(null);
           const defaultArea =
             res.data.find((a) => a.slug === "durgapur") ?? res.data[0];
-          if (defaultArea) {
+          if (defaultArea && !autoLocated.current) {
             setCity(defaultArea.slug);
             setCenter({
               lat: defaultArea.center.latitude,
@@ -140,9 +140,11 @@ export function PublicMapApp() {
         setLocationState({ status: "unavailable" });
         return;
       }
+      const attempt = ++locationRequest.current;
       setLocationState({ status: "locating" });
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          if (attempt !== locationRequest.current) return;
           const lat = pos.coords.latitude;
           const lng = pos.coords.longitude;
           setUserPosition({ lat, lng });
@@ -161,6 +163,7 @@ export function PublicMapApp() {
           }
         },
         (err) => {
+          if (attempt !== locationRequest.current) return;
           if (err.code === (err.PERMISSION_DENIED ?? 1)) {
             setLocationState({ status: "denied" });
           } else if (err.code === (err.TIMEOUT ?? 3)) {
@@ -188,6 +191,15 @@ export function PublicMapApp() {
     const controller = new AbortController();
     abortRef.current = controller;
 
+    if (!bbox) {
+      const timer = window.setTimeout(() => {
+        setHazards([]);
+        setHazardsError(null);
+        setNextCursor(null);
+        setHazardsLoading(false);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
     fetchPublicHazards(
       {
         city,
@@ -242,6 +254,10 @@ export function PublicMapApp() {
   }, []);
 
   function handleCityChange(nextCity: "durgapur" | "bardhaman") {
+    locationRequest.current++;
+    autoLocated.current = true;
+    setLocationState({status:"idle"});
+    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
     setCity(nextCity);
     setSelectedId(null);
     setHazardsLoading(true);
@@ -259,7 +275,8 @@ export function PublicMapApp() {
   }
 
   async function handleLoadMore() {
-    if (!nextCursor || loadingMore) return;
+    const signal = abortRef.current?.signal;
+    if (!bbox || !nextCursor || loadingMore || hazardsLoading || !signal || signal.aborted) return;
     setLoadingMore(true);
     try {
       const res = await fetchPublicHazards({
@@ -269,7 +286,8 @@ export function PublicMapApp() {
         status: status || undefined,
         cursor: nextCursor,
         limit: 100,
-      });
+      }, signal);
+      if (signal.aborted) return;
       if ("data" in res) {
         setHazards((prev) => {
           const seen = new Set(prev.map((h) => h.id));
@@ -291,7 +309,7 @@ export function PublicMapApp() {
     [hazards, selectedId]
   );
 
-  const reportHref = identity
+  const reportHref = identity?.role === "citizen"
     ? "/citizen/report"
     : "/login?next=%2Fcitizen%2Freport";
 
@@ -337,7 +355,7 @@ export function PublicMapApp() {
           />
 
           {/* Compact floating map toolbar on mobile & quick recenter on desktop */}
-          <div className="pointer-events-none absolute left-3 right-3 top-3 z-[400] flex flex-wrap items-center justify-between gap-2">
+          <div className="pointer-events-none absolute left-14 right-3 top-3 z-[400] flex flex-wrap items-center justify-between gap-2">
             <div className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-border bg-surface/95 p-1 shadow-sm lg:hidden">
               <label htmlFor="mobile-city-select" className="sr-only">
                 Select city
@@ -392,7 +410,7 @@ export function PublicMapApp() {
               )}
               Hazards ({hazards.length})
             </Button>
-            <Link
+            {(!identity || identity.role === "citizen") && <Link
               href={reportHref}
               className={buttonVariants({
                 size: "default",
@@ -401,7 +419,7 @@ export function PublicMapApp() {
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               {messages.app.reportHazard}
-            </Link>
+            </Link>}
           </div>
         </section>
 
@@ -410,7 +428,7 @@ export function PublicMapApp() {
           aria-label="Published hazards panel"
           className={`${
             mobilePanelOpen ? "flex" : "hidden"
-          } absolute inset-x-0 bottom-0 z-[500] max-h-[72dvh] flex-col border-t border-border bg-surface shadow-lg lg:static lg:flex lg:h-full lg:max-h-none lg:w-[376px] lg:shrink-0 lg:border-l lg:border-t-0 lg:shadow-none`}
+          } absolute inset-x-0 bottom-0 z-[500] max-h-[72dvh] flex-col overflow-y-auto border-t border-border bg-surface shadow-lg lg:static lg:flex lg:h-full lg:max-h-none lg:w-[376px] lg:shrink-0 lg:border-l lg:border-t-0 lg:shadow-none`}
         >
           {/* Panel header */}
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
@@ -614,7 +632,7 @@ export function PublicMapApp() {
           )}
 
           {/* Synchronized public hazard list */}
-          <div className="flex-1 overflow-y-auto px-4 py-3">
+          <div className="min-h-28 flex-1 overflow-y-auto px-4 py-3">
             {hazardsError ? (
               <ApiErrorBanner
                 error={hazardsError}
@@ -687,7 +705,7 @@ export function PublicMapApp() {
                   size="sm"
                   className="w-full"
                   onClick={handleLoadMore}
-                  disabled={loadingMore}
+                  disabled={loadingMore || hazardsLoading}
                 >
                   {loadingMore ? "Loading…" : messages.map.loadMore}
                 </Button>
@@ -697,13 +715,13 @@ export function PublicMapApp() {
 
           {/* Panel footer: desktop Report CTA + privacy/academic note */}
           <div className="space-y-2 border-t border-border bg-surface-muted px-4 py-3">
-            <Link
+            {(!identity || identity.role === "citizen") && <Link
               href={reportHref}
               className={buttonVariants({ size: "default", className: "w-full hidden lg:inline-flex" })}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               {messages.app.reportHazard}
-            </Link>
+            </Link>}
             <p className="text-[10px] leading-snug text-muted-foreground">
               {messages.map.publicPrivacyNote}
             </p>

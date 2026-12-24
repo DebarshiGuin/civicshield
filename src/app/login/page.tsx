@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowRight, LogOut, Shield } from "lucide-react";
 import { messages } from "@/lib/ui/messages";
 import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
-import { safeInternalPath } from "@/lib/ui/public-contracts";
+import { safeInternalPath } from "@/lib/contracts/destination";
 import { useSession } from "@/lib/ui/use-session";
 import { AppShell } from "@/components/shared/shell";
 import { ApiErrorBanner, LoadingState } from "@/components/shared/status";
