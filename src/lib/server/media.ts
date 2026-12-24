@@ -4,7 +4,7 @@ import { z } from "zod";
 import { MAX_IMAGE_BYTES, Upload, type Identity } from "@/lib/contracts";
 import { db, rpc } from "./db";
 import { ApiError, bounded } from "./http";
-import { imageType } from "./image";
+import { sanitizeImage } from "./image";
 
 const bucket = "civicshield-media";
 
@@ -41,13 +41,14 @@ export async function upload(req: Request, user: Identity) {
   const { purpose, ticket_id } = parsed.data;
   if ((purpose === "report") !== (user.role === "citizen")) throw new ApiError("FORBIDDEN", "Wrong upload purpose");
   if (file.size > MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE", "Maximum photo size is 3 MiB");
-  const data = new Uint8Array(await file.arrayBuffer());
-  if (imageType(data) !== file.type) throw new ApiError("UNSUPPORTED_MEDIA", "Expected a matching JPEG, PNG or WebP signature");
+  const data = await sanitizeImage(new Uint8Array(await file.arrayBuffer()),file.type);
+  if (!data) throw new ApiError("UNSUPPORTED_MEDIA", "Expected one valid JPEG, PNG or WebP image up to 24 megapixels");
 
+  if (data.length > MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE","Processed photo exceeds 3 MiB");
   const id = randomUUID();
   const path = z.string().parse(await rpc("civic_reserve", {
     subject_id: user.id, media_id: id, usage_type: purpose, target: ticket_id,
-    mime: file.type, bytes_count: file.size,
+    mime: file.type, bytes_count: data.length,
   }));
   try {
     const result = await db().storage.from(bucket).upload(path, data, { upsert: false, contentType: file.type });

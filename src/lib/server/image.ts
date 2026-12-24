@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { MAX_IMAGE_BYTES } from "@/lib/contracts";
 
 // Header, container and end markers. No client filename or extension is used.
@@ -14,4 +15,15 @@ export function imageType(data: Uint8Array) {
     && b.toString("latin1", 8, 12) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(b.toString("latin1", 12, 16))
     && b.readUInt32LE(16) <= b.length - 20) return "image/webp";
   return null;
+}
+
+// Re-encode a single bounded frame. Sharp drops EXIF (including GPS), XMP and other metadata.
+export async function sanitizeImage(bytes: Uint8Array, mime: string) {
+  if (imageType(bytes) !== mime) return null;
+  try {
+    const input = sharp(bytes, {limitInputPixels: 24000000, failOn:"warning"});
+    const info = await input.metadata();
+    if ("image/" + info.format !== mime || (info.pages ?? 1) > 1) return null;
+    return await input.autoOrient().toBuffer();
+  } catch { return null; }
 }

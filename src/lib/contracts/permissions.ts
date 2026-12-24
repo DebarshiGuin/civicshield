@@ -1,7 +1,7 @@
 import type { Role, TicketStatus } from "./index";
 export const permissions = {
   reportCreate:["citizen"], reportReview:["verifier"], assign:["admin","supervisor"],
-  work:["staff"], proofSubmit:["staff"], proofReview:["verifier"],
+  work:["staff"], proofSubmit:["staff"], proofReview:["verifier"], reopenReview:["verifier"],
   complaint:["citizen"], reopen:["citizen"], catalogEdit:["admin"], scheduler:["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Permission = keyof typeof permissions;
