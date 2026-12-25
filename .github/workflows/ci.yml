@@ -39,7 +39,11 @@ jobs:
           version: 2.75.0
       # Keep room for Chromium on the free runner. The app uses PostgREST and Storage.
       - run: supabase start --exclude studio,edge-runtime,logflare,vector,supavisor >/dev/null
-      - run: supabase db reset --local --no-seed
+      - name: Rehearse the pilot upgrade on a disposable database
+        run: |
+          supabase db reset --local --no-seed --version 20261224000300
+          supabase db push --local --dry-run
+          supabase db push --local --yes
       - name: Verify migrations and prepare isolated Auth fixtures
         run: |
           psql_local() {
@@ -65,6 +69,7 @@ jobs:
           exit 1
       - run: node tests/integration/check-activation.mjs
       - run: node tests/integration/backend.mjs
+      - run: node tests/integration/recovery.mjs
       - run: node tests/integration/browser.mjs
         env:
           UI_CAPTURE_DIR: ${{ runner.temp }}/local-dashboards

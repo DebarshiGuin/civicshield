@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — Pilot maintenance
+
+- Explicit hazard pins, mobile photo preparation, filled button contrast and keyboard access to long department lists.
+- Independent review queues, contextual ticket lists and evidence before assignment. Success messages survive refresh.
+- Account write limits, independent area quotas, safe diagnostics and sign-in recovery. Apply [migration eight](DATABASE.md) before updating the app.
+
 ## 0.2.0 — Academic pilot
 
 - Full-width shared navigation, neutral light and dark themes, accessible mobile dialogs and a map-first split view.

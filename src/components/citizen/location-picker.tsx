@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Crosshair, MapPin } from "lucide-react";
 import { Location } from "@/lib/contracts";
@@ -46,7 +46,7 @@ export function LocationPicker({
   setLocating: (value: boolean) => void;
 }) {
   const generation = useRef(0);
-  useEffect(
+  useLayoutEffect(
     () => () => {
       generation.current++;
     },
@@ -58,7 +58,7 @@ export function LocationPicker({
 
   const position = Location.safeParse(value).success
     ? { lat: value.latitude, lng: value.longitude }
-    : center;
+    : null;
 
   function handleUseGps() {
     const request = ++generation.current;
@@ -72,7 +72,7 @@ export function LocationPicker({
       setGpsWarning(
         `GPS unavailable (${reason}). Click the map or enter coordinates manually.`
       );
-      onChange({ ...value, source: "manual", accuracy_m: null });
+
     }
 
     try {
@@ -91,6 +91,7 @@ export function LocationPicker({
           }
           setLocating(false);
           onChange(fix.data);
+          if (coords.accuracy > 100) setGpsWarning("Low GPS accuracy. Check the pin and move it to the hazard if needed.");
           setGpsStatus(
             `GPS fix captured (±${coords.accuracy} m accuracy). Click the map to switch to a manual pin.`
           );
@@ -150,7 +151,7 @@ export function LocationPicker({
       {gpsWarning && <Alert variant="warning">{gpsWarning}</Alert>}
 
       <DynamicLocationMap
-        center={position}
+        center={position ?? center}
         position={position}
         onPick={handleManualPick}
       />
@@ -200,7 +201,7 @@ export function LocationPicker({
           />
           {value.source === "gps"
             ? `GPS (±${value.accuracy_m ?? "?"} m)`
-            : "Manual pin"}
+            : position ? "Manual pin" : "No pin selected"}
         </div>
       </div>
 

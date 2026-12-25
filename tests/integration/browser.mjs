@@ -119,6 +119,9 @@ try {
   const description = "Synthetic v0.2 road report " + randomUUID().slice(0, 8);
   await citizen.getByLabel("Description", { exact: true }).fill(description);
   await citizen.getByLabel("Hazard photo (required)").setInputFiles(photo);
+  await expect(citizen.getByRole("button",{name:"Submit report"})).toBeDisabled();
+  await citizen.locator("#loc-lat").fill("23.5211");
+  await citizen.locator("#loc-lng").fill("87.3111");
   await fits(citizen);
   const report = await submit(citizen, button(citizen, "Submit report"), "reports");
   assert.ok(report.photo_id && report.status === "pending");
@@ -131,6 +134,7 @@ try {
   await card.getByLabel(/Publish to public map/).check();
   const { ticket } = await submit(verifier, button(card, "Approve & route"), "reports/" + report.id + "/review");
   assert.equal(ticket.status, "assigned");
+  await expect(verifier.getByText(/Report approved and ticket/)).toBeVisible();
   assert.equal(ticket.department_id, "10000000-0000-4000-8000-000000000001");
   const guest = await browser.newPage({ baseURL: origin });
   await guest.route("https://*.tile.openstreetmap.org/**", route => route.abort());
@@ -172,7 +176,9 @@ try {
   await citizen.getByText("Logged complaints (1)").waitFor();
   await citizen.locator("#reopen-reason").fill("Synthetic recurrence");
   await submit(citizen, button(citizen, "Request reopen"), path + "/reopen");
+  await expect(citizen.getByText(/Reopen request submitted/)).toBeVisible();
   await verifier.reload();
+  await verifier.getByRole("combobox",{name:"Filter ticket status"}).selectOption("reopen_pending");
   await selectTicket(verifier);
   await verifier.getByLabel("Reopen decision reason (required)").fill("Synthetic recurrence verified");
   assert.equal((await submit(verifier, button(verifier, "Approve reopen"), path + "/reopen-review")).status, "in_progress");

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ChevronRight, RefreshCw, Search } from "lucide-react";
 import type { Ticket } from "@/lib/contracts";
-import { isOverdue } from "@/lib/ui/format";
+import { isOverdue, cityLabel, CATEGORY_LABELS } from "@/lib/ui/format";
 import type { useQueue } from "@/lib/ui/use-workspace";
 import {
   EscalationBadge,
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 type QueueActions = Pick<
   ReturnType<typeof useQueue>,
-  "loading" | "reload" | "loadingMore" | "loadMore" | "hasMore"
+  "loading" | "reload" | "loadingMore" | "loadMore" | "hasMore" | "notice"
 >;
 
 export function QueueHeader({
@@ -38,6 +38,8 @@ export function QueueHeader({
           {title}
         </h1>
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p>
+        {queue.hasMore && <p className="text-sm">Counts and searches cover loaded records. Load more for older work.</p>}
+        {queue.notice && <p role="status">{queue.notice}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {queue.hasMore && (
@@ -142,6 +144,7 @@ export function TicketQueue({
                 <PriorityBadge priority={ticket.priority} />
                 <EscalationBadge escalated={ticket.escalated} />
               </span>
+              {ticket.category && ticket.city && <span className="block text-sm">{CATEGORY_LABELS[ticket.category]} · {cityLabel(ticket.city)} · {ticket.ward === "unmapped" ? "Ward unavailable" : "Ward " + ticket.ward}</span>}
               {ticket.resolve_due_at && (
                 <span className={cn("block text-xs", overdue ? "text-danger" : "text-muted-foreground")}>
                   {overdue ? (ticket.closed_at ? "Closed late" : "Overdue") : "Due"} ·{" "}

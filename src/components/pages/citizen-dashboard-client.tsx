@@ -174,6 +174,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                     >
                       <div className="w-full min-w-0 space-y-2">
                         <h3 className="text-sm font-semibold text-heading">{deptName(ticket.department_id)}</h3>
+                        {ticket.category && ticket.city && <span className="block text-sm">{CATEGORY_LABELS[ticket.category]} · {cityLabel(ticket.city)} · {ticket.ward === "unmapped" ? "Ward unavailable" : "Ward " + ticket.ward}</span>}
                         <div className="flex flex-wrap items-center gap-2">
                           <TicketStatusBadge status={ticket.status} />
                           <EscalationBadge escalated={ticket.escalated} />

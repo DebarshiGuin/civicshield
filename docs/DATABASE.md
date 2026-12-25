@@ -32,6 +32,9 @@ erDiagram
 - `20261224000100_accounts.sql` links application identities to verified Auth UUIDs. The existing `demo_identities` name and primary keys preserve historical references. Unlinked accounts are disabled. All prior cases, departments and routing rules are archived. The scheduler ignores archived tickets. Review this classification with the owner before cutover.
 - `20261224000200_areas_map_queues.sql` adds disabled service areas, optional verified ward polygons, rate windows and cursor-based queues. Map queries filter on the generalized publication point only. An approval without publication creates a private case.
 - `20261224000300_backend_audit.sql` updates the Burdwan label, separates archived and live unique keys, guards department deactivation, narrows direct grants and adds owner-only publication withdrawal. See [operational checks](BACKEND_AUDIT.md).
+- 20261225000100_pilot_limits.sql adds transaction-scoped write quotas, an uploader/time index, separate availability windows, department name snapshots for new assignments and a scoped hazard join for ticket lists. Existing event text stays unchanged.
+
+At pilot scale one global minute counter serializes requests within each public resource. Visibility checks, per-owner counts and history joins grow with retained records. Queue search covers loaded pages only. Before expanding the pilot, measure lock waits, query plans, Storage growth and stale reservations. Review foreign keys and index usage with representative data before adding or dropping indexes.
 - The database owner manages authority roles through `civic_private.provision`. Audit snapshots stay in `civic_private.account_audit`. Follow the [operator guide](V02_BACKEND.md).
 
 ## Table groups
@@ -44,6 +47,6 @@ erDiagram
 | History and oversight | ticket_events, escalations, complaints, reopen_requests | Audit trail, SLA misses, citizen feedback and reopen decisions |
 | Reliability | operation_receipts, scheduler_runs | Retry-safe workflow operations and persistent job results |
 
-PostGIS stores locations as WGS84 geography. UTC timestamps record when state changes occurred; the UI formats them for local time. Table definitions and constraints are maintained in the [seven ordered migrations](../supabase/migrations).
+PostGIS stores locations as WGS84 geography. UTC timestamps record when state changes occurred; the UI formats them for local time. Table definitions and constraints are maintained in the [eight ordered migrations](../supabase/migrations).
 
 See [development](DEVELOPMENT.md) for disposable database setup and [deployment](DEPLOYMENT.md) for safe migration verification on a hosted project.

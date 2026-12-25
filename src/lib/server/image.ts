@@ -9,8 +9,11 @@ export function imageType(data: Uint8Array) {
     && b.readUInt32BE(8) === 13 && b.toString("latin1", 12, 16) === "IHDR"
     && b.readUInt32BE(16) && b.readUInt32BE(20)
     && b.subarray(-12).equals(Buffer.from("0000000049454e44ae426082", "hex"))) return "image/png";
-  if (b.length >= 20 && b[0] === 255 && b[1] === 216 && b[2] === 255
-    && b.includes(Buffer.from([255, 218])) && b.readUInt16BE(b.length - 2) === 0xffd9) return "image/jpeg";
+  // Some cameras append alignment padding. Do not permit arbitrary payloads.
+  let end = b.length;
+  while (end && b.length-end < 4096 && [0,9,10,13,32].includes(b[end-1])) end--;
+  if (end >= 20 && b[0] === 255 && b[1] === 216 && b[2] === 255
+    && b.includes(Buffer.from([255, 218])) && b.readUInt16BE(end - 2) === 0xffd9) return "image/jpeg";
   if (b.length >= 24 && b.toString("latin1", 0, 4) === "RIFF" && b.readUInt32LE(4) === b.length - 8
     && b.toString("latin1", 8, 12) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(b.toString("latin1", 12, 16))
     && b.readUInt32LE(16) <= b.length - 20) return "image/webp";

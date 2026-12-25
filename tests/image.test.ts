@@ -37,3 +37,14 @@ it("strips camera metadata and rejects a broken file with intact markers",async(
   expect(imageType(broken)).toBe("image/png");
   expect(await sanitizeImage(broken,"image/png")).toBeNull();
 });
+
+it("rotates, strips metadata and accepts only bounded padding after JPEG EOI", async () => {
+  const bytes = await sharp({create:{width:320,height:240,channels:3,background:"red"}})
+    .jpeg().withMetadata({orientation:6}).toBuffer();
+  const clean = await sanitizeImage(Buffer.concat([bytes,Buffer.from("\0\r\n ")]),"image/jpeg");
+  expect(await sharp(clean!).metadata()).toMatchObject({width:240,height:320});
+  expect((await sharp(clean!).metadata()).exif).toBeUndefined();
+  for (const suffix of [Buffer.from("<svg/>"),Buffer.alloc(4097)])
+    expect(await sanitizeImage(Buffer.concat([bytes,suffix]),"image/jpeg")).toBeNull();
+  expect(await sanitizeImage(Buffer.concat([bytes.subarray(0,-200),bytes.subarray(-2)]),"image/jpeg")).toBeNull();
+});

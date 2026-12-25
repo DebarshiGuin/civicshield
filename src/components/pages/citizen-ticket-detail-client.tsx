@@ -129,6 +129,8 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
 
   return (
     <div className="space-y-5 [overflow-wrap:anywhere]">
+      {complaintMsg && <Alert variant="success">{complaintMsg}</Alert>}
+      {reopenMsg && <Alert variant="success">{reopenMsg}</Alert>}
       <div>
         <Link
           href="/citizen"
@@ -342,9 +344,6 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                {complaintMsg && (
-                  <Alert variant="success">{complaintMsg}</Alert>
-                )}
                 {complaintError && (
                   <ApiErrorBanner
                     error={complaintError}
@@ -417,7 +416,6 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                   </p>
                 ) : (
                   <>
-                    {reopenMsg && <Alert variant="success">{reopenMsg}</Alert>}
                     {reopenError && (
                       <ApiErrorBanner
                         error={reopenError}

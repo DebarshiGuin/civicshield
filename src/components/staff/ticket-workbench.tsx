@@ -33,7 +33,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Label, Textarea } from "@/components/ui/form-controls";
-import { Alert } from "@/components/ui/alert";
 
 export function StaffTicketWorkbench({
   ticket,
@@ -46,7 +45,7 @@ export function StaffTicketWorkbench({
   detail: TicketDetail | null;
   detailLoading?: boolean;
   detailError: { code: string; message: string } | null;
-  onUpdated: () => void;
+  onUpdated: (message: string) => void;
 }) {
   const { getRequestId: getWorkReqId, reset: resetWorkReqId } = useRequestId();
   const { getRequestId: getProofReqId, reset: resetProofReqId } = useRequestId();
@@ -56,9 +55,9 @@ export function StaffTicketWorkbench({
     code: string;
     message: string;
   } | null>(null);
-  const [workNotice, setWorkNotice] = useState<string | null>(null);
   const [submittingWork, setSubmittingWork] = useState(false);
 
+  const [preparing, setPreparing] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofFileError, setProofFileError] = useState<string | null>(null);
   const [uploadedProofMediaId, setUploadedProofMediaId] = useState<
@@ -69,7 +68,6 @@ export function StaffTicketWorkbench({
     code: string;
     message: string;
   } | null>(null);
-  const [proofNotice, setProofNotice] = useState<string | null>(null);
   const [submittingProof, setSubmittingProof] = useState(false);
 
   const canAck = (transitions.acknowledge.from as readonly string[]).includes(
@@ -87,7 +85,6 @@ export function StaffTicketWorkbench({
 
   async function handleWorkAction(action: "acknowledge" | "start" | "update") {
     setWorkError(null);
-    setWorkNotice(null);
     const sig = `work:${ticket.id}:${action}:${workNote.trim()}`;
     const parsed = Work.safeParse({
       request_id: getWorkReqId(sig),
@@ -110,17 +107,16 @@ export function StaffTicketWorkbench({
     }
     resetWorkReqId();
     setWorkNote("");
-    setWorkNotice(`Updated ticket status to ${res.data.status}.`);
-    onUpdated();
+    onUpdated(`Updated ticket status to ${res.data.status.replaceAll("_", " ")}.`);
   }
 
   async function handleProofSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (preparing || submittingProof) return;
     setProofError(null);
-    setProofNotice(null);
     if (!proofFile) {
       setProofFileError(
-        "Upload an after-repair photo (JPEG, PNG, or WebP, max 3 MiB)."
+        "Upload an after-repair photo (JPEG, PNG, or WebP, up to 25 MiB before resizing)."
       );
       return;
     }
@@ -174,10 +170,9 @@ export function StaffTicketWorkbench({
       setProofFile(null);
       setUploadedProofMediaId(null);
       setProofDescription("");
-      setProofNotice(
+      onUpdated(
         "Repair proof submitted. Awaiting independent verifier review."
       );
-      onUpdated();
     } finally {
       setSubmittingProof(false);
     }
@@ -238,7 +233,6 @@ export function StaffTicketWorkbench({
           <h3 className="text-sm font-semibold text-foreground">
             Update work
           </h3>
-          {workNotice && <Alert variant="success">{workNotice}</Alert>}
           {workError && (
             <ApiErrorBanner error={workError} context="Work update failed" />
           )}
@@ -300,7 +294,6 @@ export function StaffTicketWorkbench({
             </p>
           ) : (
             <form onSubmit={handleProofSubmit} className="space-y-4">
-              {proofNotice && <Alert variant="success">{proofNotice}</Alert>}
               {proofError && (
                 <ApiErrorBanner
                   error={proofError}
@@ -311,6 +304,7 @@ export function StaffTicketWorkbench({
                 id={`proof-photo-${ticket.id}`}
                 label="After-repair photo (required)"
                 file={proofFile}
+                onProcessing={setPreparing}
                 error={proofFileError}
                 disabled={submittingProof || submittingWork}
                 onChange={(file, err) => {
@@ -335,7 +329,7 @@ export function StaffTicketWorkbench({
               <Button
                 type="submit"
                 size="sm"
-                disabled={submittingProof || submittingWork}
+                disabled={preparing || submittingProof || submittingWork}
               >
                 <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
                 {submittingProof

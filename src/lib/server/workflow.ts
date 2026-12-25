@@ -29,7 +29,7 @@ const routes = {
 export function mutation(op: keyof typeof routes) {
   const [permission, input, output] = routes[op];
   const admin = permission === "catalogEdit" || permission === "scheduler";
-  return (req: Request, context: { params: Promise<{ id?: string }> }) => guard(async () => {
+  return (req: Request, context: { params: Promise<{ id?: string }> }) => guard(op, async () => {
     requireOrigin(req);
     const user = await actor();
     if (!allowed(user.role, permission)) return fail("FORBIDDEN", "Role cannot perform this action");

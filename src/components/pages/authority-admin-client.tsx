@@ -17,7 +17,8 @@ import {
 import { CATEGORY_LABELS, CITY_LABELS, cityLabel } from "@/lib/ui/format";
 import { postJson } from "@/lib/ui/api";
 import { AuthorityWorkspace } from "@/components/authority/authority-shell";
-import { type WorkspaceProps, useQueue } from "@/lib/ui/use-workspace";
+import { ReportSummary } from "@/components/shared/ticket-timeline";
+import { type WorkspaceProps, useTicketDetail, useQueue } from "@/lib/ui/use-workspace";
 import {
   ApiErrorBanner,
   CopyId,
@@ -107,6 +108,7 @@ function AdminContent(props: WorkspaceProps) {
 
   const [choice, setSelectedTicketId] = useState<string | null>(null);
   const selectedTicket = tickets.find((t) => t.id === choice) ?? tickets[0];
+  const selection = useTicketDetail(selectedTicket?.id ?? null,props,queue.revision);
 
   async function saveDepartment(e: React.FormEvent) {
     e.preventDefault();
@@ -296,7 +298,7 @@ function AdminContent(props: WorkspaceProps) {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <ul className="max-h-52 divide-y divide-border overflow-y-auto text-sm">
+                <ul tabIndex={0} aria-label="Departments" className="max-h-52 divide-y divide-border overflow-y-auto text-sm">
                   {catalog.departments.map((d) => (
                     <li
                       key={d.id}
@@ -669,7 +671,7 @@ function AdminContent(props: WorkspaceProps) {
                     )}
                     {tickets.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.id.slice(0, 8)}…{t.id.slice(-4)} · {t.status} ·{" "}
+                        {t.category && t.city && CATEGORY_LABELS[t.category]+" · "+cityLabel(t.city)+" · "+t.ward+" · "}{t.id.slice(0, 8)}…{t.id.slice(-4)} · {t.status} ·{" "}
                         {deptNameById(t.department_id)}
                         {t.escalated ? " [ESCALATED]" : ""}
                       </option>
@@ -683,12 +685,20 @@ function AdminContent(props: WorkspaceProps) {
                       <EscalationBadge escalated={selectedTicket.escalated} />
                       <CopyId id={selectedTicket.id} label="ticket ID" />
                     </div>
-                    <ManualAssignForm
-                      key={selectedTicket.id}
-                      ticket={selectedTicket}
-                      departments={catalog.departments}
-                      onAssigned={reload}
-                    />
+                    {selection.loading ? <p role="status">Loading original report…</p>
+                      : selection.error ? <ApiErrorBanner error={selection.error} context="Could not load report" onRetry={selection.reload} />
+                      : selection.detail && canAssign(selection.detail.ticket) ? (
+                        <>
+                          <p>Priority: {selection.detail.ticket.priority}</p>
+                          <ReportSummary report={selection.detail.report} />
+                          <ManualAssignForm
+                            key={selectedTicket.id}
+                            ticket={selection.detail.ticket}
+                            departments={catalog.departments}
+                            onAssigned={queue.completed}
+                          />
+                        </>
+                      ) : <p role="status">Assignment changed. Refresh the queue.</p>}
                   </>
                 )}
               </CardContent>

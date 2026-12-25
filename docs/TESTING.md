@@ -10,6 +10,9 @@ npm run check
 npx playwright install --with-deps --only-shell chromium
 npm run test:e2e
 supabase start --exclude studio,edge-runtime,logflare,vector,supavisor
+supabase db reset --local --no-seed --version 20261224000300
+supabase db push --local --dry-run
+supabase db push --local --yes
 psql_local() {
   docker exec -i supabase_db_civicshield psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
 }
@@ -25,6 +28,7 @@ Wait for the installed five-minute job before any manual sweep. Run `psql_local 
 ```sh
 node tests/integration/check-activation.mjs
 node tests/integration/backend.mjs
+node tests/integration/recovery.mjs
 node tests/integration/browser.mjs
 ```
 

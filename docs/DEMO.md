@@ -16,6 +16,6 @@ Record OS, browser, orientation, network and outcome. Chromium viewport tests ca
 
 - [ ] Open the stable production HTTPS URL on Android Chrome or iOS Safari. Test portrait and landscape, on-screen keyboard, zoom, scrolling, focus, error text and buttons without horizontal clipping.
 - [ ] Deny location, check the warning and set a manual pin. Confirm coordinates remain editable if map tiles fail. Allow location separately and verify the accuracy display without recording or submitting real coordinates. Switch back to a synthetic pin before saving.
-- [ ] Try the camera/file chooser with a synthetic printout. Cancel once. Check rejection for an unsupported file and for a file over 3 MiB. Use a metadata-free JPEG, PNG or WebP below the limit for the actual upload.
+- [ ] Try the camera/file chooser with a synthetic printout. Cancel once. Check rejection for an unsupported file and automatic resizing for a supported photo over 3 MiB. Use a metadata-free JPEG, PNG or WebP below the limit for the actual upload.
 - [ ] Submit, reload over a second connection and check the same reference. Confirm a different role can view authorized evidence. Verify a second citizen cannot. Check proof selection and submission on staff mobile.
 - [ ] Interrupt connectivity during a disposable case. Verify a clear failure and no invented success. Check the saved reference before retrying an unchanged request. Sign out, reload and verify protected screens require login. Restore device permissions.
