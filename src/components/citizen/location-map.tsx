@@ -13,7 +13,7 @@ import {
 
 export interface MapProps {
   center: { lat: number; lng: number };
-  position: { lat: number; lng: number };
+  position: { lat: number; lng: number } | null;
   onPick: (lat: number, lng: number) => void;
 }
 
@@ -45,7 +45,7 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
   return (
     <div className="overflow-hidden rounded-md border border-border bg-map-bg">
       <MapContainer
-        center={[position.lat, position.lng]}
+        center={[center.lat, center.lng]}
         zoom={14}
         zoomControl={false}
         scrollWheelZoom={false}
@@ -60,7 +60,7 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
         />
         <Recenter center={center} />
         <ClickHandler onPick={onPick} />
-        <CircleMarker
+        {position && <CircleMarker
           center={[position.lat, position.lng]}
           radius={10}
           interactive={false}
@@ -71,7 +71,7 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
             className: "drop-shadow-sm",
             weight: 3,
           }}
-        />
+        />}
       </MapContainer>
     </div>
   );

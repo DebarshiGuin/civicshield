@@ -15,6 +15,10 @@ const messages = {
 export async function rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
   const { data, error } = await db().rpc(name, args);
   if (!error) return data;
+  if (error.code === "P0001" && error.message === "WRITE_LIMIT")
+    throw new ApiError("RATE_LIMITED","Hourly account limit reached. Retry in an hour.",3600);
+  if (error.code === "P0001" && error.message === "RESERVATION_LIMIT")
+    throw new ApiError("RATE_LIMITED","Too many unused photos. Finish an existing submission or retry after 24 hours.",86400);
   if (error.code === "P0001" && error.message === "OUTSIDE_AREA")
     throw new ApiError("BAD_REQUEST", "Location outside an enabled service area");
   if (error.code === "P0001" && error.message === "DEPARTMENT_HAS_WORK")
@@ -25,7 +29,7 @@ export async function rpc(name: string, args: Record<string, unknown>): Promise<
   }
   if (["23505", "40001", "40P01"].includes(error.code)) throw new ApiError("CONFLICT", messages.CONFLICT);
   if (["23514", "22P02", "23502"].includes(error.code)) throw new ApiError("BAD_REQUEST", messages.BAD_REQUEST);
-  throw new ApiError("UNAVAILABLE", "Database operation unavailable");
+  throw new ApiError("UNAVAILABLE", "Database operation unavailable",undefined,error.code);
 }
 
 export async function getCatalog(actor:Actor){

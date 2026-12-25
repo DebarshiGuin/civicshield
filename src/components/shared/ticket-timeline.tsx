@@ -72,7 +72,7 @@ export function TicketTimeline({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-sm font-medium text-foreground">
-                  {EVENT_KIND_LABELS[ev.kind] ?? ev.kind}
+                  {EVENT_KIND_LABELS[ev.kind] ?? ev.kind.replaceAll("_"," ")}
                 </span>
                 {isEscalation && <Badge variant="danger">Escalated</Badge>}
                 {isNegative && <Badge variant="warning">Returned</Badge>}

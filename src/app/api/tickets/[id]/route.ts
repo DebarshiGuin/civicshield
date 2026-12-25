@@ -4,7 +4,7 @@ import { fail, guard, ok } from "@/lib/server/http";
 import { rpc } from "@/lib/server/db";
 
 export function GET(_req: Request, ctx: RouteContext<"/api/tickets/[id]">) {
-  return guard(async () => {
+  return guard("ticketsDetail",async () => {
     const user = await actor();
     const id = Id.safeParse((await ctx.params).id);
     if (!id.success) return fail("BAD_REQUEST", "Invalid ticket ID");

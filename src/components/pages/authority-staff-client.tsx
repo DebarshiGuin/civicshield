@@ -133,7 +133,7 @@ function StaffContent(props: WorkspaceProps) {
                 detail={detail}
                 detailLoading={detailLoading}
                 detailError={detailError}
-                onUpdated={reload}
+                onUpdated={() => queue.completed("Ticket updated.")}
               />
             ) : null}
           </div>

@@ -59,6 +59,7 @@ export function StaffTicketWorkbench({
   const [workNotice, setWorkNotice] = useState<string | null>(null);
   const [submittingWork, setSubmittingWork] = useState(false);
 
+  const [preparing, setPreparing] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofFileError, setProofFileError] = useState<string | null>(null);
   const [uploadedProofMediaId, setUploadedProofMediaId] = useState<
@@ -311,6 +312,7 @@ export function StaffTicketWorkbench({
                 id={`proof-photo-${ticket.id}`}
                 label="After-repair photo (required)"
                 file={proofFile}
+                onProcessing={setPreparing}
                 error={proofFileError}
                 disabled={submittingProof || submittingWork}
                 onChange={(file, err) => {
@@ -335,7 +337,7 @@ export function StaffTicketWorkbench({
               <Button
                 type="submit"
                 size="sm"
-                disabled={submittingProof || submittingWork}
+                disabled={preparing || submittingProof || submittingWork}
               >
                 <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
                 {submittingProof

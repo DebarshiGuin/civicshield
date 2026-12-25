@@ -70,8 +70,8 @@ update hazards set published_at=now(), public_point=location::geometry;
 select is(civic_map('durgapur',array[87,23,88,24]::float8[],null,null,null,null,100),'[]'::jsonb,'legacy hazard excluded');
 select is(civic_queue(pg_temp.who('admin'),'tickets',null,null,null,100),'[]'::jsonb,'legacy ticket excluded');
 select is(civic_queue(pg_temp.who('verifier'),'reports',null,null,null,100),'[]'::jsonb,'legacy report excluded');
-insert into reports(citizen_id,request_id,city,ward,category,description,latitude,longitude,source)
-select pg_temp.who('citizen'),gen_random_uuid(),'durgapur','unmapped','drain','Test report',23.52,87.31,'manual'
+insert into reports(citizen_id,request_id,city,ward,category,description,latitude,longitude,source,created_at)
+select pg_temp.who('citizen'),gen_random_uuid(),'durgapur','unmapped','drain','Test report',23.52,87.31,'manual',now()-interval '2 hours'
 from generate_series(1,105);
 with page as (select civic_queue(pg_temp.who('citizen'),'reports',null,null,null,100) as r)
 select is(jsonb_array_length(r),101,'page plus one continuation record') from page;
@@ -82,5 +82,38 @@ select throws_ok($$select civic_queue(pg_temp.who('admin'),'tickets',null,null,n
 select ok(civic_map_allow(repeat('a',64)),'first map request');
 update civic_private.map_windows set hits=60 where client=repeat('a',64);
 select ok(not civic_map_allow(repeat('a',64)),'client budget enforced');
+select ok(civic_area_allow(repeat('a',64)),'area lookup independent of exhausted map quota');
+select ok(not has_function_privilege('authenticated','public.civic_area_allow(text)','execute'),'area counter is private');
+update reports set status='approved',reviewed_at=now(),reviewed_by=pg_temp.who('verifier'),review_reason='Checked' where not legacy;
+insert into hazards(original_report_id,city,ward,category,location)
+ select id,city,ward,category,location from reports where not legacy;
+insert into tickets(hazard_id,created_at)
+ select h.id,now() from hazards h join reports r on r.id=h.original_report_id where not r.legacy;
+update tickets set status='closed',department_id=(select department_id from demo_identities where handle='roads'),
+ assigned_at=now(),ack_due_at=now()+interval '1 day',resolve_due_at=now()+interval '2 days',
+ acknowledged_at=now(),closed_at=now() where not legacy;
+update tickets set created_at=now()-interval '2 days',status='proof_pending',closed_at=null
+ where id=(select id from tickets where not legacy limit 1);
+update tickets set created_at=now()-interval '3 days',status='unassigned',department_id=null,assigned_at=null,
+ ack_due_at=null,resolve_due_at=null,acknowledged_at=null,closed_at=null
+ where id=(select id from tickets where not legacy and status='closed' limit 1);
+update tickets set created_at=now()-interval '4 days'
+ where id=(select id from tickets where not legacy and status='closed' limit 1);
+insert into reopen_requests(ticket_id,citizen_id,reason,request_id)
+ select id,pg_temp.who('citizen2'),'Please review',gen_random_uuid() from tickets where not legacy and status='closed' order by created_at limit 1;
+insert into reports(citizen_id,request_id,city,ward,category,description,latitude,longitude,source,created_at)
+ values(pg_temp.who('citizen2'),gen_random_uuid(),'durgapur','unmapped','drain','Old issue',23.52,87.31,'manual',now()-interval '5 days');
+select is(civic_queue(pg_temp.who('verifier'),'reports','pending',null,null,100)->0->>'description','Old issue','old pending report survives 105 newer decisions');
+select is(civic_queue(pg_temp.who('admin'),'tickets','unassigned',null,null,100)->0->>'category','drain','old unassigned ticket has hazard context');
+select is(jsonb_array_length(civic_queue(pg_temp.who('verifier'),'tickets','proof_pending',null,null,100)),1,'old pending proof');
+select is(jsonb_array_length(civic_queue(pg_temp.who('verifier'),'tickets','reopen_pending',null,null,100)),1,'old pending reopen');
+select is(jsonb_array_length(civic_queue(pg_temp.who('verifier'),'tickets','closed',null,null,100)),101,'closed history still pageable');
+insert into complaints(ticket_id,citizen_id,reason,request_id)
+ select (select id from tickets limit 1),pg_temp.who('citizen2'),'Issue',gen_random_uuid() from generate_series(1,10);
+select throws_ok($$insert into complaints(ticket_id,citizen_id,reason,request_id)
+ select id,pg_temp.who('citizen2'),'Issue',gen_random_uuid() from tickets limit 1$$,'P0001','WRITE_LIMIT','11th complaint blocked');
+update complaints set created_at=now()-interval '2 hours' where citizen_id=pg_temp.who('citizen2');
+select lives_ok($$insert into complaints(ticket_id,citizen_id,reason,request_id)
+ select id,pg_temp.who('citizen2'),'Issue',gen_random_uuid() from tickets limit 1$$,'expired quota clears');
 select * from finish();
 rollback;

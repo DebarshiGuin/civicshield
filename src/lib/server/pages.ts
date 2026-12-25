@@ -62,7 +62,7 @@ export function page(scope: unknown[], cursor: string | undefined, limit: number
 }
 
 export function queue(resource: "reports" | "tickets") {
-  return (request: Request) => guard(async () => {
+  return (request: Request) => guard(resource, async () => {
     const user = await actor();
     const states = resource === "reports" ? ReportStatus : TicketStatus.or(z.literal("reopen_pending"));
     const {limit, cursor, status} = query(request,z.strictObject({...paging, status:states.optional()}));
@@ -76,11 +76,11 @@ export function queue(resource: "reports" | "tickets") {
 }
 
 export function publicRead(resource: "areas" | "hazards") {
-  return (request:Request) => guard(async () => {
+  return (request:Request) => guard(resource, async () => {
     const forwarded = config().hosted && request.headers.get("x-forwarded-for");
     const address = forwarded && isIP(forwarded) ? forwarded : "shared";
     const client_key = sign("ip-" + Math.floor(Date.now()/86400000),address);
-    if (await rpc("civic_map_allow",{client_key}) !== true) {
+    if (await rpc(resource === "areas" ? "civic_area_allow" : "civic_map_allow",{client_key}) !== true) {
       const response = fail("RATE_LIMITED","Request limit reached. Retry in a minute.");
       response.headers.set("Retry-After","60");
       return response;

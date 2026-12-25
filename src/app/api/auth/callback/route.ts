@@ -5,8 +5,8 @@ import { matchesRole, safeNext } from "@/lib/contracts/destination";
 import { config } from "@/lib/server/config";
 import { fail, guard } from "@/lib/server/http";
 
-export function GET(request: Request) {
-  return guard(async () => {
+export async function GET(request: Request) {
+  const result = await guard("callback",async () => {
     const c = config();
     const url = new URL(request.url);
     const jar = await cookies();
@@ -31,4 +31,13 @@ export function GET(request: Request) {
     const home = user.role === "citizen" ? "/citizen" : "/authority/" + user.role;
     return redirect(next !== "/" && matchesRole(user.role, next) ? next : home);
   });
+  if (result.status >= 400) {
+    const login = NextResponse.redirect(new URL("/login?error=oauth",request.url), {
+      status:303, headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"},
+    });
+    const ref = result.headers.get("X-Request-Id");
+    if (ref) login.headers.set("X-Request-Id",ref);
+    return login;
+  }
+  return result;
 }

@@ -86,6 +86,8 @@ export const PRIORITY_LABELS = {
 
 export const EVENT_KIND_LABELS: Record<string, string> = {
   assigned: "Assigned to department",
+  published: "Published on public map",
+  publication_withdrawn: "Removed from public map",
   report_approved: "Report approved",
   acknowledged: "Acknowledged by staff",
   started: "Work started",

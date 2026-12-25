@@ -119,6 +119,9 @@ try {
   const description = "Synthetic v0.2 road report " + randomUUID().slice(0, 8);
   await citizen.getByLabel("Description", { exact: true }).fill(description);
   await citizen.getByLabel("Hazard photo (required)").setInputFiles(photo);
+  await expect(citizen.getByRole("button",{name:"Submit report"})).toBeDisabled();
+  await citizen.locator("#loc-lat").fill("23.5211");
+  await citizen.locator("#loc-lng").fill("87.3111");
   await fits(citizen);
   const report = await submit(citizen, button(citizen, "Submit report"), "reports");
   assert.ok(report.photo_id && report.status === "pending");

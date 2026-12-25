@@ -2,16 +2,18 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, Upload, X } from "lucide-react";
-import { formatBytes, validateImageFile } from "@/lib/ui/format";
+import { formatBytes } from "@/lib/ui/format";
+import { prepareImage } from "@/lib/ui/prepare-image";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export function PhotoInput({
   id,
   label,
-  helperText = "JPEG, PNG, or WebP · Max 3.00 MiB · Synthetic or non-personal photos only.",
+  helperText = "JPEG, PNG, or WebP · Up to 25 MiB, resized to 3 MiB for upload · Synthetic or non-personal photos only.",
   file,
   onChange,
+  onProcessing,
   error,
   disabled,
 }: {
@@ -20,6 +22,7 @@ export function PhotoInput({
   helperText?: string;
   file: File | null;
   onChange: (file: File | null, validationError: string | null) => void;
+  onProcessing: (busy: boolean) => void;
   error?: string | null;
   disabled?: boolean;
 }) {
@@ -33,22 +36,28 @@ export function PhotoInput({
     };
   }, [previewUrl]);
 
-  function handleSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const selected = e.target.files?.[0] ?? null;
-    if (!selected) {
-      setPreviewUrl(null);
-      onChange(null, null);
-      return;
+  const [processing, setProcessing] = useState(false);
+
+  async function handleSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+    const selected = input.files?.[0];
+    if (!selected) return;
+    input.value = "";
+    setPreviewUrl(null);
+    onChange(null,null);
+    setProcessing(true);
+    onProcessing(true);
+    try {
+      const prepared = await prepareImage(selected);
+      if (inputRef.current !== input) return;
+      setPreviewUrl(URL.createObjectURL(prepared));
+      onChange(prepared,null);
+    } catch (error) {
+      if (inputRef.current === input)
+        onChange(null,error instanceof Error ? error.message : "Cannot prepare this photo.");
+    } finally {
+      if (inputRef.current === input) { setProcessing(false); onProcessing(false); }
     }
-    const err = validateImageFile(selected);
-    if (err) {
-      if (inputRef.current) inputRef.current.value = "";
-      setPreviewUrl(null);
-      onChange(null, err);
-      return;
-    }
-    setPreviewUrl(URL.createObjectURL(selected));
-    onChange(selected, null);
   }
 
   function clear() {
@@ -77,7 +86,7 @@ export function PhotoInput({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           onChange={handleSelect}
-          disabled={disabled}
+          disabled={disabled || processing}
           tabIndex={-1}
           className="sr-only"
           aria-invalid={Boolean(error)}
@@ -86,6 +95,7 @@ export function PhotoInput({
           }
         />
 
+        {processing && <p role="status">Preparing photo…</p>}
         {file && previewUrl ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-md border border-border bg-surface sm:h-28 sm:w-40">
@@ -110,7 +120,7 @@ export function PhotoInput({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={disabled}
+                  disabled={disabled || processing}
                   onClick={() => inputRef.current?.click()}
                 >
                   Replace photo
@@ -119,7 +129,7 @@ export function PhotoInput({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={disabled}
+                  disabled={disabled || processing}
                   onClick={clear}
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -141,7 +151,7 @@ export function PhotoInput({
               type="button"
               variant="outline"
               size="sm"
-              disabled={disabled}
+              disabled={disabled || processing}
               aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`}
               onClick={() => inputRef.current?.click()}
             >

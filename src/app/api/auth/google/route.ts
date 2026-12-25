@@ -6,8 +6,8 @@ import { config } from "@/lib/server/config";
 import { safeNext } from "@/lib/contracts/destination";
 import { fail, guard } from "@/lib/server/http";
 
-export function GET(request: Request) {
-  return guard(async () => {
+export async function GET(request: Request) {
+  const result = await guard("google",async () => {
     const c = config();
     const url = new URL(request.url);
     if (url.origin !== c.origin || request.headers.get("sec-fetch-site") === "cross-site" ||
@@ -23,8 +23,17 @@ export function GET(request: Request) {
       provider: "google",
       options: { redirectTo: c.origin + "/api/auth/callback?flow=" + flow, skipBrowserRedirect: true },
     });
-    if (error || !data.url || new URL(data.url).origin !== c.url) return fail("UNAVAILABLE","Sign-in unavailable");
+    if (error || !data.url || new URL(data.url).origin !== c.url) throw new Error("Sign-in unavailable");
     (await cookies()).set("cs-flow", flow + ":" + next, { ...cookieOptions(), maxAge: 600 });
     return NextResponse.redirect(data.url, { status: 303, headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" } });
   });
+  if (result.status >= 500 || (result.status >= 400 && request.headers.get("sec-fetch-mode") === "navigate")) {
+    const login = NextResponse.redirect(new URL("/login?error=oauth",request.url), {
+      status:303, headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"},
+    });
+    const ref = result.headers.get("X-Request-Id");
+    if (ref) login.headers.set("X-Request-Id",ref);
+    return login;
+  }
+  return result;
 }

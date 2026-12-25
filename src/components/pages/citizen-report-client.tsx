@@ -20,7 +20,6 @@ import { isPointInBounds } from "@/lib/ui/map";
 import {
   CATEGORY_LABELS,
   CITY_LABELS,
-  DEFAULT_CITY_CENTERS,
   cityLabel,
 } from "@/lib/ui/format";
 import { messages } from "@/lib/ui/messages";
@@ -93,6 +92,7 @@ function ReportFormContent() {
   } | null>(null);
   const [areasTick, setAreasTick] = useState(0);
 
+  const [preparing, setPreparing] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [uploadedPhotoId, setUploadedPhotoId] = useState<string | null>(null);
@@ -126,8 +126,8 @@ function ReportFormContent() {
       category: "pothole",
       description: "",
       location: {
-        latitude: DEFAULT_CITY_CENTERS.durgapur.lat,
-        longitude: DEFAULT_CITY_CENTERS.durgapur.lng,
+        latitude: Number.NaN,
+        longitude: Number.NaN,
         source: "manual",
         accuracy_m: null,
       },
@@ -142,13 +142,12 @@ function ReportFormContent() {
     const parsedParam = City.safeParse(rawParam);
     const preferred = parsedParam.success ? parsedParam.data : readPreferredCity();
     if (!preferred || preferred === "durgapur") return;
-    const center = DEFAULT_CITY_CENTERS[preferred];
     setValue("city", preferred, { shouldValidate: false });
     setValue(
       "location",
       {
-        latitude: center.lat,
-        longitude: center.lng,
+        latitude: Number.NaN,
+        longitude: Number.NaN,
         source: "manual",
         accuracy_m: null,
       },
@@ -207,15 +206,11 @@ function ReportFormContent() {
     setFieldErrors((prev) => ({ ...prev, city: undefined, location: undefined }));
     writePreferredCity(nextCity);
     setValue("city", nextCity, { shouldValidate: true });
-    const area = serviceAreas.find((a) => a.slug === nextCity);
-    const center = area
-      ? { lat: area.center.latitude, lng: area.center.longitude }
-      : DEFAULT_CITY_CENTERS[nextCity];
     setValue(
       "location",
       {
-        latitude: center.lat,
-        longitude: center.lng,
+        latitude: Number.NaN,
+        longitude: Number.NaN,
         source: "manual",
         accuracy_m: null,
       },
@@ -224,7 +219,7 @@ function ReportFormContent() {
   }
 
   async function onSubmit(values: ReportFormValues) {
-    if (locating || submitting) return;
+    if (preparing || locating || submitting) return;
     setSubmitError(null);
     setFieldErrors({});
     setSubmittedReport(null);
@@ -335,7 +330,7 @@ function ReportFormContent() {
   }
 
   const submitDisabled =
-    submitting || locating || !reporting.canReport || outsideArea;
+    preparing || submitting || locating || !Location.safeParse(location).success || !reporting.canReport || outsideArea;
   const submitLabel = submitting
     ? "Submitting…"
     : reporting.canReport
@@ -491,6 +486,7 @@ function ReportFormContent() {
               id="report-photo"
               label="Hazard photo (required)"
               file={photo}
+              onProcessing={setPreparing}
               error={photoError}
               disabled={submitting}
               onChange={(file, err) => {

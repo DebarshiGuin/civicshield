@@ -19,38 +19,53 @@ type Queue = {
   catalog: Catalog | null;
   reportCursor?: string;
   ticketCursor?: string;
+  proofs: Ticket[];
+  reopens: Ticket[];
+  proofCursor?: string;
+  reopenCursor?: string;
 };
 
 async function readPage<T extends { id: string }>(
   path: string, signal: AbortSignal, previous?: T[], cursor?: string,
 ): Promise<Result<T[]> & { nextCursor?: string }> {
   if (previous && !cursor) return { data: previous };
-  const result = await safeApi<T[]>(path + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), {signal});
+  const result = await safeApi<T[]>(path + (cursor ? (path.includes("?") ? "&cursor=" : "?cursor=") + encodeURIComponent(cursor) : ""), {signal});
   if ("error" in result || !previous) return result;
   const seen = new Set(previous.map(row => row.id));
   return { ...result, data: [...previous, ...result.data.filter(row => !seen.has(row.id))] };
 }
 
 async function readQueue(role: Identity["role"], signal: AbortSignal, previous?: Queue): Promise<Result<Queue>> {
-  const [tickets, reports, catalog] = await Promise.all([
-    readPage<Ticket>("tickets",signal,previous?.tickets,previous?.ticketCursor),
+  const review = role === "verifier";
+  const path = role === "admin" ? "tickets?status=unassigned"
+    : review ? "tickets?status=closed" : "tickets";
+  const empty = {data: [] as Ticket[], nextCursor: undefined};
+  const [tickets, proofs, reopens, reports, catalog] = await Promise.all([
+    readPage<Ticket>(path,signal,previous?.tickets,previous?.ticketCursor),
+    review ? readPage<Ticket>("tickets?status=proof_pending",signal,previous?.proofs,previous?.proofCursor) : empty,
+    review ? readPage<Ticket>("tickets?status=reopen_pending",signal,previous?.reopens,previous?.reopenCursor) : empty,
     role === "citizen" || role === "verifier"
-      ? readPage<Report>("reports",signal,previous?.reports,previous?.reportCursor)
+      ? readPage<Report>(review ? "reports?status=pending" : "reports",signal,previous?.reports,previous?.reportCursor)
       : Promise.resolve({ data: [] as Report[], nextCursor: undefined }),
     previous || role === "verifier" || role === "staff"
       ? Promise.resolve({ data: previous?.catalog ?? null })
       : safeApi<Catalog>("catalog",{signal}),
   ]);
+  if ("error" in proofs) return proofs;
+  if ("error" in reopens) return reopens;
   if ("error" in tickets) return tickets;
   if ("error" in reports) return reports;
   if ("error" in catalog) return catalog;
   return { data: {
+    proofs:proofs.data, reopens:reopens.data,
+    proofCursor:proofs.nextCursor, reopenCursor:reopens.nextCursor,
     tickets:tickets.data, reports:reports.data, catalog:catalog.data,
     reportCursor:reports.nextCursor, ticketCursor:tickets.nextCursor,
   } };
 }
 
 export function useQueue({ identity }: WorkspaceProps) {
+  const [notice,setNotice] = useState("");
   const [revision, setRevision] = useState(0);
   const [response, setResponse] = useState<Result<Queue> | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -67,6 +82,7 @@ export function useQueue({ identity }: WorkspaceProps) {
   }, [role, identity.id, identity.department_id, revision]);
 
   function reload() {
+    setNotice("");
     request.current?.abort();
     setLoadingMore(false);
     setResponse(null);
@@ -88,8 +104,13 @@ export function useQueue({ identity }: WorkspaceProps) {
   }
 
   const queue = response && "data" in response ? response.data : null;
-  const tickets = queue?.tickets ?? [];
+  const tickets = queue && role === "verifier"
+    ? Array.from(new Map([...queue.proofs,...queue.reopens,...queue.tickets].map(t=>[t.id,t])).values())
+    : queue?.tickets ?? [];
   return {
+    notice,
+    completed(message:string) { reload(); setNotice(message); },
+    reopens: queue?.reopens ?? [],
     tickets:
       role === "staff"
         ? tickets.filter(
@@ -104,7 +125,7 @@ export function useQueue({ identity }: WorkspaceProps) {
     catalog: queue?.catalog ?? null,
     error: response && "error" in response ? response.error : null,
     loading: !response,
-    hasMore: Boolean(queue?.ticketCursor || queue?.reportCursor),
+    hasMore: Boolean(queue?.reopenCursor || queue?.proofCursor || queue?.ticketCursor || queue?.reportCursor),
     loadingMore, loadMore,
     reload,
     revision,

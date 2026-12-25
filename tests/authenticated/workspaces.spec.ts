@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import {
   sampleServiceAreas,
@@ -60,7 +62,7 @@ test("report defaults ward to unmapped, blocks outside service area, and retries
     uploads.push(r.request().postDataBuffer()!.toString());
     return r.fulfill({ json: { data: { id: mediaId } } });
   });
-  await page.route("**/api/reports", (r) => {
+  await page.route(/\/api\/reports(?:\?.*)?$/, (r) => {
     reports.push(r.request().postDataJSON());
     return r.fulfill(
       reports.length === 1
@@ -110,10 +112,10 @@ test("verifier sends publish_public on approval and forces false on rejection", 
   await signIn(page, "verifier");
   const pendingReport = uiReports[1];
   const payloads: unknown[] = [];
-  await page.route("**/api/reports", (r) =>
+  await page.route(/\/api\/reports(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [pendingReport] } })
   );
-  await page.route("**/api/tickets", (r) =>
+  await page.route(/\/api\/tickets(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [] } })
   );
   await page.route(`**/api/reports/${pendingReport.id}/review`, (r) => {
@@ -141,10 +143,10 @@ test("verifier ignores late detail responses and submits explicit proof IDs", as
   await signIn(page, "verifier");
   const proof = uiTickets[2],
     closed = uiTickets[3];
-  await page.route("**/api/tickets", (r) =>
+  await page.route(/\/api\/tickets(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [proof, closed] } })
   );
-  await page.route("**/api/reports", (r) =>
+  await page.route(/\/api\/reports(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [] } })
   );
   const delayed = Promise.withResolvers<void>();
@@ -186,7 +188,7 @@ test("staff proof upload validates length, binds ticket, and leaves closure to v
   await signIn(page, "staff");
   const ticket = uiTickets[4];
   const uploads: string[] = [];
-  await page.route("**/api/tickets", (r) =>
+  await page.route(/\/api\/tickets(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [ticket, uiTickets[3]] } })
   );
   await page.route("**/api/tickets/" + ticket.id, (r) =>
@@ -233,7 +235,7 @@ test("supervisor sees complaint-only ticket read-only and reassigns escalated ac
   await page.route("**/api/catalog", (r) =>
     r.fulfill({ json: { data: uiCatalog } })
   );
-  await page.route("**/api/tickets", (r) =>
+  await page.route(/\/api\/tickets(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [complaint, overdue] } })
   );
   for (const ticket of [complaint, overdue]) {
@@ -259,9 +261,11 @@ test("admin targets existing IDs and offers only unassigned tickets", async ({
   await page.route("**/api/catalog", (r) =>
     r.fulfill({ json: { data: uiCatalog } })
   );
-  await page.route("**/api/tickets", (r) =>
+  await page.route(/\/api\/tickets(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: uiTickets } })
   );
+  const detail = uiTicketDetails[uiTickets[1].id];
+  await page.route("**/api/tickets/"+uiTickets[1].id, r=>r.fulfill({json:{data:detail}}));
   await page.route("**/api/admin/**", (r) => r.fulfill(unavailable));
 
   await page.goto("/authority/admin");
@@ -269,6 +273,8 @@ test("admin targets existing IDs and offers only unassigned tickets", async ({
     1
   );
   await expect(page.getByLabel("Select ticket")).toHaveValue(uiTickets[1].id);
+  await expect(page.getByText(detail.report.description)).toBeVisible();
+  await expect(page.getByRole("list",{name:"Departments"})).toHaveAttribute("tabindex","0");
   await page.locator("#dl-priority").selectOption("high");
   await expect(page.getByLabel("Ack hrs")).toHaveValue("4");
   await expect(page.getByLabel("Resolve hrs")).toHaveValue("24");
@@ -291,10 +297,10 @@ test("citizen queue clears stale data on session expiration", async ({
 }) => {
   await signIn(page, "citizen");
   let expired = false;
-  await page.route("**/api/reports", (r) =>
+  await page.route(/\/api\/reports(?:\?.*)?$/, (r) =>
     r.fulfill(expired ? unauth : { json: { data: uiReports } })
   );
-  await page.route("**/api/tickets", (r) =>
+  await page.route(/\/api\/tickets(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [] } })
   );
   await page.route("**/api/catalog", (r) =>
@@ -314,6 +320,8 @@ test("citizen cannot open authority pages even with a forged client identity", a
   await page.route("**/api/me",r=>r.fulfill({json:{data:{role:"admin"}}}));
   for (const path of ["/authority","/authority/admin?preview=1","/authority/verifier","/staff"]) {
     expect((await page.goto(path))?.status()).toBe(404);
+    await expect(page.getByRole("heading",{name:"Page not found"})).toBeVisible();
+    await expect(page.getByRole("link",{name:"Public map"})).toHaveAttribute("href","/");
   }
 });
 
@@ -436,11 +444,14 @@ test("a server coverage rejection refreshes availability without discarding the 
   await signIn(page, "citizen");
   await page.goto("/citizen/report");
   const submit = page.getByRole("button",{name:"Submit report"});
+  await expect(page.getByRole("button",{name:"Submit report"})).toBeDisabled();
+  await page.locator("#loc-lat").fill("23.5211");
+  await page.locator("#loc-lng").fill("87.3111");
   await expect(submit).toBeEnabled();
   await page.getByLabel("Description",{exact:true}).fill("Damaged crossing");
   await page.getByLabel("Hazard photo (required)").setInputFiles(photo);
   await page.route("**/api/media", r => r.fulfill({json:{data:{id:mediaId}}}));
-  await page.route("**/api/reports", r => r.fulfill({
+  await page.route(/\/api\/reports(?:\?.*)?$/, r => r.fulfill({
     status:400, json:{error:{code:"BAD_REQUEST",message:"Location outside an enabled service area"}},
   }));
   await page.route("**/api/public/service-areas", r => r.fulfill({
@@ -450,4 +461,48 @@ test("a server coverage rejection refreshes availability without discarding the 
   await expect(page.locator('form button[type="submit"]')).toBeDisabled();
   await expect(page.getByText(/New hazard reporting is currently disabled for Durgapur/)).toBeVisible();
   await expect(page.getByLabel("Description",{exact:true})).toHaveValue("Damaged crossing");
+});
+
+test("large phone JPEG rotates and fits, bad photos clear previous evidence",async({page})=>{
+  await signIn(page,"citizen");
+  await page.goto("/citizen/report");
+  const input=page.getByLabel("Hazard photo (required)");
+  const buffer=await sharp(randomBytes(1800*1200*3),{raw:{width:1800,height:1200,channels:3}})
+    .withMetadata({orientation:6}).jpeg({quality:100}).toBuffer();
+  expect(buffer.length).toBeGreaterThan(3145728);
+  await input.setInputFiles({buffer,mimeType:"image/jpeg",name:"camera.jpg"});
+  const preview=page.getByAltText("Selected photo preview");
+  await expect(preview).toHaveJSProperty("naturalHeight",1800);
+  await expect(preview).toHaveJSProperty("naturalWidth",1200);
+  expect(await preview.evaluate(async el=>(await fetch((el as HTMLImageElement).src)).blob().then(blob=>blob.size))).toBeLessThan(3145728);
+  await input.setInputFiles({buffer:buffer.subarray(0,100),mimeType:"image/jpeg",name:"bad.jpg"});
+  await expect(page.getByText(/Cannot read this photo/)).toBeVisible();
+  await expect(preview).toHaveCount(0);
+});
+
+test("manual changes and city changes supersede GPS, inaccurate fixes warn",async({page})=>{
+  await signIn(page,"citizen");
+  await page.addInitScript(()=>{
+    navigator.geolocation.getCurrentPosition=success=>{
+      window.addEventListener("test-position",()=>success({
+        coords:{latitude:23.52,longitude:87.31,accuracy:450}
+      } as GeolocationPosition),{once:true});
+    };
+  });
+  await page.goto("/citizen/report");
+  const gps=page.getByRole("button",{name:"Use GPS location"});
+  const fix=()=>page.evaluate(()=>window.dispatchEvent(new Event("test-position")));
+  const lat=page.locator("#loc-lat");
+  await gps.click();
+  await lat.fill("23.51");
+  await fix();
+  await expect(lat).toHaveValue("23.51");
+  await gps.click();
+  await fix();
+  await expect(page.getByText(/Low GPS accuracy/)).toBeVisible();
+  await gps.click();
+  await page.locator("#report-city").selectOption("bardhaman");
+  await fix();
+  await expect(lat).toHaveValue("");
+  await expect(page.locator("#loc-lng")).toHaveValue("");
 });

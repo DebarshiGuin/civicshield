@@ -45,6 +45,7 @@ export async function upload(req: Request, user: Identity) {
   if (!data) throw new ApiError("UNSUPPORTED_MEDIA", "Expected one valid JPEG, PNG or WebP image up to 24 megapixels");
 
   if (data.length > MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE","Processed photo exceeds 3 MiB");
+  await cleanup(user.id, null);
   const id = randomUUID();
   const path = z.string().parse(await rpc("civic_reserve", {
     subject_id: user.id, media_id: id, usage_type: purpose, target: ticket_id,
@@ -57,7 +58,6 @@ export async function upload(req: Request, user: Identity) {
     await cleanup(user.id, id);
     throw new ApiError("UNAVAILABLE", "Photo upload failed");
   }
-  await cleanup(user.id, null);
   return { id };
 }
 

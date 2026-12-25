@@ -38,6 +38,7 @@ import { Select } from "@/components/ui/form-controls";
 function VerifierContent(props: WorkspaceProps) {
   const queue = useQueue(props);
   const {
+    reopens,
     reports,
     tickets,
     revision,
@@ -48,7 +49,7 @@ function VerifierContent(props: WorkspaceProps) {
   const [choice, setChoice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [ticketFilter, setTicketFilter] = useState<
-    "all" | "proof_pending" | "closed"
+    "all" | "proof_pending" | "reopen_pending" | "closed"
   >("all");
 
   const query = search.trim().toLowerCase();
@@ -75,10 +76,10 @@ function VerifierContent(props: WorkspaceProps) {
         .filter((t) =>
           ticketFilter === "all"
             ? t.status === "proof_pending" || t.status === "closed"
-            : t.status === ticketFilter
+            : ticketFilter === "reopen_pending" ? reopens.some(r=>r.id === t.id) : t.status === ticketFilter
         )
         .filter((t) => !query || t.id.toLowerCase().includes(query)),
-    [tickets, ticketFilter, query]
+    [tickets, reopens, ticketFilter, query]
   );
 
   const selectedTicketId =
@@ -108,12 +109,13 @@ function VerifierContent(props: WorkspaceProps) {
           value={ticketFilter}
           onChange={(e) =>
             setTicketFilter(
-              e.target.value as "all" | "proof_pending" | "closed"
+              e.target.value as "all" | "proof_pending" | "reopen_pending" | "closed"
             )
           }
         >
           <option value="all">Proof pending &amp; closed</option>
           <option value="proof_pending">Proof pending only</option>
+          <option value="reopen_pending">Reopen pending only</option>
           <option value="closed">Closed only</option>
         </Select>
       </QueueSearch>
@@ -160,7 +162,7 @@ function VerifierContent(props: WorkspaceProps) {
                   <ReportReviewItem
                     key={report.id}
                     report={report}
-                    onReviewed={reload}
+                    onReviewed={() => queue.completed("Review saved.")}
                   />
                 ))
               )}
@@ -240,7 +242,7 @@ function VerifierContent(props: WorkspaceProps) {
                                 p.uploader_id !== props.identity.id
                               }
                               proof={p}
-                              onReviewed={reload}
+                              onReviewed={() => queue.completed("Review saved.")}
                             />
                           ))
                         )}
@@ -264,7 +266,7 @@ function VerifierContent(props: WorkspaceProps) {
                                 transitions.approveReopen.from[0]
                               }
                               request={rr}
-                              onReviewed={reload}
+                              onReviewed={() => queue.completed("Review saved.")}
                             />
                           ))
                         )}

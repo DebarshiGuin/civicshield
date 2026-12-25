@@ -70,7 +70,14 @@ try {
   await guest("auth/google?next=//example.com",400);
   await guest("auth/google?next=/citizen/report",403,{headers:{origin:"https://unrelated.invalid"}});
   await guest("auth/google?next=/authority/admin&next=/",400);
-  await guest("auth/callback?flow=wrong&code=fake",400);
+  async function failedLogin(path) {
+    const res = await guest.ctx.get("/api/"+path,{maxRedirects:0});
+    assert.equal(res.status(),303);
+    assert.equal(res.headers().location,origin+"/login?error=oauth");
+    assert.match(res.headers()["cache-control"],/no-store/);
+    checks++;
+  }
+  await failedLogin("auth/callback?flow=wrong&code=fake");
   const begin = await guest.ctx.get("/api/auth/google?next=/citizen/report",{maxRedirects:0});
   assert.equal(begin.status(),303);
   const authURL = new URL(begin.headers().location);
@@ -81,7 +88,7 @@ try {
   assert.ok(callback.searchParams.has("flow"));
   const cancel = await guest.ctx.get(callback.href+"&error=access_denied",{maxRedirects:0});
   assert.equal(new URL(cancel.headers().location,origin).href,origin+"/login?error=cancelled&next=%2Fcitizen%2Freport");
-  await guest("auth/callback"+callback.search+"&code=fake",400);
+  await failedLogin("auth/callback"+callback.search+"&code=fake");
   for (const role of ["staff","admin","supervisor","verifier"]) {
     const old = await guest.ctx.get("/"+role+"?preview=1",{maxRedirects:0});
     assert.equal(new URL(old.headers().location,origin).href,origin+"/authority/"+role);
@@ -158,6 +165,7 @@ try {
   assert.deepEqual(removed.data, []);
   assert.ok((await database.storage.from("civicshield-media").download(staleKey)).error);
   const input = reportBody(media.id);
+  for (const description of ["bad\0text","bad\ud800text"]) await citizen("reports",400,post({...input,description}));
   await citizen("reports", 400, post({ ...input, citizen_id: randomUUID() }));
   await citizen("reports", 400, post({ ...input, location: { ...input.location, source: "gps" } }));
   await citizen("reports",400,post({...input,city:"bardhaman"}));
@@ -375,6 +383,18 @@ try {
   await guest("media/"+evidence.id,401);
   await drainage("media/"+evidence.id,404);
   await newcomer("media/"+evidence.id);
+  // Parallel reservations must serialize per account. Failed validation is free.
+  await other("media",415,file("",Buffer.from("bad")));
+  const batch = await Promise.all(Array.from({length:9},()=>other.ctx.fetch("/api/media",file())));
+  assert.deepEqual(batch.map(r=>r.status()).sort(),[200,200,200,200,200,200,200,200,429]);
+  const limited = batch.find(r=>r.status()===429);
+  assert.equal(limited.headers()["retry-after"],"86400");
+  assert.equal((await limited.json()).error.code,"RATE_LIMITED");
+  checks += batch.length;
+  await citizen("media",200,file());
+  sql("update media set created_at=now()-interval '2 days' where uploader_id=(select id from demo_identities where handle='citizen2')");
+  await other("media",200,file());
+  assert.equal(sql("select count(*) from media where uploader_id=(select id from demo_identities where handle='citizen2')"),"1");
   sql("update civic_private.areas set enabled=false where city='bardhaman';");
   await checkCron();
   sql(`select civic_private.provision('${admin.uid}','citizen',null,true,'Revoke authority');`);
