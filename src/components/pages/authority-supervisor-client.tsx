@@ -277,7 +277,7 @@ function SupervisorContent(props: WorkspaceProps) {
                         key={selectedTicket.id}
                         ticket={selectedTicket}
                         departments={catalog.departments}
-                        onAssigned={() => queue.completed("Assignment saved.")}
+                        onAssigned={queue.completed}
                       />
                     </CardContent>
                   </Card>

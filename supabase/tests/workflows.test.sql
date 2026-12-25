@@ -115,5 +115,35 @@ select throws_ok($$insert into complaints(ticket_id,citizen_id,reason,request_id
 update complaints set created_at=now()-interval '2 hours' where citizen_id=pg_temp.who('citizen2');
 select lives_ok($$insert into complaints(ticket_id,citizen_id,reason,request_id)
  select id,pg_temp.who('citizen2'),'Issue',gen_random_uuid() from tickets limit 1$$,'expired quota clears');
+select ok(exists(select from ticket_events e join tickets t on t.id=e.ticket_id
+ join departments d on d.id=t.department_id where e.kind='assigned' and starts_with(e.description,d.name||' · ')),
+ 'new assignments include a department name snapshot');
+insert into reports(citizen_id,request_id,city,ward,category,description,latitude,longitude,source)
+ select pg_temp.who('citizen2'),gen_random_uuid(),'durgapur','unmapped','drain','New issue',23.52,87.31,'manual' from generate_series(1,15);
+select throws_ok($$insert into reports(citizen_id,request_id,city,ward,category,description,latitude,longitude,source)
+ values(pg_temp.who('citizen2'),gen_random_uuid(),'durgapur','unmapped','drain','New issue',23.52,87.31,'manual')$$,
+ 'P0001','WRITE_LIMIT','16th report blocked');
+insert into reopen_requests(ticket_id,citizen_id,reason,request_id)
+ select id,pg_temp.who('citizen2'),'Returned',gen_random_uuid() from tickets where not legacy and status='closed'
+ and id not in(select ticket_id from reopen_requests) limit 5;
+select throws_ok($$insert into reopen_requests(ticket_id,citizen_id,reason,request_id)
+ select id,pg_temp.who('citizen2'),'Returned',gen_random_uuid() from tickets where not legacy and status='closed'
+ and id not in(select ticket_id from reopen_requests) limit 1$$,'P0001','WRITE_LIMIT','7th reopen blocked');
+-- Link fixture rows to old reports to distinguish hourly limits from reservations.
+do $$
+declare actor uuid:=pg_temp.who('citizen'); key uuid; target uuid;
+begin
+ for target in select id from reports where citizen_id=actor and not legacy limit 40 loop
+   key:=gen_random_uuid();
+   insert into media(id,uploader_id,purpose,object_key,mime_type,size_bytes)
+    values(key,actor,'report',actor::text||'/'||key::text||'.png','image/png',100);
+   update reports set photo_id=key where id=target;
+ end loop;
+end $$;
+select throws_ok($$select civic_reserve(pg_temp.who('citizen'),gen_random_uuid(),'report',null,'image/png',100)$$,
+ 'P0001','WRITE_LIMIT','41st upload blocked independently of unlinked reservations');
+update media set created_at=now()-interval '2 days' where uploader_id=pg_temp.who('citizen');
+select is(jsonb_array_length(civic_retired.rows),0,'expired linked evidence remains protected')
+ from (select coalesce(jsonb_agg(m),'[]') as rows from civic_retire(pg_temp.who('citizen'),(select photo_id from reports where photo_id is not null limit 1)) m) civic_retired;
 select * from finish();
 rollback;

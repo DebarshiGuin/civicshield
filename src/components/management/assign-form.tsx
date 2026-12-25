@@ -10,7 +10,6 @@ import { useRequestId } from "@/lib/ui/request-id";
 import { ApiErrorBanner } from "@/components/shared/status";
 import { Button } from "@/components/ui/button";
 import { Label, Select, Textarea } from "@/components/ui/form-controls";
-import { Alert } from "@/components/ui/alert";
 
 export function canAssign(ticket: Ticket) {
   return transitions.assign.from.some((status) => status === ticket.status);
@@ -32,7 +31,7 @@ export function ManualAssignForm({
   reassign?: boolean;
   ticket: Ticket;
   departments: Catalog["departments"];
-  onAssigned: () => void;
+  onAssigned: (message: string) => void;
 }) {
   const activeDepts = departments.filter(
     (d) => d.active && d.id !== ticket.department_id
@@ -48,7 +47,6 @@ export function ManualAssignForm({
   const [error, setError] = useState<{ code: string; message: string } | null>(
     null
   );
-  const [notice, setNotice] = useState<string | null>(null);
 
   if (!(reassign ? canReassign(ticket) : canAssign(ticket))) return null;
   if (!activeDepts.length) {
@@ -62,7 +60,6 @@ export function ManualAssignForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setNotice(null);
     const sig = `assign:${ticket.id}:${departmentId}:${priority}:${reason.trim()}`;
     const parsed = Assign.safeParse({
       request_id: getRequestId(sig),
@@ -91,13 +88,11 @@ export function ManualAssignForm({
     }
     reset();
     setReason("");
-    setNotice(`Assigned ticket to selected department (${res.data.status}).`);
-    onAssigned();
+    onAssigned(`Assigned ticket to selected department (${res.data.status.replaceAll("_", " ")}).`);
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {notice && <Alert variant="success">{notice}</Alert>}
       {error && <ApiErrorBanner error={error} context="Assignment failed" />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
         <div className="space-y-1">

@@ -155,14 +155,14 @@ function VerifierContent(props: WorkspaceProps) {
               {pendingReports.length === 0 ? (
                 <EmptyState
                   title="No pending reports"
-                  description="No pending reports match the current filter."
+                  description={queue.hasMore ? "No matches on loaded pages. Load more to continue searching." : "No pending reports match the current filter."}
                 />
               ) : (
                 pendingReports.map((report) => (
                   <ReportReviewItem
                     key={report.id}
                     report={report}
-                    onReviewed={() => queue.completed("Review saved.")}
+                    onReviewed={queue.completed}
                   />
                 ))
               )}
@@ -189,7 +189,7 @@ function VerifierContent(props: WorkspaceProps) {
                 {reviewableTickets.length === 0 ? (
                   <EmptyState
                     title="No tickets awaiting review"
-                    description="No tickets match the current filter."
+                    description={queue.hasMore ? "No matches on loaded pages. Load more to continue searching." : "No tickets match the current filter."}
                   />
                 ) : (
                   <TicketQueue
@@ -242,7 +242,7 @@ function VerifierContent(props: WorkspaceProps) {
                                 p.uploader_id !== props.identity.id
                               }
                               proof={p}
-                              onReviewed={() => queue.completed("Review saved.")}
+                              onReviewed={queue.completed}
                             />
                           ))
                         )}
@@ -266,7 +266,7 @@ function VerifierContent(props: WorkspaceProps) {
                                 transitions.approveReopen.from[0]
                               }
                               request={rr}
-                              onReviewed={() => queue.completed("Review saved.")}
+                              onReviewed={queue.completed}
                             />
                           ))
                         )}

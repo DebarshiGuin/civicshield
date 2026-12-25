@@ -468,7 +468,7 @@ test("large phone JPEG rotates and fits, bad photos clear previous evidence",asy
   await page.goto("/citizen/report");
   const input=page.getByLabel("Hazard photo (required)");
   const buffer=await sharp(randomBytes(1800*1200*3),{raw:{width:1800,height:1200,channels:3}})
-    .withMetadata({orientation:6}).jpeg({quality:100}).toBuffer();
+    .withMetadata({orientation:6}).jpeg({quality:100,chromaSubsampling:"4:4:4"}).toBuffer();
   expect(buffer.length).toBeGreaterThan(3145728);
   await input.setInputFiles({buffer,mimeType:"image/jpeg",name:"camera.jpg"});
   const preview=page.getByAltText("Selected photo preview");
@@ -505,4 +505,29 @@ test("manual changes and city changes supersede GPS, inaccurate fixes warn",asyn
   await fix();
   await expect(lat).toHaveValue("");
   await expect(page.locator("#loc-lng")).toHaveValue("");
+});
+
+test("verifier pagination keeps status cursors independent and merges closed reopen matches", async({page})=>{
+  await signIn(page,"verifier");
+  const seen: string[]=[];
+  await page.route(/\/api\/(tickets|reports)\?.*$/,r=>{
+    const params = new URL(r.request().url()).searchParams;
+    const status=params.get("status");
+    const cursor=params.get("cursor");
+    seen.push(status+":"+cursor);
+    const data=status==="pending" ? [uiReports[1]] : status==="proof_pending" ? [uiTickets[2]] : [uiTickets[3]];
+    return r.fulfill({headers:cursor?{}:{"X-Next-Cursor":"next-"+status},json:{data}});
+  });
+  await page.goto("/authority/verifier");
+  await page.getByRole("button",{name:"Load older records"}).click();
+  await expect(page.getByText(/Counts and searches cover loaded records/)).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Load older records"})).toHaveCount(0);
+  for(const status of ["pending","proof_pending","closed","reopen_pending"]) {
+    expect(seen).toContain(status+":null");
+    expect(seen).toContain(status+":next-"+status);
+  }
+  await expect(page.getByRole("button",{name:/Closed/})).toHaveCount(1);
+  await page.getByLabel("Filter ticket status").selectOption("reopen_pending");
+  await expect(page.getByRole("button",{name:/Closed/})).toHaveCount(1);
+  await expect(page.getByRole("button",{name:/Proof pending/})).toHaveCount(0);
 });

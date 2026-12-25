@@ -134,6 +134,7 @@ try {
   await card.getByLabel(/Publish to public map/).check();
   const { ticket } = await submit(verifier, button(card, "Approve & route"), "reports/" + report.id + "/review");
   assert.equal(ticket.status, "assigned");
+  await expect(verifier.getByText(/Report approved and ticket/)).toBeVisible();
   assert.equal(ticket.department_id, "10000000-0000-4000-8000-000000000001");
   const guest = await browser.newPage({ baseURL: origin });
   await guest.route("https://*.tile.openstreetmap.org/**", route => route.abort());
@@ -175,7 +176,9 @@ try {
   await citizen.getByText("Logged complaints (1)").waitFor();
   await citizen.locator("#reopen-reason").fill("Synthetic recurrence");
   await submit(citizen, button(citizen, "Request reopen"), path + "/reopen");
+  await expect(citizen.getByText(/Reopen request submitted/)).toBeVisible();
   await verifier.reload();
+  await verifier.getByRole("combobox",{name:"Filter ticket status"}).selectOption("reopen_pending");
   await selectTicket(verifier);
   await verifier.getByLabel("Reopen decision reason (required)").fill("Synthetic recurrence verified");
   assert.equal((await submit(verifier, button(verifier, "Approve reopen"), path + "/reopen-review")).status, "in_progress");

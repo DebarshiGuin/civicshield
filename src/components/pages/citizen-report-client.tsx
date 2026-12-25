@@ -323,6 +323,7 @@ function ReportFormContent() {
       resetRequestId();
       setUploadedPhotoId(null);
       setPhoto(null);
+      setValue("location", {latitude:Number.NaN,longitude:Number.NaN,source:"manual",accuracy_m:null});
       setValue("description", "", { shouldValidate: false });
     } finally {
       setSubmitting(false);

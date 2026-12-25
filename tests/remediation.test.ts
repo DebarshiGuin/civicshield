@@ -28,3 +28,11 @@ it("correlates server failures without logging request details or client errors"
     }
   } finally { log.mockRestore(); }
 });
+
+it("rejects invalid UTF-8 before workflow validation",async()=>{
+  const {json}=await import("@/lib/server/http");
+  const request=new Request("https://example.invalid",{
+    method:"POST",headers:{"content-type":"application/json"},body:new Uint8Array([34,255,34])
+  });
+  await expect(json(request)).rejects.toMatchObject({code:"BAD_REQUEST"});
+});

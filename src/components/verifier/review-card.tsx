@@ -22,14 +22,13 @@ import {
 import { MediaPreviewButton } from "@/components/shared/ticket-timeline";
 import { Button } from "@/components/ui/button";
 import { Label, Textarea } from "@/components/ui/form-controls";
-import { Alert } from "@/components/ui/alert";
 
 export function ReportReviewItem({
   report,
   onReviewed,
 }: {
   report: Report;
-  onReviewed: () => void;
+  onReviewed: (message: string) => void;
 }) {
   const { getRequestId, reset } = useRequestId();
   const [reason, setReason] = useState("");
@@ -38,11 +37,9 @@ export function ReportReviewItem({
   const [error, setError] = useState<{ code: string; message: string } | null>(
     null
   );
-  const [notice, setNotice] = useState<string | null>(null);
 
   async function submitDecision(decision: "approve" | "reject") {
     setError(null);
-    setNotice(null);
     const shouldPublish = decision === "approve" ? publishPublic : false;
     const signature = `report-review:${report.id}:${decision}:${shouldPublish}:${reason.trim()}`;
     const parsed = Review.safeParse({
@@ -73,14 +70,13 @@ export function ReportReviewItem({
     reset();
     setReason("");
     setPublishPublic(false);
-    setNotice(
+    onReviewed(
       res.data.ticket
         ? `Report approved and ticket ${res.data.ticket.id.slice(0, 8)} created${
             shouldPublish ? " (published to public map)." : " (kept private)."
           }`
         : `Report ${res.data.report.status}. No ticket created.`
     );
-    onReviewed();
   }
 
   return (
@@ -115,7 +111,6 @@ export function ReportReviewItem({
 
       {report.status === "pending" && (
         <div className="space-y-3 border-t border-border pt-3">
-          {notice && <Alert variant="success">{notice}</Alert>}
           {error && (
             <ApiErrorBanner error={error} context="Report review failed" />
           )}
@@ -185,7 +180,7 @@ export function ProofReviewForm({
   ticketId: string;
   canReview: boolean;
   proof: TicketDetail["proofs"][number];
-  onReviewed: () => void;
+  onReviewed: (message: string) => void;
 }) {
   const { getRequestId, reset } = useRequestId();
   const [reason, setReason] = useState("");
@@ -193,11 +188,9 @@ export function ProofReviewForm({
   const [error, setError] = useState<{ code: string; message: string } | null>(
     null
   );
-  const [notice, setNotice] = useState<string | null>(null);
 
   async function submitDecision(decision: "approve" | "reject") {
     setError(null);
-    setNotice(null);
     const sig = `proof-review:${ticketId}:${proof.id}:${decision}:${reason.trim()}`;
     const parsed = ProofReview.safeParse({
       request_id: getRequestId(sig),
@@ -224,10 +217,9 @@ export function ProofReviewForm({
     }
     reset();
     setReason("");
-    setNotice(
-      `Proof ${decision === "approve" ? "accepted" : "rejected"}; ticket status is now ${res.data.status}.`
+    onReviewed(
+      `Proof ${decision === "approve" ? "accepted" : "rejected"}. Ticket status is now ${res.data.status.replaceAll("_", " ")}.`
     );
-    onReviewed();
   }
 
   return (
@@ -258,7 +250,6 @@ export function ProofReviewForm({
 
       {canReview && proof.status === "pending" && (
         <div className="space-y-2 border-t border-border pt-3">
-          {notice && <Alert variant="success">{notice}</Alert>}
           {error && (
             <ApiErrorBanner error={error} context="Proof review failed" />
           )}
@@ -306,7 +297,7 @@ export function ReopenReviewForm({
   ticketId: string;
   canReview: boolean;
   request: TicketDetail["reopen_requests"][number];
-  onReviewed: () => void;
+  onReviewed: (message: string) => void;
 }) {
   const { getRequestId, reset } = useRequestId();
   const [reason, setReason] = useState("");
@@ -314,11 +305,9 @@ export function ReopenReviewForm({
   const [error, setError] = useState<{ code: string; message: string } | null>(
     null
   );
-  const [notice, setNotice] = useState<string | null>(null);
 
   async function submitDecision(decision: "approve" | "reject") {
     setError(null);
-    setNotice(null);
     const sig = `reopen-review:${ticketId}:${request.id}:${decision}:${reason.trim()}`;
     const parsed = ReopenReview.safeParse({
       request_id: getRequestId(sig),
@@ -345,10 +334,9 @@ export function ReopenReviewForm({
     }
     reset();
     setReason("");
-    setNotice(
-      `Reopen request ${decision === "approve" ? "approved" : "rejected"}; ticket status is now ${res.data.status}.`
+    onReviewed(
+      `Reopen request ${decision === "approve" ? "approved" : "rejected"}. Ticket status is now ${res.data.status.replaceAll("_", " ")}.`
     );
-    onReviewed();
   }
 
   return (
@@ -373,7 +361,6 @@ export function ReopenReviewForm({
 
       {canReview && request.status === "pending" && (
         <div className="space-y-2 border-t border-border pt-3">
-          {notice && <Alert variant="success">{notice}</Alert>}
           {error && (
             <ApiErrorBanner error={error} context="Reopen review failed" />
           )}

@@ -1,4 +1,4 @@
-# CivicShield v0.2
+# CivicShield v0.2.1
 
 CivicShield is a final-year project for reporting and tracking public infrastructure hazards, such as potholes, exposed wiring and damaged drains. It connects citizen submissions to an accountable repair workflow: a verifier reviews the report, the responsible department carries out the repair, and an independent verifier checks the repair evidence before closure.
 
@@ -9,8 +9,8 @@ CivicShield is a final-year project for reporting and tracking public infrastruc
 - Browse approved public hazards in Durgapur and Burdwan without signing in. Move the map or choose a city, filter by status or category and load more results.
 - Choose System, Light or Dark. Theme overrides persist across visits. The selected city follows the report sign-in flow in the same browser tab when session storage is available.
 - Sign in through Google to use protected workspaces. The project owner provisions authority roles. Public markers require explicit verifier approval and use generalized locations.
-- Citizen hazard reports with a photograph, category, description and GPS or manually selected location.
-- Independent report verification and rule-based assignment to departments.
+- Select the hazard with a map click, coordinates or GPS. Both report and repair forms prepare large JPEG, PNG and WebP photos for the 3 MiB upload limit.
+- Independent report, proof and reopening queues. Unrouted tickets show the original evidence before manual assignment.
 - Department work queues, status updates and repair evidence.
 - Configurable service-level deadlines, automatic escalation and supervisor oversight.
 - Citizen complaints, reopening requests and an auditable ticket history.

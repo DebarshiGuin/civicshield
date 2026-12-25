@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { MAX_IMAGE_BYTES, Upload, type Identity } from "@/lib/contracts";
 import { db, rpc } from "./db";
-import { ApiError, bounded } from "./http";
+import { ApiError, bounded, diagnostic } from "./http";
 import { sanitizeImage } from "./image";
 
 const bucket = "civicshield-media";
@@ -21,8 +21,8 @@ async function cleanup(subject: string, failed: string | null) {
     const deleted = await client.from("media").delete().eq("uploader_id", subject)
       .eq("retiring", true).in("id", rows.map(row => row.id));
     if (deleted.error) throw deleted.error;
-  } catch {
-    console.warn("Media cleanup deferred");
+  } catch (error) {
+    diagnostic("mediaCleanup",error);
   }
 }
 

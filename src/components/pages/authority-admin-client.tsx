@@ -695,7 +695,7 @@ function AdminContent(props: WorkspaceProps) {
                             key={selectedTicket.id}
                             ticket={selection.detail.ticket}
                             departments={catalog.departments}
-                            onAssigned={() => queue.completed("Assignment saved.")}
+                            onAssigned={queue.completed}
                           />
                         </>
                       ) : <p role="status">Assignment changed. Refresh the queue.</p>}
