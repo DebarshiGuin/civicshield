@@ -1,6 +1,6 @@
 # Backend audit and integration handoff
 
-Base [eb448405](https://github.com/DebarshiGuin/civicshield/tree/eb4484055b7666efbafa3b7b376aa0bd9d27e847) on v02/integration, draft PR #14. All original line numbers below refer to this base. Changes belong to v02/backend-audit. No hosted migration, flag change, or deployment is part of this work.
+Base [eb448405](https://github.com/DebarshiGuin/civicshield/tree/eb4484055b7666efbafa3b7b376aa0bd9d27e847) from [PR #14](https://github.com/DebarshiGuin/civicshield/pull/14). The line numbers describe that historical snapshot. For the current pilot and its activation checks, see [operations](DEPLOYMENT.md).
 
 ## Reporting diagnosis
 

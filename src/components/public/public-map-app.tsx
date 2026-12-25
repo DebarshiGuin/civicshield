@@ -26,6 +26,7 @@ import {
   STATUS_LABELS,
   formatAreaLabel,
 } from "@/lib/ui/format";
+import { cn } from "@/lib/utils";
 import { messages } from "@/lib/ui/messages";
 import { getReportingAvailability } from "@/lib/ui/reporting";
 import { writePreferredCity } from "@/lib/ui/theme";
@@ -469,7 +470,7 @@ export function PublicMapApp() {
       <Link
         href={reportHref}
         onClick={() => writePreferredCity(city)}
-        className={buttonVariants({ className: "w-full px-2" })}
+        className={cn(buttonVariants(), "w-full px-2 max-sm:gap-1.5")}
       >
         <Plus className="size-4" aria-hidden="true" />
         {reporting.label}

@@ -1,6 +1,6 @@
 # v0.2 verification
 
-CI checks pushes and pull requests targeting `main` or `v02/**`. For a push already covered by an open PR at that SHA, only the PR runs the full suites. If the PR lookup fails the push runs both jobs.
+CI runs the app and database jobs on pushes to `main` and on pull requests targeting `main`. A topic branch with an open pull request triggers only the pull request run.
 
 Use Node 24. Follow [CI](../.github/workflows/ci.yml) on a clean, disposable local Supabase stack. Commands below assume no previous project data. Never use production credentials, traces or real incident photographs.
 

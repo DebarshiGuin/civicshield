@@ -472,6 +472,10 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
       await page.emulateMedia({ colorScheme: "light" });
       await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", "none");
       if (vp.width < 1024) {
+        const report = page.getByRole("link", { name: "Report a hazard" });
+        await expect(report).toBeVisible();
+        // At the default font size both mobile actions should occupy a single row.
+        expect(await report.evaluate(el => el.getBoundingClientRect().height), vp.name).toBeLessThanOrEqual(48);
         await page.getByRole("button", { name: /Hazards \(/ }).click();
         await expect(
           page.getByRole("list", { name: "Visible hazards" })

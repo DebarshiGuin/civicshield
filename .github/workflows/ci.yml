@@ -1,39 +1,16 @@
 name: CivicShield CI
 on:
   push:
-    branches: [main, "v02/**"]
+    branches: [main]
   pull_request:
-    branches: [main, "v02/**"]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  select:
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    outputs:
-      run: ${{ steps.scope.outputs.run }}
-    steps:
-      - id: scope
-        name: Prefer the PR check when the same push has an open PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          run=true
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == v02/* ]]; then
-            if count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
-                -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" \
-                | jq --arg sha "$GITHUB_SHA" '[.[] | select(.head.sha == $sha) | select(.base.ref | test("^(main$|v02/)"))] | length'); then
-              if [[ "$count" -gt 0 ]]; then run=false; fi
-            fi
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
   app:
-    needs: select
-    if: needs.select.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -47,8 +24,6 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:e2e
   database:
-    needs: select
-    if: needs.select.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
