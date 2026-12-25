@@ -19,7 +19,7 @@ const routes = {
   proofReview: ["proofReview", ProofReview, Ticket],
   complaint: ["complaint", CitizenAction, UploadResult],
   reopen: ["reopen", CitizenAction, UploadResult],
-  reopenReview: ["proofReview", ReopenReview, Ticket],
+  reopenReview: ["reopenReview", ReopenReview, Ticket],
   departments: ["catalogEdit", DepartmentUpsert, Department],
   rules: ["catalogEdit", RoutingUpsert, RoutingRule],
   deadlines: ["catalogEdit", DeadlineInput, Deadline],

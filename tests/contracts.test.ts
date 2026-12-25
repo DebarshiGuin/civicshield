@@ -1,8 +1,8 @@
 import { describe,expect,it } from "vitest";
-import { CreateReport,Location,DeadlineInput,Login } from "@/lib/contracts";
+import { CreateReport,Location,DeadlineInput } from "@/lib/contracts";
 import { allowed,transitions } from "@/lib/contracts/permissions";
-import { issueToken,verifyToken,TTL } from "@/lib/server/token";
-const id="20000000-0000-4000-8000-000000000001", key="test-only-long-secret-12345678901234567890";
+import { safeNext,matchesRole } from "@/lib/contracts/destination";
+const id="20000000-0000-4000-8000-000000000001";
 describe("contracts",()=>{
  it("requires GPS accuracy and accepts a manual pin",()=>{
   expect(Location.safeParse({latitude:23,longitude:87,source:"gps",accuracy_m:null}).success).toBe(false);
@@ -11,7 +11,7 @@ describe("contracts",()=>{
  });
  it("rejects missing photo and client role",()=>{
   expect(CreateReport.safeParse({request_id:id,city:"durgapur",ward:"demo-1",category:"pothole",description:"large hole",location:{latitude:23,longitude:87,source:"manual",accuracy_m:null}}).success).toBe(false);
-  expect(Login.safeParse({handle:"citizen",secret:"example",role:"admin"}).success).toBe(false);
+  expect(CreateReport.safeParse({request_id:id,photo_id:id,city:"durgapur",ward:"unmapped",category:"drain",description:"Clogged",location:{latitude:23,longitude:87,source:"manual",accuracy_m:null},role:"admin"}).success).toBe(false);
  });
  it("validates deadlines",()=>expect(DeadlineInput.safeParse({priority:"medium",ack_hours:48,resolve_hours:24}).success).toBe(false));
  it("separates roles and closure",()=>{
@@ -20,18 +20,12 @@ describe("contracts",()=>{
   expect(transitions.acceptProof.from).toEqual(["proof_pending"]);
  });
 });
-describe("session signing",()=>{
- it("validates authentic token and rejects tampering, wrong key, expiry and future issue",()=>{
-  const token=issueToken(id,key,100);
-  expect(verifyToken(token,key,100)?.sub).toBe(id);
-  expect(verifyToken(token+"x",key,100)).toBeNull();
-  expect(verifyToken(token,"wrong",100)).toBeNull();
-  expect(verifyToken(token,key,100+TTL)).toBeNull();
-  expect(verifyToken(token,key,99)).toBeNull();
- });
+it.each(["//example.org","https://example.org","/citizen/../admin","/authority/admin?next=/","/citizen%2freport","/login","/citizen/report#x","/citizen/\\x","/citizen/","/authority/admin\n"])("rejects unsafe destination %s", path=>{
+ expect(safeNext(path)).toBe(false);
 });
-it("validates seeded UI fixtures against shared contracts",async()=>{
- const {demoDetail,unavailable}=await import("@/fixtures/demo");
- expect(demoDetail.ticket.status).toBe("assigned");
- expect("error" in unavailable).toBe(true);
+it("scopes destinations by current role",()=>{
+ expect(safeNext("/citizen/report")).toBe(true);
+ expect(matchesRole("citizen","/authority")).toBe(false);
+ expect(matchesRole("staff","/authority/staff")).toBe(true);
+ expect(matchesRole("staff","/authority/admin")).toBe(false);
 });

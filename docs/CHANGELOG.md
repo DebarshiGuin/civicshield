@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 — Academic pilot
+
+- Full-width shared navigation, neutral light and dark themes, accessible mobile dialogs and a map-first split view.
+- Searchable routing rules, shared queue controls, side-by-side pin and photo entry, and clearer ticket timelines.
+- Owner activation checks for both AMRUT city boundaries, the 78 wards, 312 routes and the latest scheduler receipt.
+
+- Public city map with category and status filters, generalized coordinates and explicit publication.
+- Google PKCE sessions, audited account provisioning and protected citizen and authority routes.
+- Private image normalization, server-side geographic checks, manual routing fallback and paginated queues.
+- Preserved ticket milestones and audit history. See [cutover prerequisites](V02_BACKEND.md).
+
 ## 0.1.0 — Academic prototype (21–22 December 2026)
 
 ### Foundation

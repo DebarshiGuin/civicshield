@@ -1,64 +1,78 @@
 "use client";
 
-import React, { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { ShieldCheck, Menu, X, LogOut, LogIn } from "lucide-react";
+import { usePathname } from "next/navigation";
+import {
+  CircleUserRound,
+  ClipboardList,
+  LayoutDashboard,
+  LogOut,
+  Map,
+  Menu,
+  PauseCircle,
+  Plus,
+  X,
+} from "lucide-react";
 import type { Identity } from "@/lib/contracts";
-import { ROLE_LABELS, ROLE_ROUTES, withPreview } from "@/lib/ui/format";
+import { messages } from "@/lib/ui/messages";
+import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
+import { writePreferredCity } from "@/lib/ui/theme";
+import type { ReportingAvailability } from "@/lib/ui/reporting";
+import { BrandMark } from "@/components/shared/brand-mark";
+import { ThemeSelector } from "@/components/shared/theme-selector";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-interface NavItem {
-  href: string;
-  label: string;
-}
-
-function getNavItems(identity: Identity | null, preview: boolean): NavItem[] {
-  if (preview) {
-    return [
-      { href: withPreview("/citizen", true), label: "Citizen" },
-      { href: withPreview("/citizen/report", true), label: "Report" },
-      { href: withPreview("/verifier", true), label: "Verifier" },
-      { href: withPreview("/staff", true), label: "Staff" },
-      { href: withPreview("/supervisor", true), label: "Supervisor" },
-      { href: withPreview("/admin", true), label: "Admin" },
-    ];
-  }
-  if (!identity) {
-    return [{ href: "/", label: "Overview" }];
-  }
-  if (identity.role === "citizen") {
-    return [
-      { href: "/citizen", label: "My Reports & Tickets" },
-      { href: "/citizen/report", label: "Report Hazard" },
-    ];
-  }
-  return [
-    { href: ROLE_ROUTES[identity.role], label: `${ROLE_LABELS[identity.role]} Workspace` },
-  ];
-}
-
 export function Navigation({
   identity,
-  preview,
   onLogout,
+  reportState,
+  selectedCity,
+  authority = false,
 }: {
   identity: Identity | null;
-  preview: boolean;
   onLogout?: () => void;
+  reportState?: ReportingAvailability;
+  selectedCity?: "durgapur" | "bardhaman";
+  authority?: boolean;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const [loggingOut, setLoggingOut] = useState(false);
-  const items = getNavItems(identity, preview);
+  const [open, setOpen] = useState(false);
+  const { app } = messages;
+  const citizen = identity?.role === "citizen";
+  const links: { href: string; label: string; icon: typeof Map }[] = [
+    { href: "/", label: app.mapView, icon: Map },
+  ];
+  if (identity) {
+    links.push({
+      href: ROLE_ROUTES[identity.role],
+      label: citizen
+        ? app.myReports
+        : ROLE_LABELS[identity.role] + " workspace",
+      icon: citizen ? ClipboardList : LayoutDashboard,
+    });
+  }
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const dismiss = () => {
+      if (desktop.matches) dialog.current?.close();
+    };
+    desktop.addEventListener("change", dismiss);
+    return () => desktop.removeEventListener("change", dismiss);
+  }, []);
+
+  function dismiss() {
+    dialog.current?.close();
+  }
 
   async function handleLogout() {
-    if (!onLogout) {
-      router.push("/login");
-      return;
-    }
+    if (!onLogout || loggingOut) return;
+    dismiss();
     setLoggingOut(true);
     try {
       await onLogout();
@@ -67,167 +81,191 @@ export function Navigation({
     }
   }
 
+  const navigation = (mobile: boolean) => (
+    <nav
+      aria-label={mobile ? "Mobile navigation" : "Primary navigation"}
+      className={
+        mobile ? "grid gap-1" : "hidden h-full items-stretch gap-5 lg:flex"
+      }
+    >
+      {links.map(({ href, label, icon: Icon }) => {
+        const active =
+          pathname === href ||
+          (href === "/citizen" && pathname.startsWith("/citizen/tickets/"));
+        return (
+          <Link
+            key={href}
+            href={href}
+            onClick={dismiss}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-2 text-sm font-medium transition-colors",
+              mobile ? "rounded-md px-3 py-3" : "border-b-2 px-1 pt-0.5",
+              active
+                ? mobile
+                  ? "bg-selected-bg text-primary"
+                  : "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-heading",
+            )}
+          >
+            <Icon className="size-4" aria-hidden="true" />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
+  const reportHref = citizen
+    ? "/citizen/report" + (selectedCity ? "?city=" + selectedCity : "")
+    : "/login?next=%2Fcitizen%2Freport";
+  const reporting =
+    !authority &&
+    (citizen || !identity) &&
+    pathname !== "/login" &&
+    pathname !== "/citizen/report" &&
+    (reportState && !reportState.canReport ? (
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled
+        title={reportState.reason ?? undefined}
+        aria-label={[reportState.label, reportState.reason]
+          .filter(Boolean)
+          .join(". ")}
+      >
+        <PauseCircle className="size-4" aria-hidden="true" />
+        {reportState.label}
+      </Button>
+    ) : (
+      <Link
+        href={reportHref}
+        onClick={() => {
+          if (selectedCity) writePreferredCity(selectedCity);
+          dismiss();
+        }}
+        className={buttonVariants({ size: "sm" })}
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        {app.reportHazard}
+      </Link>
+    ));
+
+  const account = identity ? (
+    <div className="flex min-w-0 items-center justify-between gap-3">
+      <span
+        className="flex min-w-0 items-center gap-2 text-sm font-medium"
+        title={identity.name}
+      >
+        <CircleUserRound
+          className="size-5 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <span className="max-w-32 truncate">
+          {identity.name || ROLE_LABELS[identity.role]}
+        </span>
+      </span>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={handleLogout}
+        disabled={loggingOut}
+        title={app.signOut}
+        aria-label={loggingOut ? "Signing out…" : app.signOut}
+      >
+        <LogOut className="size-4" aria-hidden="true" />
+      </Button>
+    </div>
+  ) : (
+    !authority &&
+    pathname !== "/login" && (
+      <Link
+        href="/login"
+        onClick={dismiss}
+        className={buttonVariants({ variant: "outline", size: "sm" })}
+      >
+        {app.signIn}
+      </Link>
+    )
+  );
+
   return (
-    <header className="border-b border-border bg-surface/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 font-semibold tracking-tight text-foreground"
-        >
-          <ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />
-          <span>CivicShield</span>
-          <span className="hidden rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground sm:inline">
-            Academic Demo
+    <header className="relative z-30 shrink-0 border-b border-border bg-surface">
+      <div className="flex h-16 items-center gap-2 px-3 sm:px-5 lg:gap-7 lg:px-6 2xl:px-8">
+        <Link href="/" className="flex min-w-0 items-center gap-2 text-heading">
+          <BrandMark className="size-8 sm:size-9" />
+          <span className="min-w-0">
+            <span className="block truncate text-[17px] font-bold leading-5 tracking-tight">
+              {app.name}
+            </span>
+            <span className="mt-0.5 hidden text-[11px] leading-4 text-muted-foreground sm:block lg:hidden xl:block">
+              {app.disclaimerShort}
+            </span>
           </span>
         </Link>
-
-        <nav
-          aria-label="Primary navigation"
-          className="hidden items-center gap-1 lg:flex"
-        >
-          {items.map((item) => {
-            const baseHref = item.href.split("?")[0];
-            const active = pathname === baseHref;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-                )}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="hidden items-center gap-3 lg:flex">
-          {identity ? (
-            <>
-              <div className="text-right text-xs leading-tight">
-                <p className="font-medium text-foreground">{identity.name}</p>
-                <p className="text-muted-foreground">
-                  {ROLE_LABELS[identity.role]} · @{identity.handle}
-                </p>
-              </div>
-              {preview ? (
-                <Link
-                  href="/login"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  Exit preview
-                </Link>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleLogout}
-                  disabled={loggingOut}
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  {loggingOut ? "Signing out…" : "Sign out"}
-                </Button>
-              )}
-            </>
-          ) : (
-            <Link
-              href="/login"
-              className={buttonVariants({ size: "sm" })}
-            >
-              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-              Sign in
-            </Link>
-          )}
-        </div>
-
-        <button
-          type="button"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground lg:hidden cursor-pointer"
-          aria-expanded={open}
-          aria-label={open ? "Close menu" : "Open menu"}
-          onClick={() => setOpen((prev) => !prev)}
-        >
-          {open ? (
-            <X className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Menu className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
-      </div>
-
-      {open && (
-        <nav
-          aria-label="Mobile navigation"
-          className="max-h-[65dvh] overflow-y-auto border-t border-border bg-surface px-4 py-3 lg:hidden"
-        >
-          <div className="flex flex-col gap-1">
-            {items.map((item) => {
-              const baseHref = item.href.split("?")[0];
-              const active = pathname === baseHref;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "rounded-md px-3 py-2 text-sm font-medium",
-                    active
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:bg-muted"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-          <div className="mt-3 border-t border-border pt-3">
-            {identity ? (
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs">
-                  <p className="font-medium text-foreground">{identity.name}</p>
-                  <p className="text-muted-foreground">
-                    {ROLE_LABELS[identity.role]} · @{identity.handle}
-                  </p>
-                </div>
-                {preview ? (
-                  <Link
-                    href="/login"
-                    onClick={() => setOpen(false)}
-                    className={buttonVariants({ variant: "outline", size: "sm" })}
-                  >
-                    Exit preview
-                  </Link>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleLogout}
-                    disabled={loggingOut}
-                  >
-                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                    Sign out
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <Link
-                href="/login"
-                onClick={() => setOpen(false)}
-                className={cn(buttonVariants({ size: "sm" }), "w-full")}
-              >
-                Sign in
-              </Link>
+        {navigation(false)}
+        <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-4">
+          <ThemeSelector />
+          <div className="hidden items-center gap-3 lg:flex">
+            {reporting}
+            {account && (
+              <div className="border-l border-border pl-3">{account}</div>
             )}
           </div>
-        </nav>
-      )}
+          <Button
+            ref={opener}
+            size="icon"
+            variant="ghost"
+            className="lg:hidden"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            aria-label={authority ? "Open authority navigation" : "Open menu"}
+            onClick={() => {
+              setOpen(true);
+              dialog.current?.showModal();
+            }}
+          >
+            <Menu className="size-5" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+
+      <dialog
+        ref={dialog}
+        aria-label={authority ? "Authority navigation menu" : "Navigation menu"}
+        className="m-0 ml-auto h-dvh max-h-dvh w-80 max-w-[92vw] bg-surface text-foreground backdrop:bg-black/45"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dismiss();
+        }}
+        onClose={() => {
+          setOpen(false);
+          opener.current?.focus({ preventScroll: true });
+        }}
+      >
+        <div className="flex min-h-full flex-col gap-4 px-4 pb-5">
+          <div className="flex h-16 items-center justify-between border-b border-border">
+            <span className="font-semibold">
+              {authority ? "Authority navigation" : "Menu"}
+            </span>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={dismiss}
+              aria-label="Close navigation drawer"
+            >
+              <X className="size-5" aria-hidden="true" />
+            </Button>
+          </div>
+          {navigation(true)}
+          {reporting}
+          <div className="mt-auto grid gap-4 border-t border-border pt-4">
+            {account}
+            <p className="text-xs text-muted-foreground">
+              {app.disclaimerShort}
+            </p>
+          </div>
+        </div>
+      </dialog>
     </header>
   );
 }

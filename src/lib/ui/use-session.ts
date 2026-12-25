@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Identity, Role, Result } from "@/lib/contracts";
+import type { Identity, Result } from "@/lib/contracts";
 import { safeApi, sessionExpired } from "@/lib/ui/api";
-import { uiIdentities } from "@/fixtures/ui";
 
 const channelName = "civicshield-session";
 
@@ -14,7 +13,7 @@ export function notifySessionChange() {
   channel.close();
 }
 
-export function useSession(preview: boolean, role: Role) {
+export function useSession() {
   const [session, setSession] = useState<Result<Identity> | null>(null);
   const [revision, setRevision] = useState(0);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -22,13 +21,12 @@ export function useSession(preview: boolean, role: Role) {
   function refresh() {
     setSession(null);
     setLogoutError(null);
-    setRevision(n => n + 1);
+    setRevision((n) => n + 1);
   }
 
   useEffect(() => {
-    if (preview) return;
     let active = true;
-    safeApi<Identity>("me").then(result => {
+    safeApi<Identity>("me").then((result) => {
       if (active) setSession(result);
     });
     const expire = (event: Event) => {
@@ -38,7 +36,10 @@ export function useSession(preview: boolean, role: Role) {
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) refresh();
     };
-    const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(channelName);
+    const channel =
+      typeof BroadcastChannel === "undefined"
+        ? null
+        : new BroadcastChannel(channelName);
     if (channel) channel.onmessage = refresh;
     window.addEventListener(sessionExpired, expire);
     window.addEventListener("pageshow", restore);
@@ -48,24 +49,28 @@ export function useSession(preview: boolean, role: Role) {
       window.removeEventListener(sessionExpired, expire);
       window.removeEventListener("pageshow", restore);
     };
-  }, [preview, revision]);
+  }, [revision]);
 
   async function logout() {
-    if (preview) return;
     setLogoutError(null);
-    const res = await safeApi<{ signedOut: true }>("session", { method: "DELETE" });
+    const res = await safeApi<{ signedOut: true }>("session", {
+      method: "DELETE",
+    });
     if ("error" in res) {
       setLogoutError(`${res.error.code}: ${res.error.message}`);
-      return;
+      return false;
     }
     notifySessionChange();
     window.location.replace("/login");
+    return true;
   }
 
   return {
-    identity: preview ? uiIdentities[role] : session && "data" in session ? session.data : null,
-    loading: !preview && !session,
+    identity: session && "data" in session ? session.data : null,
+    loading: !session,
     error: session && "error" in session ? session.error : null,
-    refresh, logout, logoutError,
+    refresh,
+    logout,
+    logoutError,
   };
 }

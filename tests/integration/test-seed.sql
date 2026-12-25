@@ -1,4 +1,4 @@
--- Isolated synthetic demo only. Never mix with live records or overwrite an earlier run.
+-- Disposable local automated tests only. Never mix with live records or overwrite an earlier run.
 begin;
 do $seed$
 declare
@@ -23,7 +23,7 @@ begin
     raise exception 'Unrecognized or incomplete demo seed. Stop and inspect.';
   end if;
 
-  foreach tbl in array array['departments','routing_rules','deadline_rules','media','reports',
+  foreach tbl in array array['departments','routing_rules','media','reports',
       'hazards','tickets','proofs','ticket_events','escalations','complaints','reopen_requests',
       'operation_receipts'] loop
     execute format('select exists (select from public.%I)',tbl) into occupied;
@@ -35,6 +35,7 @@ begin
 
 insert into public.departments(id,name) values
  ('10000000-0000-4000-8000-000000000001','Demo Roads'),('10000000-0000-4000-8000-000000000002','Demo Drainage'),('10000000-0000-4000-8000-000000000003','Demo Electrical');
+alter table public.demo_identities alter column active set default false;
 insert into public.demo_identities(id,handle,name,role,department_id) values
  ('20000000-0000-4000-8000-000000000001','citizen','Demo Citizen','citizen',null),
  ('20000000-0000-4000-8000-000000000002','citizen2','Other Demo Citizen','citizen',null),
@@ -43,10 +44,16 @@ insert into public.demo_identities(id,handle,name,role,department_id) values
  ('20000000-0000-4000-8000-000000000005','drainage','Demo Drainage Staff','staff','10000000-0000-4000-8000-000000000002'),
  ('20000000-0000-4000-8000-000000000006','supervisor','Demo Supervisor','supervisor',null),
  ('20000000-0000-4000-8000-000000000007','admin','Demo Admin','admin',null);
+alter table public.demo_identities alter column active set default true;
+update civic_private.areas set enabled=true,provenance='Test only',approved_by='CI',approved_at=now(),
+ boundary=extensions.st_multi(extensions.st_makeenvelope(87.2,23.4,87.4,23.6,4326)) where city='durgapur';
+insert into civic_private.wards values
+ ('durgapur','demo-1',extensions.st_multi(extensions.st_makeenvelope(87.3,23.51,87.32,23.53,4326)),'Test only'),
+ ('durgapur','inactive',extensions.st_multi(extensions.st_makeenvelope(87.3,23.54,87.32,23.56,4326)),'Test only');
 insert into public.routing_rules(city,ward,category,department_id)
 select city, 'demo-1', category, department_id from (values ('durgapur'::public.city),('bardhaman'::public.city)) c(city)
 cross join (values ('pothole'::public.category,'10000000-0000-4000-8000-000000000001'::uuid),('manhole','10000000-0000-4000-8000-000000000002'),('drain','10000000-0000-4000-8000-000000000002'),('wiring','10000000-0000-4000-8000-000000000003')) r(category,department_id);
-insert into public.deadline_rules values ('low',48,336),('medium',24,168),('high',4,24);
+
 -- Seeded historical overdue case has no photo. Clearly labeled fixture; live submissions must have real media.
 insert into public.reports(id,citizen_id,request_id,city,ward,category,description,latitude,longitude,source,status,reviewed_by,review_reason,reviewed_at,created_at) values
  ('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','durgapur','demo-1','pothole','Synthetic overdue example (no photo).',23.52,87.31,'manual','approved','20000000-0000-4000-8000-000000000003','Demo seed',now()-interval '8 days',now()-interval '9 days');

@@ -1,5 +1,4 @@
 import {
-  Id,
   Catalog,
   Identity,
   Report,
@@ -7,9 +6,9 @@ import {
   TicketDetail,
   type Role,
 } from "@/lib/contracts";
-import { demoDetail, demoIdentity, demoReport, demoTicket } from "@/fixtures/demo";
+import { demoDetail, demoIdentity, demoReport, demoTicket } from "./demo";
 
-export const PREVIEW_BANNER_TEXT = "Synthetic UI preview — no persistence";
+
 
 const DEPTS = {
   roads: "10000000-0000-4000-8000-000000000001",
@@ -402,6 +401,49 @@ export const uiTicketDetails: Record<string, TicketDetail> = {
   }),
 };
 
-export function getPreviewDetail(ticketId: string): TicketDetail | null {
-  return Id.safeParse(ticketId).success ? uiTicketDetails[ticketId] ?? null : null;
-}
+export const sampleServiceAreas = [
+  {
+    slug: "durgapur" as const,
+    label: "Durgapur",
+    center: { latitude: 23.5204, longitude: 87.3119 },
+    bounds: [87.2, 23.45, 87.45, 23.62] as [number, number, number, number],
+    reporting_enabled: true,
+  },
+  {
+    slug: "bardhaman" as const,
+    label: "Bardhaman (Burdwan)",
+    center: { latitude: 23.2324, longitude: 87.8615 },
+    bounds: [87.78, 23.16, 87.95, 23.3] as [number, number, number, number],
+    reporting_enabled: true,
+  },
+];
+
+export const samplePublicHazards = [
+  {
+    id: "40000000-0000-4000-8000-000000000001",
+    city: "durgapur" as const,
+    category: "pothole" as const,
+    status: "assigned" as const,
+    latitude: 23.521,
+    longitude: 87.313,
+    created_at: "2026-12-20T09:00:00Z",
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000002",
+    city: "durgapur" as const,
+    category: "drain" as const,
+    status: "in_progress" as const,
+    latitude: 23.525,
+    longitude: 87.318,
+    created_at: "2026-12-19T08:00:00Z",
+  },
+  {
+    id: "40000000-0000-4000-8000-000000000003",
+    city: "bardhaman" as const,
+    category: "wiring" as const,
+    status: "closed" as const,
+    latitude: 23.233,
+    longitude: 87.862,
+    created_at: "2026-12-18T10:00:00Z",
+  },
+];

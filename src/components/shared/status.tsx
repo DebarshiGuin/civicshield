@@ -1,14 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, Copy, AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Check, Copy, Loader2 } from "lucide-react";
 import type { ErrorCode, TicketStatus } from "@/lib/contracts";
 import {
   REPORT_STATUS_LABELS,
   STATUS_LABELS,
-  shortId,
   formatTimestamp,
   formatUtc,
+  shortId,
 } from "@/lib/ui/format";
 import { Badge } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
@@ -20,13 +20,9 @@ export function TicketStatusBadge({ status }: { status: TicketStatus }) {
       ? "success"
       : status === "proof_pending"
         ? "purple"
-        : status === "in_progress"
-          ? "info"
-          : status === "acknowledged"
+        : status === "in_progress" || status === "acknowledged" || status === "assigned"
             ? "info"
-            : status === "assigned"
-              ? "neutral"
-              : "warning";
+            : "warning";
   return <Badge variant={variant}>{STATUS_LABELS[status]}</Badge>;
 }
 
@@ -54,9 +50,17 @@ export function EscalationBadge({ escalated }: { escalated: boolean }) {
   );
 }
 
-export function PriorityBadge({ priority }: { priority: "low" | "medium" | "high" }) {
+export function PriorityBadge({
+  priority,
+}: {
+  priority: "low" | "medium" | "high";
+}) {
   const variant =
-    priority === "high" ? "danger" : priority === "medium" ? "warning" : "neutral";
+    priority === "high"
+      ? "danger"
+      : priority === "medium"
+        ? "warning"
+        : "neutral";
   return <Badge variant={variant}>{priority.toUpperCase()}</Badge>;
 }
 
@@ -79,12 +83,12 @@ export function CopyId({ id, label = "ID" }: { id: string; label?: string }) {
       <button
         type="button"
         onClick={handleCopy}
-        className="inline-flex h-5 w-5 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+        className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
         aria-label={copied ? `Copied ${label}` : `Copy full ${label} ${id}`}
         title={copied ? "Copied" : `Copy full ${label}`}
       >
         {copied ? (
-          <Check className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+          <Check className="h-3 w-3 text-success" aria-hidden="true" />
         ) : (
           <Copy className="h-3 w-3" aria-hidden="true" />
         )}
@@ -93,43 +97,6 @@ export function CopyId({ id, label = "ID" }: { id: string; label?: string }) {
         {copied ? `Copied full ${label}` : ""}
       </span>
     </span>
-  );
-}
-
-export function StatGrid({
-  items,
-}: {
-  items: { label: string; value: number | string; tone?: "default" | "danger" | "warning" | "success" }[];
-}) {
-  return (
-    <dl
-      className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-      aria-label="Summary counts"
-    >
-      {items.map((item) => {
-        const valueClass =
-          item.tone === "danger"
-            ? "text-danger"
-            : item.tone === "warning"
-              ? "text-warning"
-              : item.tone === "success"
-                ? "text-emerald-700"
-                : "text-foreground";
-        return (
-          <div
-            key={item.label}
-            className="rounded-lg border border-border bg-surface px-3.5 py-3 shadow-xs"
-          >
-            <dt className="text-xs font-medium text-muted-foreground truncate">
-              {item.label}
-            </dt>
-            <dd className={`mt-1 text-xl font-semibold tabular-nums ${valueClass}`}>
-              {item.value}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
   );
 }
 
@@ -153,14 +120,17 @@ export function TimestampText({
   );
 }
 
-export function LoadingState({ label = "Loading data…" }: { label?: string }) {
+export function LoadingState({ label = "Loading…" }: { label?: string }) {
   return (
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center gap-2.5 rounded-md border border-border bg-surface px-4 py-6 text-sm text-muted-foreground"
+      className="flex items-center gap-2.5 px-4 py-6 text-sm text-muted-foreground"
     >
-      <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+      <Loader2
+        className="h-4 w-4 animate-spin text-primary shrink-0"
+        aria-hidden="true"
+      />
       <span>{label}</span>
     </div>
   );
@@ -176,9 +146,9 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-border bg-surface px-6 py-8 text-center">
+    <div className="px-5 py-10 text-center">
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-      <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
+      <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
         {description}
       </p>
       {action && <div className="mt-4">{action}</div>}
@@ -195,21 +165,12 @@ export function ApiErrorBanner({
   onRetry?: () => void;
   context?: string;
 }) {
-  const isPending = error.code === "NOT_IMPLEMENTED";
-  const title = isPending
-    ? `Pending backend endpoint (HTTP 501 · ${error.code})`
-    : context
-      ? `${context} (${error.code})`
-      : `Request error (${error.code})`;
-
+  const title = context
+    ? `${context} (${error.code})`
+    : `Request failed (${error.code})`;
   return (
-    <Alert variant={isPending ? "warning" : "error"} title={title}>
+    <Alert variant="error" title={title}>
       <p>{error.message}</p>
-      {isPending && (
-        <p className="mt-1 text-xs opacity-90">
-          This action is not implemented on this server. No changes were saved.
-        </p>
-      )}
       {onRetry && (
         <div className="mt-2">
           <Button variant="outline" size="sm" onClick={onRetry}>

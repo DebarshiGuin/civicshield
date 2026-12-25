@@ -1,44 +1,58 @@
 // Only runs against the disposable, seeded local Supabase stack. No hosted keys.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as wait } from "node:timers/promises";
 import { checkCron } from "./cron.mjs";
-import { createClient } from "@supabase/supabase-js";
+import sharp from "sharp";
+import { prepare, session, database, local, sql } from "./test-auth.mjs";
 import { request } from "@playwright/test";
 
-const local = JSON.parse(execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8" }));
-assert.match(local.API_URL, /^http:\/\/(127\.0\.0\.1|localhost):54321\/?$/);
-assert.ok(local.SERVICE_ROLE_KEY);
-const origin = "http://127.0.0.1:3122";
-const secret = randomUUID();
+if (process.argv[2] === "--prepare") {
+  await prepare();
+  process.exit(0);
+}
+const origin = "http://localhost:3122";
+
 const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3122"], {
   stdio: "inherit",
-  env: { ...process.env, APP_ORIGIN: origin, DEMO_ENABLED: "true", SESSION_SECRET: randomUUID(),
-    DEMO_ACCESS_SECRET: secret, SUPABASE_URL: local.API_URL, SUPABASE_SECRET_KEY: local.SERVICE_ROLE_KEY },
+  env: { ...process.env, APP_ORIGIN: origin, PUBLIC_API_SECRET: (randomUUID()+randomUUID()).replaceAll("-",""),
+    SUPABASE_PUBLISHABLE_KEY: local.ANON_KEY, SUPABASE_URL: local.API_URL, SUPABASE_SECRET_KEY: local.SERVICE_ROLE_KEY },
 });
 const clients = [];
 let checks = 0;
-async function client() {
-  const ctx = await request.newContext({ baseURL: origin, extraHTTPHeaders: { origin } });
+async function client(storageState) {
+  const ctx = await request.newContext({ baseURL: origin, storageState, extraHTTPHeaders: { origin } });
   clients.push(ctx);
-  return async (path, status = 200, options = {}) => {
+  const call = async (path, status = 200, options = {}) => {
     const response = await ctx.fetch("/api/" + path, options);
+    call.error = undefined;
+    call.cursor = response.headers()["x-next-cursor"];
     const body = await response.json();
     assert.equal(response.status(), status, `${path} expected ${status}, got ${response.status()} ${body.error?.message ?? ""}`);
     assert.equal(response.headers()["cache-control"], "no-store");
-    if (status >= 400) assert.ok(body.error?.code);
+    if (status >= 400) { assert.ok(body.error?.code); call.error = body.error; }
     else assert.ok(body.data);
     checks++;
     return body.data;
   };
+  call.ctx = ctx;
+  return call;
 }
 const post = data => ({ method: "POST", data });
 async function login(handle) {
-  const call = await client();
-  const identity = await call("session", 200, post({ handle, secret }));
-  assert.equal((await call("me")).id, identity.id);
+  const auth = await session(handle);
+  let call = await client(auth.state);
+  if (handle === "newcomer") await call("me",401);
+  auth.simulateGoogle();
+  if (handle === "newcomer") {
+    await auth.refresh();
+    call = await client(auth.state);
+  }
+  call.uid = auth.uid;
+  const identity = await call("me");
+  assert.equal(identity.role,({roads:"staff",drainage:"staff",citizen2:"citizen",newcomer:"citizen"})[handle] ?? handle);
   return call;
 }
 
@@ -50,15 +64,52 @@ try {
   }
   const guest = await client();
   await guest("me", 401);
-  await guest("session", 403, { ...post({}), headers: { origin: "https://unrelated.invalid" } });
-  await guest("session", 413, post({ handle: "citizen", secret: "x".repeat(17000) }));
+  assert.equal((await guest.ctx.post("/api/session",{data:{}})).status(),405);
+  await guest("me",401,{headers:{cookie:"civicshield_session=legacy"}});
+  await guest("session",403,{method:"DELETE",headers:{origin:"https://unrelated.invalid"}});
+  await guest("auth/google?next=//example.com",400);
+  await guest("auth/google?next=/citizen/report",403,{headers:{origin:"https://unrelated.invalid"}});
+  await guest("auth/google?next=/authority/admin&next=/",400);
+  await guest("auth/callback?flow=wrong&code=fake",400);
+  const begin = await guest.ctx.get("/api/auth/google?next=/citizen/report",{maxRedirects:0});
+  assert.equal(begin.status(),303);
+  const authURL = new URL(begin.headers().location);
+  assert.equal(authURL.origin,new URL(local.API_URL).origin);
+  assert.ok(authURL.searchParams.has("code_challenge"));
+  const callback = new URL(authURL.searchParams.get("redirect_to"));
+  assert.equal(callback.origin,origin);
+  assert.ok(callback.searchParams.has("flow"));
+  const cancel = await guest.ctx.get(callback.href+"&error=access_denied",{maxRedirects:0});
+  assert.equal(new URL(cancel.headers().location,origin).href,origin+"/login?error=cancelled&next=%2Fcitizen%2Freport");
+  await guest("auth/callback"+callback.search+"&code=fake",400);
+  for (const role of ["staff","admin","supervisor","verifier"]) {
+    const old = await guest.ctx.get("/"+role+"?preview=1",{maxRedirects:0});
+    assert.equal(new URL(old.headers().location,origin).href,origin+"/authority/"+role);
+    const current = await guest.ctx.get("/authority/"+role+"?preview=1",{maxRedirects:0});
+    assert.equal(new URL(current.headers().location,origin).pathname,"/login");
+  }
+  const newcomer = await login("newcomer");
+  assert.deepEqual(await newcomer("reports"),[]);
+  const areas = await guest("public/service-areas");
+  const burdwan = areas.find(a=>a.slug==="bardhaman");
+  assert.equal(burdwan.reporting_enabled,false);
+  assert.equal(burdwan.label,"Burdwan");
+  assert.equal(areas.find(a=>a.slug==="durgapur").reporting_enabled,true);
+  const map = "public/hazards?city=durgapur&bbox=87.2,23.4,87.4,23.6";
+  await guest(map+"&limit=101",400);
+  await guest(map+"&city=durgapur",400);
+  await guest(map+"&cursor=bad",400);
   const citizen = await login("citizen");
+  for (const path of ["/authority","/authority/staff","/authority/supervisor","/authority/admin","/authority/verifier"]) {
+    assert.equal((await citizen.ctx.get(path+"?preview=1",{maxRedirects:0})).status(),404);
+  }
   const other = await login("citizen2");
   assert.equal((await citizen("reports")).length, 1);
   assert.deepEqual(await other("reports"), []);
   assert.deepEqual(await other("tickets"), []);
   const verifier = await login("verifier");
   const staff = await login("roads");
+  assert.equal((await staff.ctx.get("/authority/admin",{maxRedirects:0})).status(),404);
   const drainage = await login("drainage");
   const supervisor = await login("supervisor");
   const admin = await login("admin");
@@ -72,6 +123,11 @@ try {
   const details = id => "tickets/" + id;
   const reportReview = id => "reports/" + id + "/review";
   const seed = (await citizen("tickets"))[0];
+  for (const path of [reportReview(randomUUID()),...["assign","work","proof","proof-review","reopen-review"].map(op=>details(seed.id)+"/"+op),
+    "admin/departments","admin/rules","admin/deadlines","admin/scheduler"]) {
+    await guest(path,401,post({}));
+    await citizen(path,403,post({role:"admin"}));
+  }
   await guest("media", 401, file());
   await guest(details(seed.id), 401);
   await other(details(seed.id), 404);
@@ -86,29 +142,39 @@ try {
   await staff("media", 409, file(seed.id));
   await drainage("media", 404, file(seed.id));
   const reportBody = photo_id => ({
-    request_id: randomUUID(), photo_id, city: "durgapur", category: "pothole", ward: "demo-1",
-    description: "Synthetic test pothole", location: { source: "manual", latitude: 23.52, longitude: 87.31, accuracy_m: null },
+    request_id: randomUUID(), photo_id, city: "durgapur", category: "pothole", ward: "unmapped",
+    description: "Synthetic test pothole", location: { source: "manual", latitude: 23.5211, longitude: 87.3111, accuracy_m: null },
   });
   await citizen("reports", 404, post(reportBody(randomUUID())));
-  const database = createClient(local.API_URL, local.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+
   const orphan = await citizen("media", 200, file());
-  const stale = await database.from("media").update({ created_at: "2020-01-01T00:00:00Z" })
-    .eq("id", orphan.id).select("object_key").single();
-  assert.equal(stale.error, null);
+  assert.match(orphan.id,/^[0-9a-f-]{36}$/);
+  const staleKey = sql(`update public.media set created_at=now()-interval '2 days'
+    where id='${orphan.id}' returning object_key;`);
+  assert.ok(staleKey);
   const media = await citizen("media", 200, file());
   const removed = await database.from("media").select("id").eq("id", orphan.id);
   assert.equal(removed.error, null);
   assert.deepEqual(removed.data, []);
-  assert.ok((await database.storage.from("civicshield-media").download(stale.data.object_key)).error);
+  assert.ok((await database.storage.from("civicshield-media").download(staleKey)).error);
   const input = reportBody(media.id);
   await citizen("reports", 400, post({ ...input, citizen_id: randomUUID() }));
   await citizen("reports", 400, post({ ...input, location: { ...input.location, source: "gps" } }));
+  await citizen("reports",400,post({...input,city:"bardhaman"}));
+  await citizen("reports",400,post({...input,location:{...input.location,latitude:24}}));
   const mediaPath = "media/" + media.id;
   await citizen(mediaPath, 404);
   await other("reports", 404, post(input));
   const [report, retry] = await Promise.all([citizen("reports", 201, post(input)), citizen("reports", 201, post(input))]);
   assert.deepEqual(retry, report);
   assert.equal(report.status, "pending");
+  assert.equal(report.ward,"demo-1");
+  assert.deepEqual((await guest(map)).items,[]);
+  assert.equal((await citizen("reports?limit=1"))[0].id,report.id);
+  const cursor = citizen.cursor;
+  assert.ok(cursor);
+  await other("reports?cursor="+cursor,400);
+  assert.equal((await citizen("reports?cursor="+cursor)).length,1);
   assert.ok(!("request_id" in report));
   await citizen("reports", 409, post({ ...input, description: "Changed" }));
   await citizen("reports", 409, post(reportBody(media.id)));
@@ -123,7 +189,9 @@ try {
     assert.equal(signed.origin, new URL(local.API_URL).origin);
     const response = await fetch(signed);
     assert.equal(response.status, 200);
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+    const photo = await sharp(Buffer.from(await response.arrayBuffer())).metadata();
+    assert.equal(photo.width,1);
+    assert.equal(photo.exif,undefined);
     signed.search = "";
     signed.pathname = signed.pathname.replace("/object/sign/", "/object/public/");
     assert.ok(!(await fetch(signed)).ok);
@@ -131,23 +199,34 @@ try {
   await checkPhoto(link.url);
   await citizen(reportReview(report.id), 403, post(review("approve")));
   await verifier(reportReview(report.id), 400, post(review("approve", { reason: " " })));
-  const approve = review("approve");
+  await verifier(reportReview(report.id),400,post(review("approve")));
+  await verifier(reportReview(report.id),400,post(review("reject",{publish_public:true})));
+  const approve = review("approve",{publish_public:true});
   const [approved, repeated] = await Promise.all([verifier(reportReview(report.id), 200, post(approve)),
     verifier(reportReview(report.id), 200, post(approve))]);
   assert.deepEqual(repeated, approved);
-  await verifier(reportReview(report.id), 409, post(review("reject")));
+  await verifier(reportReview(report.id), 409, post(review("reject",{publish_public:false})));
   const ticket = approved.ticket;
   const path = details(ticket.id);
+  const published = (await guest(map+"&category=pothole&status=assigned")).items;
+  assert.equal(published.length,1);
+  assert.equal(published[0].id,ticket.hazard_id);
+  assert.notEqual(published[0].latitude,report.latitude);
+  assert.deepEqual(Object.keys(published[0]).sort(),["category","city","created_at","id","latitude","longitude","status"]);
+  assert.deepEqual((await guest(map+"&status=closed")).items,[]);
   assert.equal(ticket.status, "assigned");
   assert.equal(ticket.department_id, seed.department_id);
   assert.equal(Date.parse(ticket.ack_due_at) - Date.parse(ticket.assigned_at), 24 * 3600000);
   assert.equal(Date.parse(ticket.resolve_due_at) - Date.parse(ticket.assigned_at), 168 * 3600000);
+  const roads = (await admin("catalog")).departments.find(d => d.id === ticket.department_id);
+  await admin("admin/departments",409,post({...roads,active:false}));
+  assert.equal(admin.error.code,"CONFLICT");
   await staff(mediaPath);
   await drainage(mediaPath, 404);
   await supervisor(path, 404);
   await other(path, 404);
   await drainage(path, 404);
-  assert.equal((await citizen(path)).events.length, 2);
+  assert.equal((await citizen(path)).events.length, 3);
   const work = action => post({ action, description: "Synthetic road repair", request_id: randomUUID() });
   await drainage(path + "/work", 404, work("acknowledge"));
   await staff(path + "/work", 409, work("start"));
@@ -195,10 +274,13 @@ try {
   assert.equal(history.events.filter(e => e.kind === "proof_accepted").length, 1);
   assert.ok(history.events.every((e, i) => !i || Date.parse(history.events[i-1].created_at) <= Date.parse(e.created_at)));
 
-  async function another(ward, decision) {
+  async function another(ward, decision, publish_public=false) {
     const photo = await citizen("media", 200, file());
-    const item = await citizen("reports", 201, post({ ...reportBody(photo.id), ward }));
-    return verifier(reportReview(item.id), 200, post(review(decision)));
+    const body = reportBody(photo.id);
+    body.location.latitude = ward==="unrouted" ? 23.49 : ward==="inactive" ? 23.55 : 23.52;
+    const item = await citizen("reports", 201, post({ ...body, ward:"demo-1" }));
+    assert.equal(item.ward,ward==="unrouted"?"unmapped":ward);
+    return verifier(reportReview(item.id), 200, post(review(decision,{publish_public})));
   }
   assert.equal((await another("demo-1", "reject")).ticket, null);
   const unassigned = (await another("unrouted", "approve")).ticket;
@@ -224,19 +306,87 @@ try {
   await drainage(details(seed.id));
   const extra = await admin("admin/departments", 200, post({ name: "Fixture parks", active: true }));
   const rule = await admin("admin/rules", 200, post({ city: "durgapur", category: "pothole", ward: "inactive", department_id: extra.id }));
-  await admin("admin/rules", 200, post(rule));
+  assert.deepEqual(Object.keys(rule).sort(),["category","city","department_id","id","ward"]);
+  assert.deepEqual(await admin("admin/rules", 200, post(rule)),rule);
   await admin("admin/departments", 200, post({ ...extra, active: false }));
   assert.equal((await another("inactive", "approve")).ticket.status, "unassigned");
   await admin("admin/deadlines", 200, post({ priority: "medium", ack_hours: 10, resolve_hours: 20 }));
   assert.equal((await citizen(path)).ticket.ack_due_at, reopened.ack_due_at);
   assert.deepEqual((await citizen("catalog")).rules, []);
   assert.ok((await admin("catalog")).rules.some(r => r.id === rule.id));
+  assert.equal((await guest(map)).items.length,1);
+  await another("demo-1","approve",true);
+  const firstPage = await guest(map+"&limit=1");
+  assert.ok(firstPage.next_cursor);
+  const secondPage = await guest(map+"&cursor="+firstPage.next_cursor);
+  assert.equal(secondPage.items[0].id,ticket.hazard_id);
+  assert.equal(secondPage.next_cursor,null);
+  await guest(map+"&category=drain&cursor="+firstPage.next_cursor,400);
+  // A concave, disposable polygon. The NE notch is inside the bounds but outside coverage.
+  const city = "bardhaman";
+  const evidence = await newcomer("media",200,file());
+  const pin = { ...reportBody(evidence.id),city,
+    location:{latitude:23.23,longitude:87.86,source:"manual",accuracy_m:null} };
+  const burdwanMap = "public/hazards?city=bardhaman&bbox=87.7,23.1,88,23.4";
+  await guest("reports",401,post(pin));
+  await staff("reports",403,post(pin));
+  await newcomer("reports",400,post(pin));
+  assert.equal(newcomer.error.code,"BAD_REQUEST");
+  sql(`update civic_private.areas set
+    boundary=extensions.st_multi(extensions.st_geomfromtext(
+      'POLYGON((87.8 23.2,87.9 23.2,87.9 23.24,87.87 23.24,87.87 23.3,87.8 23.3,87.8 23.2))',4326)),
+    provenance='Disposable CI only', approved_by='CI', approved_at=now() where city='bardhaman';`);
+  await newcomer("reports",400,post(pin)); // Approved but still disabled
+  sql("update civic_private.areas set enabled=true where city='bardhaman';");
+  const enabled = (await guest("public/service-areas")).find(a=>a.slug===city);
+  assert.equal(enabled.reporting_enabled,true);
+  assert.equal(enabled.label,"Burdwan");
+  const outside = {...pin.location,latitude:23.28,longitude:87.89};
+  await newcomer("reports",400,post({...pin,location:outside}));
+  assert.equal(newcomer.error.code,"BAD_REQUEST");
+  await newcomer("reports",400,post({...pin,location:{...outside,source:"gps",accuracy_m:10}}));
+  assert.deepEqual(await newcomer("reports"),[]);
+  const inside = await newcomer("reports",201,post(pin));
+  assert.equal(inside.city,city);
+  assert.equal(inside.ward,"unmapped");
+  const edgePhoto = await newcomer("media",200,file());
+  const edge = await newcomer("reports",201,post({...reportBody(edgePhoto.id),city,
+    location:{...pin.location,longitude:87.8,source:"gps",accuracy_m:8}}));
+  assert.equal(edge.longitude,87.8);
+  assert.deepEqual((await guest(burdwanMap)).items,[]);
+  const publish = post(review("approve",{publish_public:true}));
+  const approvedBurdwan = await verifier(reportReview(inside.id),200,publish);
+  const hazard = approvedBurdwan.ticket.hazard_id;
+  assert.match(hazard,/^[0-9a-f-]{36}$/);
+  assert.deepEqual((await guest(burdwanMap)).items.map(i=>i.id),[hazard]);
+  sql("update civic_private.areas set enabled=false where city='bardhaman';");
+  assert.deepEqual((await guest(burdwanMap)).items,[]);
+  assert.deepEqual(await newcomer("reports",201,post(pin)),inside); // receipt, no new report
+  sql("update civic_private.areas set enabled=true where city='bardhaman';");
+  const withdraw = `select civic_private.withdraw_publication('${hazard}','Owner review');`;
+  assert.equal(sql(withdraw),"t");
+  assert.equal(sql(withdraw),"f");
+  assert.deepEqual(await verifier(reportReview(inside.id),200,publish),approvedBurdwan);
+  assert.deepEqual((await guest(burdwanMap)).items,[]);
+  const privateCase = await newcomer(details(approvedBurdwan.ticket.id));
+  assert.equal(privateCase.events.filter(e=>e.kind==="publication_withdrawn").length,1);
+  await citizen(details(approvedBurdwan.ticket.id),404);
+  await staff(details(approvedBurdwan.ticket.id),404);
+  await guest("media/"+evidence.id,401);
+  await drainage("media/"+evidence.id,404);
+  await newcomer("media/"+evidence.id);
+  sql("update civic_private.areas set enabled=false where city='bardhaman';");
   await checkCron();
+  sql(`select civic_private.provision('${admin.uid}','citizen',null,true,'Revoke authority');`);
+  await admin("admin/scheduler",403,post({}));
+  sql(`select civic_private.provision('${admin.uid}','citizen',null,false,'Disable account');`);
+  await admin("me",403);
+  // Restore the isolated browser fixture through the audited owner path.
+  sql(`select civic_private.provision('${admin.uid}','admin',null,true,'Prepare isolated browser suite');`);
+  const replay = await client(await citizen.ctx.storageState());
   await citizen("session", 200, { method: "DELETE" });
   await citizen("me", 401);
-  // The throttle counts all well-formed requests, even with a valid demo secret.
-  for (let i = 0; i < 11; i++) await other("session", 200, post({ handle: "citizen2", secret }));
-  await other("session", 429, post({ handle: "citizen2", secret }));
+  await replay("me",401);
   console.log(`Passed ${checks} HTTP checks against Next.js and local Supabase`);
 } finally {
   await Promise.all(clients.map(ctx => ctx.dispose()));

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckCircle, Play, MessageSquarePlus, UploadCloud } from "lucide-react";
+import { CheckCircle, MessageSquarePlus, Play, UploadCloud } from "lucide-react";
 import { Proof, Work, type Ticket, type TicketDetail } from "@/lib/contracts";
 import { transitions } from "@/lib/contracts/permissions";
 import { isOverdue } from "@/lib/ui/format";
@@ -18,9 +18,20 @@ import {
   TimestampText,
 } from "@/components/shared/status";
 import { PhotoInput } from "@/components/shared/photo-input";
-import { MediaPreviewButton, ReportSummary, TicketTimeline } from "@/components/shared/ticket-timeline";
+import {
+  MediaPreviewButton,
+  ReportSummary,
+  TicketTimeline,
+} from "@/components/shared/ticket-timeline";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Badge,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Label, Textarea } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
 
@@ -29,38 +40,50 @@ export function StaffTicketWorkbench({
   detail,
   detailLoading = false,
   detailError,
-  preview,
   onUpdated,
 }: {
   ticket: Ticket;
   detail: TicketDetail | null;
   detailLoading?: boolean;
   detailError: { code: string; message: string } | null;
-  preview: boolean;
   onUpdated: () => void;
 }) {
   const { getRequestId: getWorkReqId, reset: resetWorkReqId } = useRequestId();
   const { getRequestId: getProofReqId, reset: resetProofReqId } = useRequestId();
 
   const [workNote, setWorkNote] = useState("");
-  const [workError, setWorkError] = useState<{ code: string; message: string } | null>(null);
+  const [workError, setWorkError] = useState<{
+    code: string;
+    message: string;
+  } | null>(null);
   const [workNotice, setWorkNotice] = useState<string | null>(null);
   const [submittingWork, setSubmittingWork] = useState(false);
 
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofFileError, setProofFileError] = useState<string | null>(null);
-  const [uploadedProofMediaId, setUploadedProofMediaId] = useState<string | null>(null);
+  const [uploadedProofMediaId, setUploadedProofMediaId] = useState<
+    string | null
+  >(null);
   const [proofDescription, setProofDescription] = useState("");
-  const [proofError, setProofError] = useState<{ code: string; message: string } | null>(null);
+  const [proofError, setProofError] = useState<{
+    code: string;
+    message: string;
+  } | null>(null);
   const [proofNotice, setProofNotice] = useState<string | null>(null);
   const [submittingProof, setSubmittingProof] = useState(false);
 
-  const canAck = (transitions.acknowledge.from as readonly string[]).includes(ticket.status);
-  const canStart = (transitions.start.from as readonly string[]).includes(ticket.status);
-  const canUpdate = (transitions.update.from as readonly string[]).includes(ticket.status);
-  const canSubmitProof = (transitions.submitProof.from as readonly string[]).includes(
+  const canAck = (transitions.acknowledge.from as readonly string[]).includes(
     ticket.status
   );
+  const canStart = (transitions.start.from as readonly string[]).includes(
+    ticket.status
+  );
+  const canUpdate = (transitions.update.from as readonly string[]).includes(
+    ticket.status
+  );
+  const canSubmitProof = (
+    transitions.submitProof.from as readonly string[]
+  ).includes(ticket.status);
 
   async function handleWorkAction(action: "acknowledge" | "start" | "update") {
     setWorkError(null);
@@ -74,14 +97,8 @@ export function StaffTicketWorkbench({
     if (!parsed.success) {
       setWorkError({
         code: "BAD_REQUEST",
-        message: "Enter a work description (3–1000 characters) before running this transition.",
+        message: "Enter a work description (3–1000 characters).",
       });
-      return;
-    }
-    if (preview) {
-      setWorkNotice(
-        `Synthetic preview only: validated "${action}" transition on ticket ${ticket.id.slice(0, 8)}. Not persisted.`
-      );
       return;
     }
     setSubmittingWork(true);
@@ -102,7 +119,9 @@ export function StaffTicketWorkbench({
     setProofError(null);
     setProofNotice(null);
     if (!proofFile) {
-      setProofFileError("Upload an after-repair photo (JPEG, PNG, or WebP, max 3 MiB).");
+      setProofFileError(
+        "Upload an after-repair photo (JPEG, PNG, or WebP, max 3 MiB)."
+      );
       return;
     }
     if (!Proof.shape.description.safeParse(proofDescription).success) {
@@ -110,12 +129,6 @@ export function StaffTicketWorkbench({
         code: "BAD_REQUEST",
         message: "Provide a repair description (3–1000 characters).",
       });
-      return;
-    }
-    if (preview) {
-      setProofNotice(
-        `Synthetic preview only: validated proof upload & submission for ticket ${ticket.id.slice(0, 8)}. Not persisted.`
-      );
       return;
     }
     setSubmittingProof(true);
@@ -149,7 +162,10 @@ export function StaffTicketWorkbench({
         return;
       }
 
-      const res = await postJson<Ticket>(`tickets/${ticket.id}/proof`, parsed.data);
+      const res = await postJson<Ticket>(
+        `tickets/${ticket.id}/proof`,
+        parsed.data
+      );
       if ("error" in res) {
         setProofError(res.error);
         return;
@@ -158,7 +174,9 @@ export function StaffTicketWorkbench({
       setProofFile(null);
       setUploadedProofMediaId(null);
       setProofDescription("");
-      setProofNotice("Repair proof submitted. Ticket moved to proof_pending for verifier review.");
+      setProofNotice(
+        "Repair proof submitted. Awaiting independent verifier review."
+      );
       onUpdated();
     } finally {
       setSubmittingProof(false);
@@ -178,14 +196,15 @@ export function StaffTicketWorkbench({
           <CopyId id={ticket.id} label="ticket ID" />
         </CardTitle>
         <CardDescription>
-          Staff cannot accept or close their own repair proof. Only an
-          independent verifier closes a ticket.
+          An independent verifier reviews the repair before closure.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-6">
+      <CardContent className="space-y-5">
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-xs font-medium text-muted-foreground">Ack due</dt>
+            <dt className="text-xs font-medium text-muted-foreground">
+              Acknowledgement due
+            </dt>
             <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
               <TimestampText value={ticket.ack_due_at} />
               {isOverdue(ticket.ack_due_at, ticket.acknowledged_at) && (
@@ -194,7 +213,9 @@ export function StaffTicketWorkbench({
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-muted-foreground">Resolution due</dt>
+            <dt className="text-xs font-medium text-muted-foreground">
+              Resolution due
+            </dt>
             <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
               <TimestampText value={ticket.resolve_due_at} />
               {isOverdue(ticket.resolve_due_at, ticket.closed_at) && (
@@ -204,29 +225,43 @@ export function StaffTicketWorkbench({
           </div>
         </dl>
 
+        {detail && (
+          <div className="space-y-2 border-t border-border pt-4">
+            <h3 className="text-sm font-semibold text-foreground">
+              Original report &amp; location
+            </h3>
+            <ReportSummary report={detail.report} />
+          </div>
+        )}
+
         <div className="space-y-3 border-t border-border pt-4">
           <h3 className="text-sm font-semibold text-foreground">
-            Work transitions
+            Update work
           </h3>
-          {workNotice && (
-            <Alert variant={preview ? "info" : "success"}>{workNotice}</Alert>
+          {workNotice && <Alert variant="success">{workNotice}</Alert>}
+          {workError && (
+            <ApiErrorBanner error={workError} context="Work update failed" />
           )}
-          {workError && <ApiErrorBanner error={workError} context="Work update failed" />}
           <div className="space-y-1">
             <Label htmlFor={`work-note-${ticket.id}`}>
               Action note / field update
             </Label>
             <Textarea
               id={`work-note-${ticket.id}`}
-              placeholder="Document acknowledgement, start time, or work progress…"
+              placeholder="Document acknowledgement, start, or progress…"
               value={workNote}
               onChange={(e) => setWorkNote(e.target.value)}
-              disabled={submittingWork || submittingProof || (!canAck && !canStart && !canUpdate)}
+              disabled={
+                submittingWork ||
+                submittingProof ||
+                (!canAck && !canStart && !canUpdate)
+              }
             />
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
+              variant={canAck ? "default" : "outline"}
               disabled={!canAck || submittingWork || submittingProof}
               onClick={() => handleWorkAction("acknowledge")}
             >
@@ -235,7 +270,7 @@ export function StaffTicketWorkbench({
             </Button>
             <Button
               size="sm"
-              variant="secondary"
+              variant={canStart ? "default" : "outline"}
               disabled={!canStart || submittingWork || submittingProof}
               onClick={() => handleWorkAction("start")}
             >
@@ -244,7 +279,7 @@ export function StaffTicketWorkbench({
             </Button>
             <Button
               size="sm"
-              variant="outline"
+              variant={canUpdate ? "default" : "outline"}
               disabled={!canUpdate || submittingWork || submittingProof}
               onClick={() => handleWorkAction("update")}
             >
@@ -260,16 +295,17 @@ export function StaffTicketWorkbench({
           </h3>
           {!canSubmitProof ? (
             <p className="text-xs text-muted-foreground">
-              Proof submission is enabled only when the ticket is in{" "}
-              <strong>In Progress</strong> status.
+              Proof submission is enabled only when status is{" "}
+              <strong>In progress</strong>.
             </p>
           ) : (
             <form onSubmit={handleProofSubmit} className="space-y-4">
-              {proofNotice && (
-                <Alert variant={preview ? "info" : "success"}>{proofNotice}</Alert>
-              )}
+              {proofNotice && <Alert variant="success">{proofNotice}</Alert>}
               {proofError && (
-                <ApiErrorBanner error={proofError} context="Proof submission failed" />
+                <ApiErrorBanner
+                  error={proofError}
+                  context="Proof submission failed"
+                />
               )}
               <PhotoInput
                 id={`proof-photo-${ticket.id}`}
@@ -296,33 +332,30 @@ export function StaffTicketWorkbench({
                   disabled={submittingProof || submittingWork}
                 />
               </div>
-              <Button type="submit" size="sm" disabled={submittingProof || submittingWork}>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={submittingProof || submittingWork}
+              >
                 <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
-                {submittingProof ? "Uploading proof…" : "Upload & submit proof"}
+                {submittingProof
+                  ? "Uploading proof…"
+                  : "Upload & submit proof"}
               </Button>
             </form>
           )}
         </div>
 
-        {detail && (
-          <div className="space-y-2 border-t border-border pt-4">
-            <h3 className="text-sm font-semibold text-foreground">
-              Original report &amp; location
-            </h3>
-            <ReportSummary report={detail.report} preview={preview} />
-          </div>
-        )}
-
         {detail && detail.proofs.length > 0 && (
           <div className="space-y-2 border-t border-border pt-4">
             <h3 className="text-sm font-semibold text-foreground">
-              Submitted proof history ({detail.proofs.length})
+              Proof history ({detail.proofs.length})
             </h3>
             <div className="space-y-2">
               {detail.proofs.map((proof) => (
                 <div
                   key={proof.id}
-                  className="space-y-1.5 rounded-md border border-border bg-muted/20 p-3 text-xs"
+                  className="space-y-1.5 border-t border-border py-3 text-xs first:border-t-0"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 font-medium text-foreground">
@@ -336,10 +369,9 @@ export function StaffTicketWorkbench({
                   <MediaPreviewButton
                     mediaId={proof.media_id}
                     label="View submitted proof photo"
-                    preview={preview}
                   />
                   {proof.review_reason && (
-                    <p className="rounded bg-amber-50/70 px-2 py-1 text-amber-950">
+                    <p className="rounded border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2 py-1 text-[var(--warning-fg)]">
                       <span className="font-semibold">Verifier note:</span>{" "}
                       {proof.review_reason}
                     </p>
@@ -356,17 +388,20 @@ export function StaffTicketWorkbench({
 
         <div className="space-y-2 border-t border-border pt-4">
           <h3 className="text-sm font-semibold text-foreground">
-            Ticket timeline
+            Audit timeline
           </h3>
           {detailLoading ? (
             <LoadingState label="Loading ticket detail…" />
           ) : detailError ? (
-            <ApiErrorBanner error={detailError} context="Detail timeline unavailable" />
+            <ApiErrorBanner
+              error={detailError}
+              context="Detail timeline unavailable"
+            />
           ) : detail ? (
             <TicketTimeline events={detail.events} />
           ) : (
             <p className="text-xs text-muted-foreground">
-              Timeline not loaded yet.
+              Select a ticket to load its timeline.
             </p>
           )}
         </div>

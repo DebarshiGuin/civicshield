@@ -1,0 +1,739 @@
+"use client";
+
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import {
+  Building2,
+  ChevronUp,
+  Crosshair,
+  LoaderCircle,
+  LocateFixed,
+  LockKeyhole,
+  MapPinned,
+  SlidersHorizontal,
+  Plus,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { findServiceAreaForPoint, visibleBounds } from "@/lib/ui/map";
+import type { PublicHazard, ServiceArea, TicketStatus } from "@/lib/contracts";
+import { fetchPublicHazards, fetchServiceAreas } from "@/lib/ui/api";
+import {
+  CATEGORY_LABELS,
+  CITY_LABELS,
+  DEFAULT_CITY_CENTERS,
+  STATUS_LABELS,
+  formatAreaLabel,
+} from "@/lib/ui/format";
+import { messages } from "@/lib/ui/messages";
+import { getReportingAvailability } from "@/lib/ui/reporting";
+import { writePreferredCity } from "@/lib/ui/theme";
+import { useSession } from "@/lib/ui/use-session";
+import { Navigation } from "@/components/navigation";
+import { ApiErrorBanner } from "@/components/shared/status";
+import { HazardDetail, HazardList } from "@/components/public/hazard-list";
+import { Alert } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Select } from "@/components/ui/form-controls";
+import type { MapBounds } from "@/components/public/public-map";
+
+const DynamicPublicMap = dynamic(
+  () => import("@/components/public/public-map"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center bg-map-bg text-sm text-muted-foreground">
+        Loading map…
+      </div>
+    ),
+  }
+);
+
+type LocationState =
+  | { status: "idle" }
+  | { status: "locating" }
+  | { status: "granted"; message: string }
+  | { status: "denied" }
+  | { status: "timeout" }
+  | { status: "unavailable" }
+  | { status: "outside" };
+
+type HazardCategory = PublicHazard["category"];
+const wideScreen = "(min-width: 64rem)";
+
+function CitySelect({
+  city,
+  onChange,
+  mobile = false,
+}: {
+  city: ServiceArea["slug"];
+  onChange: (city: ServiceArea["slug"]) => void;
+  mobile?: boolean;
+}) {
+  return (
+    <div className="relative">
+      <Building2 aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Select
+        id={mobile ? "mobile-city-select" : "filter-city"}
+        aria-label={mobile ? "Select city" : "City"}
+        value={city}
+        onChange={(event) => onChange(event.currentTarget.value as ServiceArea["slug"])}
+        className="pl-9 font-medium"
+      >
+        {Object.entries(CITY_LABELS).map(([slug, label]) => (
+          <option key={slug} value={slug}>{label}</option>
+        ))}
+      </Select>
+    </div>
+  );
+}
+
+export function PublicMapApp() {
+  const { identity, logout, logoutError } = useSession();
+
+  const [serviceAreas, setServiceAreas] = useState<ServiceArea[]>([]);
+  const [areasLoading, setAreasLoading] = useState(true);
+  const [areasError, setAreasError] = useState<{
+    code: string;
+    message: string;
+  } | null>(null);
+
+  const [city, setCity] = useState<"durgapur" | "bardhaman">("durgapur");
+  const [category, setCategory] = useState<"" | HazardCategory>("");
+  const [status, setStatus] = useState<"" | TicketStatus>("");
+
+  const [center, setCenter] = useState<{ lat: number; lng: number }>({
+    lat: DEFAULT_CITY_CENTERS.durgapur.lat,
+    lng: DEFAULT_CITY_CENTERS.durgapur.lng,
+  });
+  const [zoom, setZoom] = useState(13);
+  const [viewKey, setViewKey] = useState(0);
+  const [userPosition, setUserPosition] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [locationState, setLocationState] = useState<LocationState>({
+    status: "idle",
+  });
+  const autoLocated = useRef(false);
+  const locationRequest = useRef(0);
+  const cancelLocation = useCallback(() => { locationRequest.current += 1; }, []);
+
+  const [viewport, setBbox] = useState<MapBounds | null>(null);
+  const [hazards, setHazards] = useState<PublicHazard[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hazardsLoading, setHazardsLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hazardsError, setHazardsError] = useState<{
+    code: string;
+    message: string;
+  } | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [showFilters, setShowFilters] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const drawer = useRef<HTMLDialogElement>(null);
+  const drawerTrigger = useRef<HTMLButtonElement | SVGElement | null>(null);
+  const drawerButton = useRef<HTMLButtonElement>(null);
+  const scrollRegion = useRef<HTMLDivElement>(null);
+
+  const debounceRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const activeArea = useMemo(
+    () => serviceAreas.find((a) => a.slug === city) ?? null,
+    [serviceAreas, city]
+  );
+
+  const bbox = useMemo(
+    () => viewport && visibleBounds(viewport, activeArea?.bounds),
+    [viewport, activeArea]
+  );
+
+  const reporting = useMemo(
+    () =>
+      getReportingAvailability({
+        city,
+        activeArea,
+        areasLoading,
+        areasError,
+      }),
+    [city, activeArea, areasLoading, areasError]
+  );
+
+  // Persist selected city for smooth transition into report form / Google login.
+  useEffect(() => {
+    writePreferredCity(city);
+  }, [city]);
+
+  // Load configured public service areas once (and on manual retry).
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchServiceAreas(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if ("data" in res) {
+          setServiceAreas(res.data);
+          setAreasError(null);
+          const defaultArea =
+            res.data.find((a) => a.slug === "durgapur") ?? res.data[0];
+          if (defaultArea && !autoLocated.current) {
+            setCity(defaultArea.slug);
+            setCenter({
+              lat: defaultArea.center.latitude,
+              lng: defaultArea.center.longitude,
+            });
+            setViewKey((k) => k + 1);
+          }
+        } else {
+          setAreasError(res.error);
+        }
+        setAreasLoading(false);
+      })
+      .catch(() => {
+        // Request aborted on unmount.
+      });
+    return () => controller.abort();
+  }, [reloadTick]);
+
+  const requestLocation = useCallback((areas: ServiceArea[]) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationState({ status: "unavailable" });
+      return;
+    }
+    const attempt = ++locationRequest.current;
+    setLocationState({ status: "locating" });
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (attempt !== locationRequest.current) return;
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          setUserPosition({ lat, lng });
+          const matched = findServiceAreaForPoint(areas, lat, lng);
+          if (matched) {
+            if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+            setBbox(null);
+            setHazardsLoading(true);
+            setSelectedId(null);
+            setCity(matched.slug);
+            setCenter({ lat, lng });
+            setZoom(14);
+            setViewKey((k) => k + 1);
+            setLocationState({
+              status: "granted",
+              message: messages.map.locationGranted,
+            });
+          } else {
+            setLocationState({ status: "outside" });
+          }
+        },
+        (err) => {
+          if (attempt !== locationRequest.current) return;
+          if (err.code === (err.PERMISSION_DENIED ?? 1)) {
+            setLocationState({ status: "denied" });
+          } else if (err.code === (err.TIMEOUT ?? 3)) {
+            setLocationState({ status: "timeout" });
+          } else {
+            setLocationState({ status: "unavailable" });
+          }
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      );
+    } catch {
+      setLocationState({ status: "unavailable" });
+    }
+  }, []);
+
+  // Request browser location once on arrival after service areas settle.
+  useEffect(() => {
+    if (areasLoading || areasError || !serviceAreas.length || autoLocated.current) return;
+    autoLocated.current = true;
+    requestLocation(serviceAreas);
+  }, [areasLoading, areasError, serviceAreas, requestLocation]);
+
+  // Fetch public hazards for current city + bbox + filters with abort support.
+  useEffect(() => {
+    // A default city envelope can exceed the actual viewport. Query only
+    // when Leaflet has supplied the bounds for the current view.
+    if (areasLoading) return;
+    if (reporting.status === "disabled" || (viewport && !bbox)) {
+      const timer = window.setTimeout(() => {
+        setHazards([]);
+        setSelectedId(null);
+        setHazardsError(null);
+        setNextCursor(null);
+        setHazardsLoading(false);
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    if (!bbox) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    fetchPublicHazards(
+      {
+        city,
+        bbox,
+        category: category || undefined,
+        status: status || undefined,
+        limit: 100,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if ("data" in res) {
+          setHazards(res.data.items);
+          setNextCursor(res.data.next_cursor);
+          setHazardsError(null);
+          setSelectedId((prev) =>
+            prev && res.data.items.some((i) => i.id === prev) ? prev : null
+          );
+        } else {
+          setHazardsError(res.error);
+          setSelectedId(null);
+          setHazards([]);
+          setNextCursor(null);
+        }
+        setHazardsLoading(false);
+      })
+      .catch(() => {
+        // Aborted stale request.
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [city, bbox, viewport, areasLoading, reporting.status, category, status, reloadTick]);
+
+  const handleBoundsChange = useCallback((next: MapBounds) => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+    debounceRef.current = window.setTimeout(() => {
+      setHazardsLoading(true);
+      setBbox(next);
+    }, 350);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelLocation();
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, [cancelLocation]);
+
+  function handleCityChange(nextCity: "durgapur" | "bardhaman") {
+    cancelLocation();
+    autoLocated.current = true;
+    setLocationState({ status: "idle" });
+    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    setCity(nextCity);
+    writePreferredCity(nextCity);
+    setSelectedId(null);
+    setHazardsLoading(true);
+    setBbox(null);
+    const area = serviceAreas.find((a) => a.slug === nextCity);
+    if (area) {
+      setCenter({ lat: area.center.latitude, lng: area.center.longitude });
+    } else {
+      const fallback = DEFAULT_CITY_CENTERS[nextCity];
+      setCenter({ lat: fallback.lat, lng: fallback.lng });
+    }
+    setZoom(13);
+    setViewKey((k) => k + 1);
+  }
+
+  async function handleLoadMore() {
+    const signal = abortRef.current?.signal;
+    if (
+      !bbox ||
+      !nextCursor ||
+      loadingMore ||
+      hazardsLoading ||
+      !signal ||
+      signal.aborted
+    ) {
+      return;
+    }
+    setLoadingMore(true);
+    try {
+      const res = await fetchPublicHazards(
+        {
+          city,
+          bbox,
+          category: category || undefined,
+          status: status || undefined,
+          cursor: nextCursor,
+          limit: 100,
+        },
+        signal
+      );
+      if (signal.aborted) return;
+      if ("data" in res) {
+        setHazards((prev) => {
+          const seen = new Set(prev.map((h) => h.id));
+          return [...prev, ...res.data.items.filter((h) => !seen.has(h.id))];
+        });
+        setNextCursor(res.data.next_cursor);
+      } else {
+        setHazardsError(res.error);
+      }
+    } catch {
+      // ignore abort
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const selectedHazard = useMemo(
+    () => hazards.find((h) => h.id === selectedId) ?? null,
+    [hazards, selectedId]
+  );
+
+  const canShowReportCta = !identity || identity.role === "citizen";
+  const reportHref =
+    identity?.role === "citizen"
+      ? `/citizen/report?city=${city}`
+      : "/login?next=%2Fcitizen%2Freport";
+
+  const locationMessage =
+    locationState.status === "locating"
+      ? messages.map.locating
+      : locationState.status === "granted"
+        ? locationState.message
+        : locationState.status === "denied"
+          ? messages.map.locationDenied
+          : locationState.status === "timeout"
+            ? messages.map.locationTimeout
+            : locationState.status === "unavailable"
+              ? messages.map.locationUnavailable
+              : locationState.status === "outside"
+                ? messages.map.outsideAreas
+                : null;
+
+  const hasFilters = Boolean(category || status);
+  const currentCityName = formatAreaLabel(city, activeArea?.label);
+
+  function openMobilePanel() {
+    if (window.matchMedia(wideScreen).matches) return;
+    const trigger = document.activeElement;
+    drawerTrigger.current =
+      trigger instanceof SVGElement ? trigger : drawerButton.current;
+    setMobilePanelOpen(true);
+  }
+
+  useLayoutEffect(() => {
+    if (!mobilePanelOpen) {
+      const trigger = drawerTrigger.current;
+      if (trigger) {
+        (trigger.isConnected ? trigger : drawerButton.current)?.focus({ preventScroll: true });
+        drawerTrigger.current = null;
+      }
+      return;
+    }
+    const sheet = drawer.current;
+    if (!sheet) return;
+    const desktop = window.matchMedia(wideScreen);
+    const resize = () => { if (desktop.matches) setMobilePanelOpen(false); };
+    sheet.showModal();
+    sheet.querySelector<HTMLButtonElement>("[data-dismiss]")?.focus();
+    desktop.addEventListener("change", resize);
+    return () => {
+      desktop.removeEventListener("change", resize);
+      sheet.close();
+    };
+  }, [mobilePanelOpen]);
+
+  function refresh() {
+    setAreasLoading(true);
+    setSelectedId(null);
+    setHazardsLoading(true);
+    setHazardsError(null);
+    setReloadTick((t) => t + 1);
+  }
+
+  function resetFilters() {
+    setHazardsLoading(true);
+    setSelectedId(null);
+    setCategory("");
+    setStatus("");
+  }
+
+  const reportAction = canShowReportCta && (
+    reporting.canReport ? (
+      <Link
+        href={reportHref}
+        onClick={() => writePreferredCity(city)}
+        className={buttonVariants({ className: "w-full px-2" })}
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        {reporting.label}
+      </Link>
+    ) : (
+      <Button className="w-full px-2 max-sm:text-[13px]" title={reporting.reason ?? undefined} disabled>
+        {reporting.label}
+      </Button>
+    )
+  );
+
+  const panel = (
+    <aside
+      aria-label="Published hazards panel"
+      className="flex h-full w-full min-w-0 flex-col bg-surface text-foreground"
+    >
+      <div className="flex shrink-0 items-center gap-1 border-b border-border px-4 py-3 lg:px-5">
+        <h1 className="mr-auto text-lg font-semibold tracking-tight text-heading">Public hazards</h1>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Toggle filters"
+          aria-expanded={showFilters}
+          aria-controls="hazard-filters"
+          title={showFilters ? "Hide filters" : "Show filters"}
+          className={hasFilters ? "bg-selected-bg text-primary" : undefined}
+          onClick={() => setShowFilters((value) => !value)}
+        >
+          <SlidersHorizontal className="size-4" aria-hidden="true" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Refresh hazards"
+          title="Refresh hazards"
+          disabled={areasLoading}
+          onClick={refresh}
+        >
+          <RefreshCw className={areasLoading ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />
+        </Button>
+        {mobilePanelOpen && (
+          <Button
+            data-dismiss
+            variant="ghost"
+            size="icon"
+            aria-label="Collapse hazards panel"
+            onClick={() => setMobilePanelOpen(false)}
+          >
+            <X className="size-5" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+      <div ref={scrollRegion} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [&>*]:shrink-0">
+        {selectedHazard && (
+          <HazardDetail hazard={selectedHazard} onClose={() => setSelectedId(null)} />
+        )}
+        <div className="space-y-3 border-b border-border p-4 lg:p-5">
+          <CitySelect city={city} onChange={handleCityChange} />
+          <div id="hazard-filters" hidden={!showFilters}>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor="filter-category" className="block text-xs font-medium text-muted-foreground">Category</label>
+                <Select
+                  id="filter-category"
+                  value={category}
+                  className="text-[13px]"
+                  onChange={(event) => {
+                    setHazardsLoading(true);
+                    setSelectedId(null);
+                    setCategory(event.target.value as "" | HazardCategory);
+                  }}
+                >
+                  <option value="">{messages.map.allCategories}</option>
+                  {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </Select>
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor="filter-status" className="block text-xs font-medium text-muted-foreground">Status</label>
+                <Select
+                  id="filter-status"
+                  value={status}
+                  className="text-[13px]"
+                  onChange={(event) => {
+                    setHazardsLoading(true);
+                    setSelectedId(null);
+                    setStatus(event.target.value as "" | TicketStatus);
+                  }}
+                >
+                  <option value="">{messages.map.allStatuses}</option>
+                  {Object.entries(STATUS_LABELS).map(([key, label]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          </div>
+          {areasError && (
+            <ApiErrorBanner error={areasError} context={messages.map.serviceAreasError} onRetry={refresh} />
+          )}
+          {reporting.status === "unavailable" && (
+            <Alert variant="warning" className="text-xs">{reporting.reason}</Alert>
+          )}
+        </div>
+        <div className="flex min-h-10 items-center justify-between gap-2 border-b border-border bg-surface-muted px-4 text-xs font-medium text-muted-foreground lg:px-5">
+          <p aria-live="polite" className="tabular-nums">
+            {hazardsLoading || hazardsError ? currentCityName :
+              `${hazards.length}${nextCursor ? "+" : ""} ${hazards.length === 1 && !nextCursor ? "hazard" : "hazards"} in view`}
+          </p>
+          {hasFilters && (
+            <button type="button" className="min-h-10 cursor-pointer text-primary hover:underline" onClick={resetFilters}>
+              Clear filters
+            </button>
+          )}
+        </div>
+        {hazardsError ? (
+          <div className="p-4">
+            <ApiErrorBanner error={hazardsError} context="Could not load public hazards" onRetry={refresh} />
+          </div>
+        ) : (
+          <HazardList
+            hazards={hazards}
+            selectedId={selectedId}
+            loading={hazardsLoading}
+            filtered={hasFilters}
+            pausedReason={reporting.status === "disabled" ? reporting.reason : null}
+            onReset={() => handleCityChange(city)}
+            onSelect={(item) => {
+              setSelectedId(item.id);
+              setCenter({ lat: item.latitude, lng: item.longitude });
+              setViewKey((key) => key + 1);
+              scrollRegion.current?.scrollTo(0, 0);
+            }}
+          />
+        )}
+        {nextCursor && !hazardsError && !hazardsLoading && (
+          <div className="p-4">
+            <Button variant="outline" className="w-full" onClick={handleLoadMore} disabled={loadingMore}>
+              {loadingMore ? "Loading…" : messages.map.loadMore}
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className="shrink-0 space-y-3 border-t border-border px-4 py-4 lg:px-5">
+        {reportAction}
+        <p className="flex gap-2 text-xs leading-4 text-muted-foreground">
+          <LockKeyhole className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          {messages.map.publicPrivacyNote}
+        </p>
+      </div>
+    </aside>
+  );
+
+  const locating = locationState.status === "locating";
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
+      <Navigation
+        identity={identity}
+        onLogout={logout}
+        reportState={canShowReportCta ? reporting : undefined}
+        selectedCity={city}
+      />
+      {logoutError && <Alert variant="error" title="Sign-out failed">{logoutError}</Alert>}
+      <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <h1 className="sr-only lg:hidden">Public hazard map</h1>
+        {mobilePanelOpen ? (
+          <dialog
+            ref={drawer}
+            aria-label="Published hazards"
+            className="fixed inset-x-0 bottom-0 top-auto mx-auto h-[78dvh] max-h-dvh w-full max-w-2xl overflow-hidden rounded-t-xl bg-surface p-0 pb-[env(safe-area-inset-bottom)] backdrop:bg-black/40"
+            onCancel={(event) => {
+              event.preventDefault();
+              setMobilePanelOpen(false);
+            }}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) setMobilePanelOpen(false);
+            }}
+          >
+            {panel}
+          </dialog>
+        ) : (
+          <div className="hidden w-[376px] shrink-0 border-r border-border lg:block 2xl:w-[400px]">{panel}</div>
+        )}
+
+        <section aria-label="Civic hazard map" className="relative isolate min-h-0 min-w-0 flex-1 bg-map-bg">
+          <DynamicPublicMap
+            center={center}
+            zoom={zoom}
+            hazards={hazardsLoading || hazardsError ? [] : hazards}
+            selectedId={selectedId}
+            userPosition={userPosition}
+            viewKey={viewKey}
+            onSelect={(id) => {
+              setSelectedId(id);
+              scrollRegion.current?.scrollTo(0, 0);
+              openMobilePanel();
+            }}
+            onBoundsChange={handleBoundsChange}
+          />
+          <div className="absolute left-3 top-3 w-40 rounded-md shadow-sm lg:hidden">
+            <CitySelect city={city} onChange={handleCityChange} mobile />
+          </div>
+          <div className="absolute right-3 top-[104px] grid gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={messages.map.useMyLocation}
+              title={messages.map.useMyLocation}
+              className="size-10 shadow-sm"
+              disabled={locating || areasLoading || !!areasError}
+              onClick={() => requestLocation(serviceAreas)}
+            >
+              {locating
+                ? <LoaderCircle className="size-[18px] animate-spin" aria-hidden="true" />
+                : <LocateFixed className="size-[18px]" aria-hidden="true" />}
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              title={`Recenter on ${currentCityName}`}
+              aria-label={`Recenter on ${currentCityName}`}
+              className="size-10 shadow-sm"
+              onClick={() => handleCityChange(city)}
+            >
+              <MapPinned className="size-[18px]" aria-hidden="true" />
+            </Button>
+          </div>
+          {locationMessage && (
+            <div className="absolute bottom-8 left-3 flex max-w-[min(22rem,calc(100%-5rem))] items-center gap-2 rounded-md border border-border bg-surface py-1 pl-3 pr-1 text-xs leading-4 shadow-sm">
+              <Crosshair aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <span role="status">{locationMessage}</span>
+              <Button
+                aria-label="Dismiss location message"
+                variant="ghost"
+                size="icon"
+                className="shrink-0"
+                onClick={() => {
+                  cancelLocation();
+                  setLocationState({ status: "idle" });
+                }}
+              >
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+        </section>
+
+        <div className="flex shrink-0 gap-2 border-t border-border bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:hidden">
+          <Button
+            ref={drawerButton}
+            variant="outline"
+            className="flex-1 px-2"
+            onClick={openMobilePanel}
+            aria-expanded={mobilePanelOpen}
+            aria-haspopup="dialog"
+          >
+            <ChevronUp className="size-4" aria-hidden="true" />
+            Hazards ({hazardsLoading || hazardsError ? "–" : hazards.length}{!hazardsLoading && nextCursor ? "+" : ""})
+          </Button>
+          {reportAction && <div className="flex-1">{reportAction}</div>}
+        </div>
+      </main>
+    </div>
+  );
+}

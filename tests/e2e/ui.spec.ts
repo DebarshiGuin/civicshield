@@ -1,203 +1,532 @@
-import { test, expect } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  samplePublicHazards,
+  sampleServiceAreas,
+} from "../fixtures/ui";
 
-const CITIZEN_ID = "20000000-0000-4000-8000-000000000001";
-const VERIFIER_ID = "20000000-0000-4000-8000-000000000003";
-const DEPT_ROADS = "10000000-0000-4000-8000-000000000001";
-const REPORT_ID = "30000000-0000-4000-8000-000000000011";
-const TICKET_ID = "50000000-0000-4000-8000-000000000001";
+const unauth = {
+  status: 401,
+  json: { error: { code: "UNAUTHENTICATED", message: "Sign in required" } },
+};
 
-/**
- * UI tests below mock /api/** responses to exercise frontend states (success,
- * HTTP 501 pending backend, validation errors, and 375px responsiveness).
- * Real backend auth/read checks live separately in foundation.spec.ts.
- */
-test.describe("UI preview and mocked API flows", () => {
-  test("login form validates input and surfaces 503 when demo is disabled", async ({ page }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByText(/Too small|at least 1/i).first()).toBeVisible();
+async function mockPublicApis(
+  page: Page,
+  areas = sampleServiceAreas
+) {
+  const hazardRequests: string[] = [];
+  await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+  await page.route("**/api/public/service-areas", (r) =>
+    r.fulfill({ json: { data: areas } })
+  );
+  await page.route("**/api/public/hazards**", (r) => {
+    const url = new URL(r.request().url());
+    hazardRequests.push(url.toString());
+    const city = url.searchParams.get("city");
+    const category = url.searchParams.get("category");
+    const status = url.searchParams.get("status");
+    const cursor = url.searchParams.get("cursor");
+    const items = samplePublicHazards.filter(
+      (h) =>
+        (!city || h.city === city) &&
+        (!category || h.category === category) &&
+        (!status || h.status === status)
+    );
+    if (cursor === "page-2") {
+      return r.fulfill({
+        json: {
+          data: {
+            items: [
+              {
+                ...samplePublicHazards[0],
+                id: "40000000-0000-4000-8000-000000000099",
+                category: "manhole",
+              },
+            ],
+            next_cursor: null,
+          },
+        },
+      });
+    }
+    return r.fulfill({
+      json: {
+        data: {
+          items,
+          next_cursor:
+            city === "durgapur" && !category && !status ? "page-2" : null,
+        },
+      },
+    });
+  });
+  return hazardRequests;
+}
 
-    await page.getByLabel("Handle").fill("citizen");
-    await page.getByLabel("Access secret").fill("wrong-secret");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByText("Sign-in failed (UNAVAILABLE)", { exact: true })).toBeVisible();
+test.describe("v0.2 public map, Google login, and responsiveness", () => {
+  test("public map loads before login, displays Burdwan label with bardhaman API slug, supports filters and pagination", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    const requests = await mockPublicApis(page);
+
+    await page.goto("/");
+    await expect(page).toHaveTitle("CivicShield");
+    await expect(
+      page.getByRole("region", { name: "Civic hazard map" })
+    ).toBeVisible();
+    const list = page.getByRole("list", { name: "Visible hazards" });
+    await expect(list.getByText("Pothole")).toBeVisible();
+    await expect(list.getByText("Drain")).toBeVisible();
+    // No authority links exposed publicly
+    await expect(page.locator('a[href^="/authority"]')).toHaveCount(0);
+    // No synthetic preview banner
+    await expect(page.getByText(/Synthetic UI preview/i)).toHaveCount(0);
+
+    // Load more pagination
+    await page.getByRole("button", { name: "Load more" }).click();
+    await expect(list.getByText("Manhole")).toBeVisible();
+
+    // Filter by category
+    await page.getByLabel("Category").selectOption("drain");
+    await expect(list.getByText("Drain")).toBeVisible();
+    await expect(list.getByText("Pothole")).toHaveCount(0);
+
+    // Switch city to Burdwan (API query keeps bardhaman)
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    const burdwanReq = page.waitForRequest(
+      (r) =>
+        r.url().includes("/api/public/hazards") &&
+        new URL(r.url()).searchParams.get("city") === "bardhaman"
+    );
+    await page.getByLabel("City", { exact: true }).selectOption("bardhaman");
+    await burdwanReq;
+    await expect(list.getByText("Exposed wiring")).toBeVisible();
+    await expect(list.getByText("Burdwan")).toBeVisible();
+    await expect(page.getByText(/Bardhaman/i)).toHaveCount(0);
+
+    expect(requests.length).toBeGreaterThanOrEqual(3);
   });
 
-  test("explicit preview mode shows banner across role screens", async ({ page }) => {
-    for (const path of [
-      "/citizen?preview=1",
-      "/citizen/report?preview=1",
-      "/verifier?preview=1",
-      "/staff?preview=1",
-      "/supervisor?preview=1",
-      "/admin?preview=1",
-    ]) {
-      await page.goto(path);
-      await expect(
-        page.getByText("Synthetic UI preview — no persistence")
-      ).toBeVisible();
+  test("consistent disabled reporting state across header and map", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page, [
+      { ...sampleServiceAreas[0], reporting_enabled: true },
+      { ...sampleServiceAreas[1], reporting_enabled: false },
+    ]);
+
+    await page.goto("/");
+    await page.getByLabel("City", { exact: true }).selectOption("bardhaman");
+
+    await expect(
+      page.getByText(/New hazard reporting is currently disabled for Burdwan/i)
+    ).toBeVisible();
+    await expect(
+      page.locator("header").getByRole("button", { name: /Reporting paused/i })
+    ).toBeDisabled();
+    await expect(
+      page.locator("aside").getByRole("button", { name: /Reporting paused/i })
+    ).toBeDisabled();
+  });
+
+  test("coverage refresh removes stale hazards and restores reporting only when enabled", async ({ page }) => {
+    await page.route("**/api/me", r => r.fulfill(unauth));
+    const areas = sampleServiceAreas.map(area => ({ ...area }));
+    await mockPublicApis(page, areas);
+    await page.goto("/");
+    const markers = page.locator(".leaflet-overlay-pane [role=button]");
+    const results = page.getByRole("list", { name: "Visible hazards" });
+    await expect(results).toBeVisible();
+    await expect(markers.first()).toBeVisible();
+    for (const area of areas) area.reporting_enabled = false;
+    const refresh = page.getByRole("button", { name: "Refresh hazards" });
+    await refresh.click();
+    await expect(page.getByText(/reporting is currently disabled for Durgapur/i)).toBeVisible();
+    await expect(page.getByText(/choose another enabled city/i)).toHaveCount(0);
+    await expect(results).toHaveCount(0);
+    await expect(markers).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Report a hazard" })).toHaveCount(0);
+    areas[0].reporting_enabled = true;
+    await refresh.click();
+    await expect(results).toBeVisible();
+    await expect(page.locator("aside").getByRole("link", { name: "Report a hazard" })).toBeVisible();
+  });
+
+  test("service-area fetch failure shows retry and disables reporting CTA", async ({
+    page,
+  }) => {
+    await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await page.route("**/api/public/hazards**", (r) =>
+      r.fulfill({ json: { data: { items: [], next_cursor: null } } })
+    );
+    await page.route("**/api/public/service-areas", (r) =>
+      r.fulfill({
+        status: 503,
+        json: { error: { code: "UNAVAILABLE", message: "Areas offline" } },
+      })
+    );
+
+    await page.goto("/");
+    await expect(page.getByText("Areas offline")).toBeVisible();
+    await expect(
+      page.locator("header").getByRole("button", { name: /Reporting unavailable/i })
+    ).toBeDisabled();
+    await expect(
+      page.locator("aside").getByRole("button", { name: /Reporting unavailable/i })
+    ).toBeDisabled();
+  });
+
+  test("handles geolocation denied state", async ({ page, context }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await context.grantPermissions([]);
+    await page.goto("/");
+    await expect(
+      page.getByText(/Location permission was denied|Location is unavailable/)
+    ).toBeVisible();
+  });
+
+  test("handles geolocation allowed state", async ({ page }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (success) => {
+        success({
+          coords: { latitude: 23.233, longitude: 87.862, accuracy: 25 },
+        } as GeolocationPosition);
+      };
+    });
+    await page.goto("/");
+    await expect(
+      page.getByText("Map centered near your approximate location.")
+    ).toBeVisible();
+  });
+
+  test("handles geolocation timeout state", async ({ page }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (_s, error) => {
+        error?.({ code: 3, message: "Timeout" } as GeolocationPositionError);
+      };
+    });
+    await page.goto("/");
+    await expect(page.getByText(/timed out/i)).toBeVisible();
+  });
+
+  test("Google-only login shows cancellation state, no demo handles, and preserves next path", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+
+    await page.goto("/");
+    await page.getByRole("link", { name: "Report a hazard" }).first().click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fcitizen%2Freport/);
+    await expect(page).toHaveTitle("Sign in — CivicShield");
+    await expect(
+      page.getByRole("link", { name: "Continue with Google" })
+    ).toHaveAttribute("href", "/api/auth/google?next=%2Fcitizen%2Freport");
+    await expect(page.getByLabel("Access secret")).toHaveCount(0);
+    await expect(page.getByText(/Quick-fill/i)).toHaveCount(0);
+
+    await page.goto("/login?error=access_denied");
+    await expect(page.getByText(/cancelled/i)).toBeVisible();
+  });
+
+  test("public hazards error state shows real error and retry without fake data", async ({
+    page,
+  }) => {
+    await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await page.route("**/api/public/service-areas", (r) =>
+      r.fulfill({ json: { data: sampleServiceAreas } })
+    );
+    let fail = true;
+    await page.route("**/api/public/hazards**", (r) =>
+      fail
+        ? r.fulfill({
+            status: 503,
+            json: {
+              error: { code: "UNAVAILABLE", message: "Spatial index offline" },
+            },
+          })
+        : r.fulfill({
+            json: {
+              data: { items: [samplePublicHazards[0]], next_cursor: null },
+            },
+          })
+    );
+
+    await page.goto("/");
+    await expect(page.getByText("Spatial index offline")).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Visible hazards" })
+    ).toHaveCount(0);
+    fail = false;
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(
+      page.getByRole("list", { name: "Visible hazards" }).getByText("Pothole")
+    ).toBeVisible();
+  });
+
+  test("guest cannot open a workspace via legacy preview or an intercepted identity", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    for (const path of ["/citizen/report", "/authority", "/authority/admin"]) {
+      await page.goto(path + "?preview=1");
+      await expect(page).toHaveURL("/login?next=" + encodeURIComponent(path));
     }
   });
 
-  test("mocked citizen dashboard renders scoped data and surfaces 501 on ticket detail", async ({ page }) => {
-    await page.route("**/api/me", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: { id: CITIZEN_ID, handle: "citizen", name: "Demo Citizen", role: "citizen", department_id: null },
-        }),
-      })
-    );
-    await page.route("**/api/reports", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: [
-            {
-              id: REPORT_ID,
-              citizen_id: CITIZEN_ID,
-              city: "durgapur",
-              ward: "demo-1",
-              category: "pothole",
-              description: "Mocked pothole report for UI check.",
-              latitude: 23.52,
-              longitude: 87.31,
-              source: "manual",
-              accuracy_m: null,
-              photo_id: null,
-              status: "pending",
-              review_reason: null,
-              created_at: "2026-12-20T09:00:00Z",
-            },
-          ],
-        }),
-      })
-    );
-    await page.route("**/api/tickets", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: [
-            {
-              id: TICKET_ID,
-              hazard_id: "40000000-0000-4000-8000-000000000001",
-              department_id: DEPT_ROADS,
-              priority: "medium",
-              status: "assigned",
-              assigned_at: "2026-12-13T09:00:00Z",
-              ack_due_at: "2026-12-14T09:00:00Z",
-              resolve_due_at: "2026-12-20T09:00:00Z",
-              acknowledged_at: null,
-              closed_at: null,
-              escalated: true,
-              created_at: "2026-12-13T09:00:00Z",
-            },
-          ],
-        }),
-      })
-    );
-    await page.route("**/api/catalog", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: {
-            departments: [{ id: DEPT_ROADS, name: "Demo Roads", active: true }],
-            rules: [],
-            deadlines: [{ priority: "medium", ack_hours: 24, resolve_hours: 168 }],
-          },
-        }),
-      })
-    );
-    await page.route(`**/api/tickets/${TICKET_ID}`, (route) =>
-      route.fulfill({
-        status: 501,
-        contentType: "application/json",
-        body: JSON.stringify({
-          error: { code: "NOT_IMPLEMENTED", message: "Detail reserved for Stage B" },
-        }),
-      })
-    );
-
-    await page.goto("/citizen");
-    await expect(page.getByText("Mocked pothole report for UI check.")).toBeVisible();
-    await expect(page.getByText("Escalated")).toBeVisible();
-
-    await page.getByRole("link", { name: "View timeline" }).click();
-    await expect(page.getByText(/HTTP 501.*NOT_IMPLEMENTED/)).toBeVisible();
-    await expect(page.getByText("Detail reserved for Stage B")).toBeVisible();
+  test("favicon loads cleanly in a fresh browser context", async ({
+    page,
+    request,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.goto("/");
+    const iconHref = await page
+      .locator('link[rel="icon"]')
+      .first()
+      .getAttribute("href");
+    expect(iconHref).toBeTruthy();
+    const res = await request.get(iconHref!);
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toContain("image/svg+xml");
   });
 
-  test("mocked verifier review shows mocked 501 error and never fakes success", async ({ page }) => {
-    await page.route("**/api/me", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: { id: VERIFIER_ID, handle: "verifier", name: "Demo Verifier", role: "verifier", department_id: null },
-        }),
-      })
-    );
-    await page.route("**/api/reports", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          data: [
-            {
-              id: REPORT_ID,
-              citizen_id: CITIZEN_ID,
-              city: "durgapur",
-              ward: "demo-1",
-              category: "drain",
-              description: "Mocked pending drain report.",
-              latitude: 23.52,
-              longitude: 87.31,
-              source: "manual",
-              accuracy_m: null,
-              photo_id: null,
-              status: "pending",
-              review_reason: null,
-              created_at: "2026-12-20T09:00:00Z",
-            },
-          ],
-        }),
-      })
-    );
-    await page.route("**/api/tickets", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ data: [] }),
-      })
-    );
-    await page.route(`**/api/reports/${REPORT_ID}/review`, (route) =>
-      route.fulfill({
-        status: 501,
-        contentType: "application/json",
-        body: JSON.stringify({
-          error: { code: "NOT_IMPLEMENTED", message: "Workflow is reserved for Stage B" },
-        }),
-      })
-    );
+  test("theme follows System changes, persists Light/Dark across cold reloads, and preserves map state", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
 
-    await page.goto("/verifier");
-    await page.getByLabel("Review reason (required)").fill("Verified synthetic location");
-    await page.getByRole("button", { name: /Approve/ }).click();
-    await expect(page.getByText(/HTTP 501.*NOT_IMPLEMENTED/)).toBeVisible();
-    await expect(page.getByText("Workflow is reserved for Stage B")).toBeVisible();
+    const errors: string[] = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", msg => {
+      if (/hydrat|Minified React error/i.test(msg.text())) errors.push(msg.text());
+    });
+    await page.addInitScript(() => {
+      // Sample the first rendering opportunity with visible body content.
+      requestAnimationFrame(function sample() {
+        if (!document.body?.firstElementChild) return requestAnimationFrame(sample);
+        Object.assign(window, { firstTheme: document.documentElement.dataset.theme ?? "unset" });
+      });
+    });
+    const firstTheme = () => page.evaluate(() => Reflect.get(window, "firstTheme"));
+    // System mode follows OS light -> dark live
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+    // Change filter & city, then explicitly pick Light via keyboard radio
+    await page.getByLabel("City", { exact: true }).selectOption("bardhaman");
+    await page.getByLabel("Category").selectOption("wiring");
+    const themeGroup = page.locator("fieldset:visible").first();
+    const lightRadio = themeGroup.getByRole("radio", { name: "Light" });
+    await lightRadio.focus();
+    await page.keyboard.press("Space");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.getByLabel("City", { exact: true })).toHaveValue(
+      "bardhaman"
+    );
+    await expect(page.getByLabel("Category")).toHaveValue("wiring");
+
+    // Cold reload with OS still dark keeps explicit Light override before first paint
+    await page.reload();
+    await expect.poll(firstTheme).toBe("light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "light");
+
+    // Switch back to Dark while OS is light and verify persistence across reload
+    await page.emulateMedia({ colorScheme: "light" });
+    await page
+      .locator("fieldset:visible")
+      .first()
+      .getByRole("radio", { name: "Dark" })
+      .check({ force: true });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
+    await expect.poll(firstTheme).toBe("dark");
+    const tileFilter = await page
+      .locator(".leaflet-tile-pane")
+      .evaluate((el) => getComputedStyle(el).filter);
+    expect(tileFilter).toContain("invert");
+    await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(28, 28, 31)");
+    await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
+    await expect(page.locator(".leaflet-overlay-pane")).toHaveCSS("filter", "none");
+    const marker = page.getByRole("button", { name: /Pothole —/ }).first();
+    await marker.focus();
+    await expect(marker).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.goto("/login");
+    await expect.poll(firstTheme).toBe("dark");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "dark");
+    expect(errors).toEqual([]);
   });
 
-  test("mobile 375px layout renders without horizontal overflow", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/citizen?preview=1");
-    await expect(page.getByRole("heading", { name: "Citizen dashboard" })).toBeVisible();
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1
+  test("mobile navigation supports keyboard dismissal, guest links and a desktop resize", async ({page}) => {
+    await page.setViewportSize({width: 360, height: 800});
+    await page.route("**/api/me", r => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.goto("/");
+    await expect(page.locator(".leaflet-container")).toBeVisible();
+    const header = page.getByRole("banner");
+    const menu = header.getByRole("button", {name: "Open menu"});
+    const drawer = page.getByRole("dialog", {name: "Navigation menu"});
+    await menu.press("Enter");
+    await expect(drawer.getByRole("button", {name: "Close navigation drawer"})).toBeFocused();
+    await expect(drawer.getByRole("link", {name: "Public map"})).toHaveAttribute("aria-current", "page");
+    await expect(drawer.getByRole("link", {name: "Sign in"})).toHaveAttribute("href", "/login");
+    await expect(drawer.getByRole("link", {name: "Report a hazard"})).toHaveAttribute(
+      "href", "/login?next=%2Fcitizen%2Freport"
     );
-    expect(overflow).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(menu).toBeFocused();
+    await menu.press("Space");
+    await expect(drawer).toBeVisible();
+    await page.setViewportSize({width: 1024, height: 768});
+    await expect(drawer).toBeHidden();
+    await expect(header.getByRole("link", {name: "Public map"})).toHaveAttribute("aria-current", "page");
+    await header.getByRole("link", {name: "Sign in"}).click();
+    await expect(page).toHaveURL("/login");
   });
+
+  test("mobile city selection and map drawer retain filters on keyboard dismissal", async ({page}) => {
+    await page.setViewportSize({width: 390, height: 844});
+    await page.route("**/api/me", r => r.fulfill(unauth));
+    await mockPublicApis(page);
+    await page.goto("/");
+    const city = page.getByRole("combobox", {name: "Select city"});
+    await expect(page.locator(".leaflet-container")).toBeVisible();
+    await city.selectOption("bardhaman");
+    await page.getByRole("button", {name: "Recenter on Burdwan"}).click();
+    const panel = page.getByRole("button", {name: /Hazards \(/});
+    const drawer = page.getByRole("dialog", {name: "Published hazards"});
+    await panel.press("Enter");
+    await expect(drawer.getByRole("button", {name: "Collapse hazards panel"})).toBeFocused();
+    await expect(drawer.getByRole("combobox", {name: "City", exact:true})).toHaveValue("bardhaman");
+    await drawer.getByLabel("Category").selectOption("wiring");
+    await expect(drawer.getByRole("list", {name:"Visible hazards"}).getByText("Exposed wiring")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeFocused();
+    await expect(city).toHaveValue("bardhaman");
+    await panel.press("Enter");
+    await expect(drawer.getByLabel("Category")).toHaveValue("wiring");
+  });
+
+  test("mobile, tablet, and desktop layouts have no horizontal overflow or nested buttons", async ({
+    page,
+  }) => {
+    await page.route("**/api/me", (r) => r.fulfill(unauth));
+    await mockPublicApis(page);
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    for (const vp of [
+      { width: 360, height: 800, name: "mobile-360" },
+      { width: 375, height: 812, name: "mobile" },
+      { width: 390, height: 844, name: "mobile-390" },
+      { width: 768, height: 1024, name: "tablet" },
+      { width: 1024, height: 768, name: "desktop-1024" },
+      { width: 1280, height: 800, name: "desktop" },
+      { width: 1440, height: 900, name: "desktop-1440" },
+      { width: 1920, height: 1080, name: "desktop-1920" },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto("/");
+      await expect(
+        page.getByRole("region", { name: "Civic hazard map" })
+      ).toBeVisible();
+      await expect(page.locator(".leaflet-container")).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: /Pothole —/ }).first()
+      ).toBeAttached();
+      await page.locator(".leaflet-control-zoom-in").click({ trial: true });
+      await expect(page.getByRole("heading", {level: 1})).toHaveCount(1);
+      const header = page.getByRole("banner");
+      const logo = await header.getByRole("link", {name: /CivicShield/}).boundingBox();
+      const right = vp.width < 1024 ? header.getByRole("button", {name:"Open menu"}) : header.getByRole("link", {name:"Sign in"});
+      const edge = await right.boundingBox();
+      expect(logo?.x).toBeLessThanOrEqual(40);
+      expect(edge && edge.x + edge.width).toBeGreaterThanOrEqual(vp.width - 40);
+      const city = page.getByRole("combobox", {name: vp.width < 1024 ? "Select city" : "City", exact:true});
+      await expect(city).toHaveCSS("appearance", "none");
+      expect(await city.evaluate(el => parseFloat(getComputedStyle(el).paddingRight))).toBeGreaterThanOrEqual(32);
+      const map = await page.locator(".leaflet-container").boundingBox();
+      expect(map?.height).toBeGreaterThan(vp.height * 0.7);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width + 1);
+      await page.screenshot({
+        path: test.info().outputPath(vp.name + ".png"),
+        animations: "disabled",
+      });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
+      await page.screenshot({path:test.info().outputPath(vp.name + "-dark.png"),animations:"disabled"});
+      await page.emulateMedia({ colorScheme: "light" });
+      await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", "none");
+      if (vp.width < 1024) {
+        await page.getByRole("button", { name: /Hazards \(/ }).click();
+        await expect(
+          page.getByRole("list", { name: "Visible hazards" })
+        ).toBeVisible();
+        await page.screenshot({
+          path: test.info().outputPath(vp.name + "-drawer.png"),
+          animations: "disabled",
+        });
+      }
+      await expect(page.locator("button button")).toHaveCount(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        vp.name
+      ).toBeLessThanOrEqual(vp.width + 1);
+    }
+    expect(errors).toEqual([]);
+  });
+
+
+});
+
+test("shows loading and empty results when the filtered map is empty", async ({
+  page,
+}) => {
+  await mockPublicApis(page);
+  await page.route("**/api/me", (r) => r.fulfill(unauth));
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/public/hazards**", async (r) => {
+    await release.promise;
+    await r.fulfill({ json: { data: { items: [], next_cursor: null } } });
+  });
+  await page.goto("/");
+  await expect(page.getByText(/Loading public hazards/)).toBeVisible();
+  release.resolve();
+  await expect(page.getByText(/No published hazards match/)).toBeVisible();
+  const filter = page.waitForRequest(
+    (r) => new URL(r.url()).searchParams.get("status") === "closed"
+  );
+  await page.getByLabel("Status", { exact: true }).selectOption("closed");
+  await filter;
+  await expect(page.getByText(/No published hazards match/)).toBeVisible();
+});
+
+test("unsafe login return paths never reach the OAuth URL", async ({
+  page,
+}) => {
+  await page.route("**/api/me", (r) => r.fulfill(unauth));
+  for (const value of [
+    "/citizen/../admin",
+    "//example.org",
+    "/authority/admin?preview=1",
+  ]) {
+    await page.goto("/login?next=" + encodeURIComponent(value));
+    await expect(
+      page.getByRole("link", { name: "Continue with Google" })
+    ).toHaveAttribute("href", "/api/auth/google?next=%2Fcitizen");
+  }
 });

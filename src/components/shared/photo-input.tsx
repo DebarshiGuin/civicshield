@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Upload, X, Image as ImageIcon } from "lucide-react";
+import { Image as ImageIcon, Upload, X } from "lucide-react";
 import { formatBytes, validateImageFile } from "@/lib/ui/format";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export function PhotoInput({
   id,
   label,
-  helperText = "JPEG, PNG, or WebP. Maximum 3.00 MiB.",
+  helperText = "JPEG, PNG, or WebP · Max 3.00 MiB · Synthetic or non-personal photos only.",
   file,
   onChange,
   error,
@@ -58,14 +58,17 @@ export function PhotoInput({
   }
 
   return (
-    <div className="space-y-2">
-      <label htmlFor={id} className="text-sm font-medium text-foreground">
+    <div className="space-y-1.5">
+      <label
+        htmlFor={id}
+        className="text-xs font-medium text-foreground sm:text-sm"
+      >
         {label}
       </label>
       <div
         className={cn(
-          "rounded-lg border border-dashed border-border bg-muted/30 p-4",
-          error && "border-danger bg-red-50/40"
+          "rounded-md border border-dashed border-border-strong bg-surface-muted p-4 focus-within:border-primary",
+          error && "border-[var(--danger-border)] bg-[var(--danger-bg)]"
         )}
       >
         <input
@@ -78,13 +81,14 @@ export function PhotoInput({
           tabIndex={-1}
           className="sr-only"
           aria-invalid={Boolean(error)}
-          aria-describedby={file ? undefined : `${id}-help${error ? ` ${id}-error` : ""}`}
+          aria-describedby={
+            file ? undefined : `${id}-help${error ? ` ${id}-error` : ""}`
+          }
         />
 
         {file && previewUrl ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <div className="relative h-32 w-full overflow-hidden rounded-md border border-border bg-surface sm:h-28 sm:w-40 shrink-0">
-              {/* Local object URL preview; cleaned up automatically on unmount/change */}
+            <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-md border border-border bg-surface sm:h-28 sm:w-40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl}
@@ -94,7 +98,9 @@ export function PhotoInput({
             </div>
             <div className="min-w-0 flex-1 space-y-2">
               <div className="text-sm">
-                <p className="truncate font-medium text-foreground">{file.name}</p>
+                <p className="truncate font-medium text-foreground">
+                  {file.name}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   {file.type} · {formatBytes(file.size)}
                 </p>
@@ -125,14 +131,12 @@ export function PhotoInput({
         ) : (
           <div className="flex flex-col items-center gap-2 py-2 text-center">
             <ImageIcon
-              className="h-6 w-6 text-muted-foreground"
+              className="h-5 w-5 text-muted-foreground"
               aria-hidden="true"
             />
-            <div className="space-y-0.5">
-              <p id={`${id}-help`} className="text-xs text-muted-foreground">
-                {helperText}
-              </p>
-            </div>
+            <p id={`${id}-help`} className="text-xs text-muted-foreground">
+              {helperText}
+            </p>
             <Button
               type="button"
               variant="outline"

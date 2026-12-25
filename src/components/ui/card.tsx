@@ -8,10 +8,7 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
-        "rounded-lg border border-border bg-surface shadow-xs",
-        className
-      )}
+      className={cn("min-w-0 rounded-lg border border-border bg-surface shadow-panel", className)}
       {...props}
     />
   );
@@ -23,7 +20,10 @@ export function CardHeader({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex flex-col gap-1 border-b border-border/70 p-4 sm:p-5", className)}
+      className={cn(
+        "flex flex-col gap-1 border-b border-border px-4 py-3.5 sm:px-5",
+        className
+      )}
       {...props}
     />
   );
@@ -35,7 +35,10 @@ export function CardTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={cn("text-base font-semibold tracking-tight text-foreground", className)}
+      className={cn(
+        "text-sm font-semibold tracking-tight text-heading sm:text-base",
+        className
+      )}
       {...props}
     />
   );
@@ -47,7 +50,7 @@ export function CardDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-xs text-muted-foreground sm:text-sm", className)}
       {...props}
     />
   );
@@ -61,16 +64,20 @@ export function CardContent({
 }
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap border",
+  "inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap border",
   {
     variants: {
       variant: {
         neutral: "bg-muted text-foreground border-border",
-        info: "bg-blue-50 text-blue-800 border-blue-200",
-        success: "bg-emerald-50 text-emerald-800 border-emerald-200",
-        warning: "bg-amber-50 text-amber-900 border-amber-300",
-        danger: "bg-red-50 text-red-800 border-red-200",
-        purple: "bg-violet-50 text-violet-800 border-violet-200",
+        info: "bg-[var(--info-bg)] text-[var(--info-fg)] border-[var(--info-border)]",
+        success:
+          "bg-[var(--success-bg)] text-[var(--success-fg)] border-[var(--success-border)]",
+        warning:
+          "bg-[var(--warning-bg)] text-[var(--warning-fg)] border-[var(--warning-border)]",
+        danger:
+          "bg-[var(--danger-bg)] text-[var(--danger-fg)] border-[var(--danger-border)]",
+        purple:
+          "bg-[var(--purple-bg)] text-[var(--purple-fg)] border-[var(--purple-border)]",
       },
     },
     defaultVariants: {

@@ -55,6 +55,32 @@ update tickets set assigned_at=now()-interval '10 days',ack_due_at=now()-interva
 select is(civic_private.escalate(null)->>'escalations_created','1','late closure counts but exact ack does not');
 select ok(exists(select from escalations where cycle=12 and source='cron' and deadline_kind='resolution'),'cron source persisted');
 select ok(exists(select from scheduler_runs where source='manual' and actor_id=pg_temp.who('admin') and finished_at is not null),'manual run persisted');
-select is((select count(*)::int from generate_series(1,13) where civic_login_allowed('roads')),12,'durable per-handle throttle');
+select ok(not has_function_privilege('service_role','public.civic_login_allowed(text)','execute'),'demo login retired');
+select ok(not has_function_privilege('authenticated','public.civic_areas()','execute'),'area reads require server');
+-- Strict HTTP routing schemas must be able to reuse the returned rule unchanged.
+with saved as (
+ select civic_manage(pg_temp.who('admin'),'rules',jsonb_build_object('city','durgapur','ward','test',
+   'category','other','department_id',(select department_id from demo_identities where handle='roads'))) as rule
+)
+select is((select array_agg(k order by k) from jsonb_object_keys(rule) k),
+ array['category','city','department_id','id','ward'],'routing response excludes archive flags') from saved;
+update tickets set legacy=true;
+update reports set legacy=true;
+update hazards set published_at=now(), public_point=location::geometry;
+select is(civic_map('durgapur',array[87,23,88,24]::float8[],null,null,null,null,100),'[]'::jsonb,'legacy hazard excluded');
+select is(civic_queue(pg_temp.who('admin'),'tickets',null,null,null,100),'[]'::jsonb,'legacy ticket excluded');
+select is(civic_queue(pg_temp.who('verifier'),'reports',null,null,null,100),'[]'::jsonb,'legacy report excluded');
+insert into reports(citizen_id,request_id,city,ward,category,description,latitude,longitude,source)
+select pg_temp.who('citizen'),gen_random_uuid(),'durgapur','unmapped','drain','Test report',23.52,87.31,'manual'
+from generate_series(1,105);
+with page as (select civic_queue(pg_temp.who('citizen'),'reports',null,null,null,100) as r)
+select is(jsonb_array_length(r),101,'page plus one continuation record') from page;
+with page as (select civic_queue(pg_temp.who('citizen'),'reports',null,null,null,100)->99 as last_item)
+select is(jsonb_array_length(civic_queue(pg_temp.who('citizen'),'reports',null,
+ (last_item->>'created_at')::timestamptz,(last_item->>'id')::uuid,100)),5,'remaining records with tied times') from page;
+select throws_ok($$select civic_queue(pg_temp.who('admin'),'tickets',null,null,null,101)$$,'P0001','BAD_REQUEST','bounded queue');
+select ok(civic_map_allow(repeat('a',64)),'first map request');
+update civic_private.map_windows set hits=60 where client=repeat('a',64);
+select ok(not civic_map_allow(repeat('a',64)),'client budget enforced');
 select * from finish();
 rollback;

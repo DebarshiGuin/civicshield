@@ -6,6 +6,7 @@ import {
   CircleMarker,
   MapContainer,
   TileLayer,
+  ZoomControl,
   useMap,
   useMapEvents,
 } from "react-leaflet";
@@ -19,12 +20,16 @@ export interface MapProps {
 function Recenter({ center }: { center: { lat: number; lng: number } }) {
   const map = useMap();
   useEffect(() => {
-    map.setView([center.lat, center.lng], map.getZoom(), { animate: true });
+    map.setView([center.lat, center.lng], map.getZoom(), { animate: false });
   }, [center.lat, center.lng, map]);
   return null;
 }
 
-function ClickHandler({ onPick }: { onPick: (lat: number, lng: number) => void }) {
+function ClickHandler({
+  onPick,
+}: {
+  onPick: (lat: number, lng: number) => void;
+}) {
   useMapEvents({
     click(e) {
       onPick(
@@ -38,14 +43,16 @@ function ClickHandler({ onPick }: { onPick: (lat: number, lng: number) => void }
 
 export default function LocationMap({ center, position, onPick }: MapProps) {
   return (
-    <div className="overflow-hidden rounded-md border border-border">
+    <div className="overflow-hidden rounded-md border border-border bg-map-bg">
       <MapContainer
         center={[position.lat, position.lng]}
         zoom={14}
+        zoomControl={false}
         scrollWheelZoom={false}
-        className="h-64 w-full z-0"
-        aria-label="Interactive reference map for selecting hazard pin"
+        className="h-64 w-full"
+        aria-label="Interactive reference map for selecting hazard location"
       >
+        <ZoomControl position="topright" />
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -55,11 +62,13 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
         <ClickHandler onPick={onPick} />
         <CircleMarker
           center={[position.lat, position.lng]}
-          radius={9}
+          radius={10}
+          interactive={false}
           pathOptions={{
-            color: "#166534",
-            fillColor: "#22c55e",
-            fillOpacity: 0.75,
+            color: "#fff",
+            fillColor: "#2563eb",
+            fillOpacity: 1,
+            className: "drop-shadow-sm",
             weight: 3,
           }}
         />

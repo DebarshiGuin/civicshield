@@ -2,7 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import type { ErrorCode } from "@/lib/contracts";
 import { config } from "./config";
-const statuses:Record<ErrorCode,number>={BAD_REQUEST:400,UNAUTHENTICATED:401,FORBIDDEN:403,NOT_FOUND:404,CONFLICT:409,TOO_LARGE:413,UNSUPPORTED_MEDIA:415,NOT_IMPLEMENTED:501,UNAVAILABLE:503,INTERNAL:500};
+const statuses:Record<ErrorCode,number>={BAD_REQUEST:400,UNAUTHENTICATED:401,FORBIDDEN:403,NOT_FOUND:404,CONFLICT:409,RATE_LIMITED:429,TOO_LARGE:413,UNSUPPORTED_MEDIA:415,NOT_IMPLEMENTED:501,UNAVAILABLE:503,INTERNAL:500};
 export class ApiError extends Error { constructor(public code:ErrorCode,message:string){super(message);} }
 const headers={"Cache-Control":"no-store"};
 export function ok<T>(data:T,status=200){return NextResponse.json({data},{status,headers});}

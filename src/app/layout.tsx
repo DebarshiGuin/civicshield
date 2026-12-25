@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
+import { THEME_INIT_SCRIPT } from "@/lib/ui/theme";
+import { ThemeProvider } from "@/components/shared/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CivicShield — Academic Hazard Reporting Demo",
+  title: {
+    default: "CivicShield",
+    template: "%s — CivicShield",
+  },
   description:
-    "Academic geospatial hazard-reporting demonstration using synthetic data for Durgapur and Bardhaman. No municipal affiliation.",
+    "Map-first civic hazard reporting for Durgapur and Burdwan, West Bengal. Academic demonstration with no municipal affiliation.",
 };
 
 export default function RootLayout({
@@ -13,8 +18,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen flex flex-col antialiased">{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen flex flex-col bg-background text-foreground">
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }

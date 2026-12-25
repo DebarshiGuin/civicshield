@@ -1,6 +1,6 @@
 # CivicShield documentation
 
-These documents describe the current v0.1.0 prototype, its implementation, operation and known limitations. The source, migrations and tests remain the authoritative implementation.
+These documents describe the v0.2 release, its implementation, operation and known limitations. The source, migrations and tests remain the authoritative implementation.
 
 | Need | Document |
 | --- | --- |
@@ -15,4 +15,4 @@ These documents describe the current v0.1.0 prototype, its implementation, opera
 | Present the live workflow | [Demonstration guide](MENTOR_DEMO.md), [preflight checklist](DEMO_CHECKLIST.md), [acceptance checklist](DEMO.md) |
 | Review project history | [Changelog](CHANGELOG.md), [development archive](archive/README.md) |
 
-The deployed URL is https://civicshield-pwa.vercel.app/. Do not publish access secrets, real personal data, or signed image URLs in documentation.
+See the [operator guide](V02_BACKEND.md) for cutover prerequisites. Do not publish access secrets, real personal data, or signed image URLs in documentation.

@@ -15,7 +15,7 @@ Reporting a public infrastructure hazard does not guarantee that it will be exam
 
 ## Scope and actors
 
-The v0.1 prototype uses synthetic wards and department data for Durgapur and Bardhaman. Supported categories are pothole, manhole, drain, wiring and other. The map provides a reference pin; ward selection is manual.
+CivicShield v0.2 supports Durgapur and Burdwan with owner-approved service boundaries. Supported categories are pothole, manhole, drain, wiring and other. Public visitors see generalized approved markers. The server determines report coverage and routing from the submitted pin.
 
 | Actor | Responsibilities |
 | --- | --- |
@@ -50,7 +50,7 @@ A report and ticket are separate records. Rejected reports do not create tickets
 
 ## Accountability and SLA
 
-The seed defines three priority levels:
+The migration initializes three priority levels:
 
 | Priority | Acknowledge within | Resolve within |
 | --- | ---: | ---: |
@@ -63,16 +63,5 @@ Deadlines are stored as snapshots when work is assigned. The database scheduler 
 ## Implementation status
 
 - Implemented: five workspaces, persistent reports, private photos, verification, deterministic routing, work updates, proof review, closure, complaints, reopening, supervisor transfers, SLA escalation and admin configuration.
-- Deployed: Next.js on Vercel and a dedicated hosted Supabase database. The owner has reported completing a hosted core workflow. Disposable integration testing and public-page checks are recorded in [Testing](TESTING.md). A fresh authenticated hosted rehearsal and physical-device acceptance must be checked separately.
-- Not a production municipal service: no real government integration, notification delivery or field-study results. The demo uses shared-secret authentication.
-
-## Further work
-
-1. Replace the demo identities with real user authentication, account recovery and least-privilege database/storage policies.
-2. Implement scoped pagination and server-side pending-queue filters: current lists return up to 100 records and can omit older actionable cases.
-3. Validate GPS, physical camera, connectivity and accessibility on actual devices; conduct an authorized pilot before collecting real personal data.
-4. Add image metadata stripping, safer image processing and scheduled abandoned-upload maintenance.
-5. Research and evaluate multimodal duplicate detection (location, text and images), including false merges and verifier override. It is not part of v0.1.
-6. Add notification and ward-boundary integrations only after defining requirements and permissions.
-
-See [architecture](ARCHITECTURE.md) for the implementation and [security](SECURITY.md) for production prerequisites.
+- Release gates include Google sign-in, owner-approved coverage and separate physical-device acceptance. See [operations](V02_BACKEND.md) and [testing](TESTING.md).
+- CivicShield has no municipal dispatch integration. Multimodal duplicate detection and notification delivery remain outside this milestone.
