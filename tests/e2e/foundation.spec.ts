@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("public map homepage renders without authentication", async ({ page }) => {
-  await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+  await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
   await page.goto("/");
   await expect(page.getByRole("link", { name: /CivicShield/ })).toBeVisible();
   await expect(

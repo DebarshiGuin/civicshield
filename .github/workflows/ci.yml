@@ -41,7 +41,7 @@ jobs:
       - run: supabase start --exclude studio,edge-runtime,logflare,vector,supavisor >/dev/null
       - name: Rehearse the pilot upgrade on a disposable database
         run: |
-          supabase db reset --local --no-seed --version 20261224000300
+          supabase db reset --local --no-seed --version 20261225000100
           supabase db push --local --dry-run
           supabase db push --local --yes
       - name: Verify migrations and prepare isolated Auth fixtures

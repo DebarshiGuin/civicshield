@@ -7,7 +7,7 @@ declare
   routine regprocedure;
 begin
   if (select array_agg(version::text order by version) from supabase_migrations.schema_migrations)
-      is distinct from array['20261221000100','20261221000200','20261221000300','20261221000400','20261224000100','20261224000200','20261224000300','20261225000100'] then
+      is distinct from array['20261221000100','20261221000200','20261221000300','20261221000400','20261224000100','20261224000200','20261224000300','20261225000100','20261226000100','20261226000200'] then
     raise exception 'Unexpected migration history';
   end if;
   if not exists (select from pg_extension where extname='postgis' and extnamespace='extensions'::regnamespace)
@@ -41,7 +41,7 @@ begin
         and has_function_privilege(role_name,oid,'EXECUTE')
     ) then raise exception 'Unexpected private access for %',role_name; end if;
   end loop;
-  if (select count(*) from pg_proc where pronamespace='public'::regnamespace and left(proname,6)='civic_') <> 14
+  if (select count(*) from pg_proc where pronamespace='public'::regnamespace and left(proname,6)='civic_') <> 17
     then raise exception 'Unexpected RPC set'; end if;
   if has_function_privilege('service_role','public.civic_login_allowed(text)','EXECUTE')
     then raise exception 'Legacy login must stay retired'; end if;
@@ -53,6 +53,9 @@ begin
     'public.civic_identity(uuid,uuid)'::regprocedure,'public.civic_catalog(uuid)'::regprocedure,
     'public.civic_map(public.city,float8[],public.category,public.ticket_status,timestamptz,uuid,int)'::regprocedure,
     'public.civic_queue(uuid,text,text,timestamptz,uuid,int)'::regprocedure,
+    'public.civic_profile(uuid,jsonb)'::regprocedure,
+    'public.civic_publication(uuid,text)'::regprocedure,
+    'public.civic_search(uuid,text,text,numeric,uuid,int,jsonb)'::regprocedure,
     'public.civic_workflow(uuid,text,uuid,jsonb)'::regprocedure,
     'public.civic_manage(uuid,text,jsonb)'::regprocedure] loop
     if has_function_privilege('anon',routine,'EXECUTE')

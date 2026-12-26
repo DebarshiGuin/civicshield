@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — Accounts, reporting and public cases (candidate)
+
+- Personal display names, preferred city and appearance with Google-only access.
+- Grouped categories, documented corrections and ward routing. Existing category IDs remain readable.
+- Moderated public records, opt-in pin precision, server-rendered redactions and independently approved repair photos.
+- Scoped queue search, account menus, local coordinate lookup and adaptive image preparation.
+- Requires both migrations dated 20261226. See [cutover and recovery](DEPLOYMENT.md).
+
 ## 0.2.2 — Map and workspace usability
 
 - Appearance menu, category markers, loaded-result clusters, a map key and per-tab filters.

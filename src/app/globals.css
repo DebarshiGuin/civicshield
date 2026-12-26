@@ -201,7 +201,7 @@ select option {
 /* Dark theme treatment applied only to the OSM tile pane so markers,
  * tooltips, zoom controls, and attribution remain sharp and readable. */
 :root[data-theme="dark"] .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(1.12) contrast(0.88) saturate(0.44);
+  filter: saturate(0.60) contrast(1.35) brightness(0.69);
 }
 
 :root .leaflet-container .leaflet-control-zoom {

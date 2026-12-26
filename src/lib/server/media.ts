@@ -4,7 +4,7 @@ import { z } from "zod";
 import { MAX_IMAGE_BYTES, Upload, type Identity } from "@/lib/contracts";
 import { db, rpc } from "./db";
 import { ApiError, bounded, diagnostic } from "./http";
-import { sanitizeImage } from "./image";
+import { sanitizeImage, derivative } from "./image";
 
 const bucket = "civicshield-media";
 
@@ -40,11 +40,11 @@ export async function upload(req: Request, user: Identity) {
   if ([...form].length !== 3 || !form.has("ticket_id") || !(file instanceof File) || !parsed.success) throw invalid;
   const { purpose, ticket_id } = parsed.data;
   if ((purpose === "report") !== (user.role === "citizen")) throw new ApiError("FORBIDDEN", "Wrong upload purpose");
-  if (file.size > MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE", "Maximum photo size is 3 MiB");
+  if (file.size > MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE", "Maximum photo size is 2 MiB");
   const data = await sanitizeImage(new Uint8Array(await file.arrayBuffer()),file.type);
   if (!data) throw new ApiError("UNSUPPORTED_MEDIA", "Expected one valid JPEG, PNG or WebP image up to 24 megapixels");
 
-  if (data.length > MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE","Processed photo exceeds 3 MiB");
+  if (data.length > MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE","Processed photo exceeds 2 MiB");
   await cleanup(user.id, null);
   const id = randomUUID();
   const path = z.string().parse(await rpc("civic_reserve", {
@@ -67,4 +67,13 @@ export async function signedLink(user: Identity, id: string) {
   const { data, error } = await db().storage.from(bucket).createSignedUrl(path, 60);
   if (error) throw new ApiError("UNAVAILABLE", "Cannot issue media link");
   return { url: data.signedUrl, expires_at };
+}
+
+export async function renderPhoto(path:string,masks:import("@/lib/contracts").Redactions) {
+  const result=await db().storage.from(bucket).download(path);
+  if (!result.data || result.data.size>3145728) throw new ApiError("UNAVAILABLE","Evidence unavailable");
+  const photo=await derivative(new Uint8Array(await result.data.arrayBuffer()),masks);
+  if(photo.length>MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE","Withhold this photograph");
+  return new Response(new Uint8Array(photo),{headers:{"Content-Type":"image/webp",
+    "Cache-Control":"private, no-store, max-age=0","Cross-Origin-Resource-Policy":"same-origin"}});
 }

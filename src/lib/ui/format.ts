@@ -39,13 +39,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   admin: "Administrator",
 };
 
-export const CATEGORY_LABELS = {
-  pothole: "Pothole",
-  manhole: "Manhole",
-  drain: "Drain",
-  wiring: "Exposed wiring",
-  other: "Other hazard",
-} as const;
+export { CATEGORY_LABELS } from "@/lib/categories";
 
 export const STATUS_LABELS: Record<TicketStatus, string> = {
   unassigned: "Unassigned",
@@ -86,7 +80,10 @@ export const PRIORITY_LABELS = {
 
 export const EVENT_KIND_LABELS: Record<string, string> = {
   assigned: "Assigned to department",
-  published: "Published on public map",
+  published: "Published after review",
+  repair_published: "Public repair photo approved",
+  category_corrected: "Category corrected",
+  manual_routing: "Manual assignment needed",
   publication_withdrawn: "Removed from public map",
   report_approved: "Report approved",
   acknowledged: "Acknowledged by staff",
@@ -148,7 +145,7 @@ export function validateImageFile(file: File | null): string | null {
   }
   if (file.size > MAX_IMAGE_BYTES) {
     const mb = (file.size / (1024 * 1024)).toFixed(2);
-    return `File is ${mb} MiB; maximum allowed size is 3.00 MiB.`;
+    return `File is ${mb} MiB; maximum allowed size is 2.00 MiB.`;
   }
   return null;
 }

@@ -14,7 +14,7 @@ async function mockPublicApis(
   areas = sampleServiceAreas
 ) {
   const hazardRequests: string[] = [];
-  await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+  await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
   await page.route("**/api/public/service-areas", (r) =>
     r.fulfill({ json: { data: areas } })
   );
@@ -98,7 +98,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     );
     await page.getByLabel("City", { exact: true }).selectOption("bardhaman");
     await burdwanReq;
-    await expect(list.getByText("Exposed wiring")).toBeVisible();
+    await expect(list.getByText("Exposed electrical wiring")).toBeVisible();
     await expect(list.getByText("Burdwan")).toBeVisible();
     await expect(page.getByText(/Bardhaman/i)).toHaveCount(0);
 
@@ -137,6 +137,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     const results = page.getByRole("list", { name: "Visible hazards" });
     await expect(results).toBeVisible();
     await expect(markers.first()).toBeVisible();
+    await expect(page.locator(".hazard-symbol").first()).toHaveAccessibleName(/.+/);
     for (const area of areas) area.reporting_enabled = false;
     const refresh = page.getByRole("button", { name: "Refresh hazards" });
     await refresh.click();
@@ -154,7 +155,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
   test("service-area fetch failure shows retry and disables reporting CTA", async ({
     page,
   }) => {
-    await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+    await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/api/me", (r) => r.fulfill(unauth));
     await page.route("**/api/public/hazards**", (r) =>
       r.fulfill({ json: { data: { items: [], next_cursor: null } } })
@@ -237,7 +238,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
   test("public hazards error state shows real error and retry without fake data", async ({
     page,
   }) => {
-    await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+    await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
     await page.route("**/api/me", (r) => r.fulfill(unauth));
     await page.route("**/api/public/service-areas", (r) =>
       r.fulfill({ json: { data: sampleServiceAreas } })
@@ -358,12 +359,15 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     const tileFilter = await page
       .locator(".leaflet-tile-pane")
       .evaluate((el) => getComputedStyle(el).filter);
-    expect(tileFilter).toContain("invert");
+    expect(tileFilter).toMatch(/saturate.*contrast.*brightness/);
+    expect(tileFilter).not.toContain("invert");
     await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(28, 28, 31)");
     await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
     await expect(page.locator(".leaflet-overlay-pane")).toHaveCSS("filter", "none");
     await expect(page.getByLabel("Category")).toHaveValue("wiring");
     await page.getByRole("button", {name: "Clear filters"}).click();
+    await expect(page.getByLabel("City",{exact:true})).toHaveValue("bardhaman");
+    await page.getByLabel("City",{exact:true}).selectOption("durgapur");
     const marker = page.getByRole("button", { name: /Pothole —/ }).first();
     await marker.focus();
     await expect(marker).toBeFocused();
@@ -417,7 +421,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     await expect(drawer.getByRole("button", {name: "Collapse hazards panel"})).toBeFocused();
     await expect(drawer.getByRole("combobox", {name: "City", exact:true})).toHaveValue("bardhaman");
     await drawer.getByLabel("Category").selectOption("wiring");
-    await expect(drawer.getByRole("list", {name:"Visible hazards"}).getByText("Exposed wiring")).toBeVisible();
+    await expect(drawer.getByRole("list", {name:"Visible hazards"}).getByText("Exposed electrical wiring")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(panel).toBeFocused();
     await expect(city).toHaveValue("bardhaman");
@@ -471,7 +475,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
         animations: "disabled",
       });
       await page.emulateMedia({ colorScheme: "dark" });
-      await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
+      await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /saturate.*contrast.*brightness/);
       await page.screenshot({path:test.info().outputPath(vp.name + "-dark.png"),animations:"disabled"});
       await page.emulateMedia({ colorScheme: "light" });
       await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", "none");
@@ -535,7 +539,7 @@ test("unsafe login return paths never reach the OAuth URL", async ({
     await page.goto("/login?next=" + encodeURIComponent(value));
     await expect(
       page.getByRole("link", { name: "Continue with Google" })
-    ).toHaveAttribute("href", "/api/auth/google?next=%2Fcitizen");
+    ).toHaveAttribute("href", "/api/auth/google?next=%2F");
   }
 });
 
@@ -618,4 +622,21 @@ test("offline launch has no cached content or queued requests", async ({page, co
   await context.setOffline(false);
   await page.getByText("Retry public map").click();
   await expect(page.locator(".leaflet-container")).toBeVisible();
+});
+
+test("expanded map restores the panel on Escape and supports local coordinate selection",async({page})=>{
+  await page.route("**/api/me", r=>r.fulfill(unauth));
+  await mockPublicApis(page);
+  await page.goto("/");
+  await page.getByRole("button",{name:"Full screen map"}).click();
+  await expect(page.getByRole("button",{name:"Exit full screen"})).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button",{name:"Full screen map"})).toBeVisible();
+  await page.getByText("Map key",{exact:true}).click();
+  await page.getByLabel("Find coordinates").fill("0,0");
+  await page.getByRole("button",{name:"Go to pin"}).click();
+  await expect(page.getByText(/within this city view/)).toBeVisible();
+  await page.getByLabel("Find coordinates").fill("23.52,87.31");
+  await page.getByRole("button",{name:"Go to pin"}).click();
+  await expect(page.getByLabel("Find coordinates")).toBeHidden();
 });

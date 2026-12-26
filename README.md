@@ -15,7 +15,9 @@ A pothole report is only useful if someone can find it, take responsibility and 
 
 ## How a case moves
 
-Visitors can browse explicitly published hazards without signing in. The public map shows generalized locations and omits private descriptions and photographs. Cluster counts and workspace searches cover loaded results.
+Visitors can browse explicitly published hazards without signing in. Verifiers write public summaries and decide whether to show an exact pin, approximate area or no location. Public photos require separate review. Private originals stay in restricted Storage. Map clusters describe loaded results only.
+
+The v0.3.0 candidate adds account preferences, 18 reporting categories, searchable queues and public case links. Saved preferences never confer authority. Existing installations require the [two-step upgrade](docs/DEPLOYMENT.md) before using this build.
 
 ```mermaid
 flowchart LR

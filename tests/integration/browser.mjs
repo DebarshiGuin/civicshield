@@ -52,7 +52,7 @@ async function login(handle, mobile = false) {
     if (/hydration|Minified React error/i.test(msg.text())) pageError = true;
   });
   // Keep the map independent of the public tile service in CI. No API interception.
-  await page.route("https://*.tile.openstreetmap.org/**", route => route.abort());
+  await page.route("https://tile.openstreetmap.org/**", route => route.abort());
   const me = await page.request.get("/api/me");
   assert.equal(me.status(),200);
   const actor = (await me.json()).data;
@@ -81,7 +81,7 @@ async function inspectDashboard(page, name) {
   for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1024, 768], [1440, 900], [1920, 1080]]) {
     await page.setViewportSize({width, height});
     const brand = await header.getByRole("link", {name:/CivicShield/}).boundingBox();
-    const action = width >= 1024 ? "Sign out" : name === "citizen" ? "Open menu" : "Open authority navigation";
+    const action = width >= 1024 ? /^Account,/ : name === "citizen" ? "Open menu" : "Open authority navigation";
     const right = await button(header, action).boundingBox();
     assert.ok(brand && brand.x >= 0 && brand.x <= 40, "Brand should be at the left edge at " + width);
     assert.ok(right && Math.abs(right.x + right.width - width) <= 40, "Account or menu must align right at " + width);
@@ -115,7 +115,7 @@ try {
   await citizen.getByText(/Synthetic overdue example/).waitFor();
   await inspectDashboard(citizen, "citizen");
   await citizen.goto("/citizen/report");
-  await expect(citizen.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
+  await expect(citizen.locator(".leaflet-tile-pane")).toHaveCSS("filter", /saturate.*contrast.*brightness/);
   const description = "Synthetic v0.2 road report " + randomUUID().slice(0, 8);
   await citizen.getByLabel("Description", { exact: true }).fill(description);
   await citizen.getByLabel("Hazard photo (required)").setInputFiles(photo);
@@ -132,12 +132,15 @@ try {
   await inspectPhoto(card, "View report photo");
   await card.getByLabel("Review reason (required)").fill("Synthetic evidence reviewed");
   await card.getByLabel(/Publish to public map/).check();
+  await card.getByLabel("Public summary").fill("Public road damage");
+  await card.getByLabel("Include reviewed public photo").check();
+  await card.getByLabel(/I reviewed this copy/).check();
   const { ticket } = await submit(verifier, button(card, "Approve & route"), "reports/" + report.id + "/review");
   assert.equal(ticket.status, "assigned");
   await expect(verifier.getByText(/Report approved and ticket/)).toBeVisible();
   assert.equal(ticket.department_id, "10000000-0000-4000-8000-000000000001");
   const guest = await browser.newPage({ baseURL: origin });
-  await guest.route("https://*.tile.openstreetmap.org/**", route => route.abort());
+  await guest.route("https://tile.openstreetmap.org/**", route => route.abort());
   await guest.goto("/");
   await expect(guest.getByRole("list",{name:"Visible hazards"}).getByText("Pothole").first()).toBeVisible();
   await expect(guest.getByText(description)).toHaveCount(0);

@@ -1,11 +1,11 @@
 # CivicShield documentation
 
-These documents describe the v0.2.2 release, its implementation, operation and known limitations. The source, migrations and tests remain the authoritative implementation.
+These documents describe the v0.3.0 candidate, its implementation, operation and known limitations. The source, migrations and tests remain the authoritative implementation.
 
 | Need | Document |
 | --- | --- |
 | Understand the project and its intended users | [Project overview](PROJECT.md) |
-| Understand how the application works | [Architecture](ARCHITECTURE.md) |
+| Understand how the application works | [Architecture](ARCHITECTURE.md) and [design system](ARCHITECTURE.md#design-system) |
 | Understand the relational data model | [Database](DATABASE.md) |
 | Integrate a client or modify a workflow | [API contracts](API_CONTRACTS.md) |
 | Set up a working local environment | [Development](DEVELOPMENT.md) |

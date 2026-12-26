@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  Catalog,
+  Catalog, Profile, PublicDetail,
   Deadline,
   Department,
   ErrorCode,
@@ -24,7 +24,7 @@ import {
 export const sessionExpired = "civicshield:session-expired";
 
 const successSchemas: Record<string, z.ZodType> = {
-  me: Identity,
+  me: Identity, profile: Profile,
   reports: Report.array(),
   tickets: Ticket.array(),
   catalog: Catalog,
@@ -41,6 +41,7 @@ function responseSchema(path: string, method: string): z.ZodType | undefined {
   if (cleanPath === "session" && method === "DELETE") {
     return z.object({ signedOut: z.literal(true) });
   }
+  if (cleanPath.startsWith("public/hazards/")) return PublicDetail;
   if (cleanPath === "public/hazards") return PublicHazardsPage;
   if (cleanPath === "public/service-areas") return ServiceArea.array();
   if (cleanPath === "reports" && method === "POST") return Report;

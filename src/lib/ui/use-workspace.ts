@@ -35,17 +35,19 @@ async function readPage<T extends { id: string }>(
   return { ...result, data: [...previous, ...result.data.filter(row => !seen.has(row.id))] };
 }
 
-async function readQueue(role: Identity["role"], signal: AbortSignal, previous?: Queue): Promise<Result<Queue>> {
+async function readQueue(role: Identity["role"], signal: AbortSignal, params:string, reviewState:string, previous?: Queue): Promise<Result<Queue>> {
   const review = role === "verifier";
   const path = role === "admin" ? "tickets?status=unassigned"
     : review ? "tickets?status=closed" : "tickets";
   const empty = {data: [] as Ticket[], nextCursor: undefined};
+  const url=(path:string)=>params?path+(path.includes("?")?"&":"?")+params:path;
+  const show=(state:string)=>review && (!reviewState||reviewState==="all"||reviewState===state);
   const [tickets, proofs, reopens, reports, catalog] = await Promise.all([
-    readPage<Ticket>(path,signal,previous?.tickets,previous?.ticketCursor),
-    review ? readPage<Ticket>("tickets?status=proof_pending",signal,previous?.proofs,previous?.proofCursor) : empty,
-    review ? readPage<Ticket>("tickets?status=reopen_pending",signal,previous?.reopens,previous?.reopenCursor) : empty,
+    !review||show("closed") ? readPage<Ticket>(url(path),signal,previous?.tickets,previous?.ticketCursor) : empty,
+    show("proof_pending") ? readPage<Ticket>(url("tickets?status=proof_pending"),signal,previous?.proofs,previous?.proofCursor) : empty,
+    show("reopen_pending") ? readPage<Ticket>(url("tickets?status=reopen_pending"),signal,previous?.reopens,previous?.reopenCursor) : empty,
     role === "citizen" || role === "verifier"
-      ? readPage<Report>(review ? "reports?status=pending" : "reports",signal,previous?.reports,previous?.reportCursor)
+      ? readPage<Report>(url(review ? "reports?status=pending" : "reports"),signal,previous?.reports,previous?.reportCursor)
       : Promise.resolve({ data: [] as Report[], nextCursor: undefined }),
     previous || role === "verifier" || role === "staff"
       ? Promise.resolve({ data: previous?.catalog ?? null })
@@ -64,7 +66,11 @@ async function readQueue(role: Identity["role"], signal: AbortSignal, previous?:
   } };
 }
 
-export function useQueue({ identity }: WorkspaceProps) {
+export function useQueue({ identity }: WorkspaceProps, filters:Record<string,string>={}) {
+  const {reviewState="",...rest}=filters;
+  const params=new URLSearchParams(Object.entries(rest).filter(([,value])=>value && value!=="all" && value!=="latest")).toString();
+  const key=JSON.stringify([identity.id,identity.role,identity.department_id,params,reviewState]);
+  const [received,setReceived]=useState("");
   const [notice,setNotice] = useState("");
   const [revision, setRevision] = useState(0);
   const [response, setResponse] = useState<Result<Queue> | null>(null);
@@ -75,11 +81,11 @@ export function useQueue({ identity }: WorkspaceProps) {
   useEffect(() => {
     const controller = new AbortController();
     request.current = controller;
-    readQueue(role, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setResponse(result);
-    }).catch(error => { if (!controller.signal.aborted) throw error; });
-    return () => controller.abort();
-  }, [role, identity.id, identity.department_id, revision]);
+    const timer=setTimeout(()=>readQueue(role,controller.signal,params,reviewState).then((result) => {
+      if (!controller.signal.aborted) {setReceived(key);setResponse(result);setLoadingMore(false);}
+    }).catch(error => { if (!controller.signal.aborted) throw error; }),params.includes("q=")?300:0);
+    return () => {clearTimeout(timer);controller.abort();};
+  }, [role,key,params,reviewState,revision]);
 
   function reload() {
     setNotice("");
@@ -94,7 +100,7 @@ export function useQueue({ identity }: WorkspaceProps) {
     if (loadingMore || !queue || !signal || signal.aborted) return;
     setLoadingMore(true);
     try {
-      const result = await readQueue(role,signal,queue);
+      const result = await readQueue(role,signal,params,reviewState,queue);
       if (!signal.aborted) setResponse(result);
     } catch (error) {
       if (!signal.aborted) throw error;
@@ -103,7 +109,7 @@ export function useQueue({ identity }: WorkspaceProps) {
     }
   }
 
-  const queue = response && "data" in response ? response.data : null;
+  const queue = key===received && response && "data" in response ? response.data : null;
   const tickets = queue && role === "verifier"
     ? Array.from(new Map([...queue.proofs,...queue.reopens,...queue.tickets].map(t=>[t.id,t])).values())
     : queue?.tickets ?? [];
@@ -123,8 +129,8 @@ export function useQueue({ identity }: WorkspaceProps) {
       (r) => role !== "citizen" || r.citizen_id === identity.id
     ),
     catalog: queue?.catalog ?? null,
-    error: response && "error" in response ? response.error : null,
-    loading: !response,
+    error: key===received && response && "error" in response ? response.error : null,
+    loading: key!==received || !response,
     hasMore: Boolean(queue?.reopenCursor || queue?.proofCursor || queue?.ticketCursor || queue?.reportCursor),
     loadingMore, loadMore,
     reload,
@@ -146,7 +152,7 @@ export function useTicketDetail(
     key: string;
     result: Result<TicketDetail>;
   } | null>(null);
-  const key = `${id}:${revision}:${retry}`;
+  const key = `${identity.id}:${id}:${revision}:${retry}`;
   const valid = Id.safeParse(id).success;
 
   useEffect(() => {

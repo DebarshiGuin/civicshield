@@ -2,7 +2,11 @@
 
 Google is the sole production identity provider. The [v0.2 guide](V02_BACKEND.md) covers activation and role provisioning. The server binds the PKCE callback to a short-lived browser nonce, verifies Supabase claims and checks the corresponding Auth session, OAuth method, Google identity, account status and current role in PostgreSQL. Role changes are owner-only and audited. Supabase cookies are HttpOnly, SameSite=Lax and Secure over HTTPS. Session deletion revokes the local Auth session. Mutations require the exact configured Origin. Keep the Auth provider's rate limits enabled.
 
-The public map uses a separate allowlisted projection of explicitly published hazards. Its spatial filter and output both use a 0.005 degree grid. The grid and timestamp can still reveal an approximate area and time. Verifiers should keep sensitive cases private. Images are decoded, oriented and re-encoded without camera metadata. They may still contain identifying visual information. Keep evidence private and avoid personal data.
+Public endpoints expose approved fields only. Existing markers use a 0.005 degree grid. A verifier may approve an exact pin and ward, use the grid or withhold both pin and ward. Do not identify people in public summaries or department names. Reviewers should withhold any unsafe material. Time, landmarks and even approximate areas may identify a site.
+
+The public derivative is rendered from private evidence on demand. The verifier checks a preview with the same opaque pixel masks. A repair image requires separate approval and disappears on reopening. The server checks publication again before returning image bytes, marks them no-store and disables local image optimization. No Storage path, private link or overlay accompanies those bytes. Withdrawal prevents new downloads. It cannot erase previous downloads or screenshots.
+
+Profile changes use the current server identity, strict input and a same-origin PATCH. Only citizens may change their own display names. Verified email, role, department and user IDs cannot be set by this endpoint. Treat display names as untrusted. An unsigned, one-use preference cookie carries only validated appearance and city defaults.
 
 | Actor | Read scope | Write scope |
 |---|---|---|
