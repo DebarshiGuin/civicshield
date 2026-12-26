@@ -38,3 +38,7 @@ node tests/integration/browser.mjs
 - Local Auth issues genuine sessions. The test harness simulates Google identity and OAuth authentication records in the disposable database. The city handoff test supplies a local session between the login and report screens. **Live Google consent, redirect exchange and hosted session refresh remain separate release checks.** There is no test login endpoint.
 
 Keep these results separate from hosted acceptance and [physical-device testing](DEMO.md).
+
+### Frontend checks
+
+Public Chromium cases cover keyboard appearance selection, cold reloads, mobile dialogs, loaded cluster counts, saved filters, manifest icon dimensions, offline home navigation, empty Cache Storage and failed offline private requests. Authenticated cases include draft cancellation, explicit pin resets and admin section changes. Use a production build on localhost or HTTPS to check service workers. Verify the platform install prompt, standalone launch, safe areas and camera on physical devices separately.

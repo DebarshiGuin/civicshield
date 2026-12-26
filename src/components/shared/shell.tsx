@@ -28,10 +28,10 @@ export function AppShell({
       <div className="sticky top-0 z-30">
         <Navigation identity={identity} onLogout={onLogout} />
       </div>
-      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {children}
       </main>
-      <footer className="border-t border-border bg-surface px-4 py-3.5 text-center text-xs text-muted-foreground">
+      <footer className="border-t border-border bg-surface px-4 py-4 text-center text-xs text-muted-foreground">
         {messages.app.disclaimerFull}
       </footer>
     </div>

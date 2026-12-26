@@ -1,6 +1,6 @@
 "use client";
 
-import { QueueHeader, QueueSearch, TicketQueue } from "./queue";
+import { matchesTicket, QueueHeader, QueueSearch, TicketQueue } from "./queue";
 import React, { useMemo, useState } from "react";
 import { ClipboardCheck, ShieldCheck } from "lucide-react";
 import { transitions } from "@/lib/contracts/permissions";
@@ -78,7 +78,7 @@ function VerifierContent(props: WorkspaceProps) {
             ? t.status === "proof_pending" || t.status === "closed"
             : ticketFilter === "reopen_pending" ? reopens.some(r=>r.id === t.id) : t.status === ticketFilter
         )
-        .filter((t) => !query || t.id.toLowerCase().includes(query)),
+        .filter((t) => !query || matchesTicket(t, query)),
     [tickets, reopens, ticketFilter, query]
   );
 
@@ -131,7 +131,7 @@ function VerifierContent(props: WorkspaceProps) {
       {error ? null : loading ? (
         <LoadingState label="Loading pending reports and tickets…" />
       ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="grid items-start gap-6 lg:grid-cols-2">
           {reviewableTickets.length > 0 && (
             <a href="#review-tickets" className="inline-flex min-h-10 items-center gap-2 text-sm font-medium text-primary lg:hidden">
               <ShieldCheck className="size-4" aria-hidden="true" />

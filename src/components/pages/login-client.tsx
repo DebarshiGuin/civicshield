@@ -31,7 +31,7 @@ function LoginContent() {
 
   return (
     <AppShell identity={identity} onLogout={logout}>
-      <section className="mx-auto my-4 max-w-[440px] overflow-hidden rounded-lg border border-border bg-surface shadow-panel sm:my-[9vh]">
+      <section className="mx-auto my-4 max-w-md overflow-hidden rounded-lg border border-border bg-surface shadow-panel sm:my-[8vh]">
         <div className="space-y-5 p-6 sm:p-8">
           <div className="space-y-2">
             <h1 className="text-2xl font-semibold tracking-tight text-heading">
@@ -109,7 +109,7 @@ function LoginContent() {
                 {messages.auth.googleButton}
               </a>
 
-              <div className="flex gap-2.5 border-t border-border pt-5 text-label leading-relaxed text-muted-foreground">
+              <div className="flex gap-3 border-t border-border pt-5 text-label leading-relaxed text-muted-foreground">
                 <LockKeyhole
                   className="mt-0.5 size-4 shrink-0"
                   aria-hidden="true"

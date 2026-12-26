@@ -1,6 +1,6 @@
 "use client";
 
-import { QueueHeader, QueueSearch, TicketQueue } from "./queue";
+import { matchesTicket, QueueHeader, QueueSearch, TicketQueue } from "./queue";
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, MessageSquareWarning } from "lucide-react";
 import { isOverdue } from "@/lib/ui/format";
@@ -66,7 +66,7 @@ function SupervisorContent(props: WorkspaceProps) {
                 ? isOverdue(t.resolve_due_at, t.closed_at)
                 : true
         )
-        .filter((t) => !query || t.id.toLowerCase().includes(query)),
+        .filter((t) => !query || matchesTicket(t, query)),
     [tickets, viewFilter, query]
   );
 
@@ -87,8 +87,8 @@ function SupervisorContent(props: WorkspaceProps) {
         queue={queue}
       />
       <QueueSearch
-        label="Search ticket ID"
-        placeholder="Search by ticket ID"
+        label="Search ticket ID, category, priority, city or ward"
+        placeholder="Search ID, category, priority, city or ward"
         value={search}
         onChange={setSearch}
       >

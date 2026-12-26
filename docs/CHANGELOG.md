@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 — Map and workspace usability
+
+- Appearance menu, category markers, loaded-result clusters, a map key and per-tab filters.
+- Four-part reporting form with draft exit warnings, preview, searchable case lists and on-demand photo comparison.
+- Deadline ordering for staff, wider ticket searches and task-specific administrator views.
+- Standalone installation metadata and a network-only home fallback. No API or migration changes.
+
 ## 0.2.1 — Pilot maintenance
 
 - Explicit hazard pins, mobile photo preparation, filled button contrast and keyboard access to long department lists.

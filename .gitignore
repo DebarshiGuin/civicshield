@@ -9,3 +9,23 @@ supabase/.temp/
 supabase/.branches/
 next-env.d.ts
 .vercel/
+
+# Local credentials, data exports and release evidence
+*.pem
+*.key
+*.dump
+*.backup
+*.sql.gz
+backups/
+*.local.sql
+*.tar.gz
+*.zip
+playwright/.auth/
+storageState*.json
+coverage/
+screenshots/
+*.log
+.cache/
+.agents/
+.claude/
+.codex/

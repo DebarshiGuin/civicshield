@@ -20,6 +20,7 @@ import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
 import { writePreferredCity } from "@/lib/ui/theme";
 import type { ReportingAvailability } from "@/lib/ui/reporting";
 import { BrandMark } from "@/components/shared/brand-mark";
+import { InstallAction } from "@/components/shared/connectivity";
 import { ThemeSelector } from "@/components/shared/theme-selector";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -85,7 +86,7 @@ export function Navigation({
     <nav
       aria-label={mobile ? "Mobile navigation" : "Primary navigation"}
       className={
-        mobile ? "grid gap-1" : "hidden h-full items-stretch gap-5 lg:flex"
+        mobile ? "grid gap-1" : "hidden h-full items-stretch gap-6 lg:flex"
       }
     >
       {links.map(({ href, label, icon: Icon }) => {
@@ -191,7 +192,7 @@ export function Navigation({
 
   return (
     <header className="relative z-30 shrink-0 border-b border-border bg-surface">
-      <div className="flex h-16 items-center gap-2 px-3 sm:px-5 lg:gap-7 lg:px-6 2xl:px-8">
+      <div className="flex h-16 items-center gap-2 px-4 sm:px-6 lg:gap-8 lg:px-6 2xl:px-8">
         <Link href="/" className="flex min-w-0 items-center gap-2 text-heading">
           <BrandMark className="size-8 sm:size-9" />
           <span className="min-w-0">
@@ -205,9 +206,10 @@ export function Navigation({
         </Link>
         {navigation(false)}
         <div className="ml-auto flex shrink-0 items-center gap-2 lg:gap-4">
-          <ThemeSelector />
+          <InstallAction />
           <div className="hidden items-center gap-3 lg:flex">
-            {reporting}
+            <ThemeSelector />
+            {(pathname !== "/" || !reportState?.canReport) && reporting}
             {account && (
               <div className="border-l border-border pl-3">{account}</div>
             )}
@@ -242,7 +244,7 @@ export function Navigation({
           opener.current?.focus({ preventScroll: true });
         }}
       >
-        <div className="flex min-h-full flex-col gap-4 px-4 pb-5">
+        <div className="flex min-h-full flex-col gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
           <div className="flex h-16 items-center justify-between border-b border-border">
             <span className="font-semibold">
               {authority ? "Authority navigation" : "Menu"}
@@ -258,6 +260,7 @@ export function Navigation({
           </div>
           {navigation(true)}
           {reporting}
+          <ThemeSelector inline />
           <div className="mt-auto grid gap-4 border-t border-border pt-4">
             {account}
             <p className="text-xs text-muted-foreground">

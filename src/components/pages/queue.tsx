@@ -32,9 +32,9 @@ export function QueueHeader({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-      <div className="min-w-0 flex-auto">
-        <h1 className="text-xl font-semibold tracking-tight text-heading sm:text-2xl">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-64">
+        <h1 className="text-2xl font-semibold tracking-tight text-heading sm:text-[1.75rem] sm:leading-9">
           {title}
         </h1>
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p>
@@ -101,6 +101,12 @@ export function QueueSearch({
   );
 }
 
+export function matchesTicket(ticket: Ticket, query: string) {
+  return [ticket.id, ticket.category && CATEGORY_LABELS[ticket.category],
+    ticket.city && cityLabel(ticket.city), ticket.ward, ticket.priority]
+    .join(" ").toLowerCase().includes(query);
+}
+
 export function TicketQueue({
   tickets,
   selected,
@@ -119,7 +125,9 @@ export function TicketQueue({
     >
       {tickets.map((ticket) => {
         const active = selected === ticket.id;
-        const overdue = isOverdue(ticket.resolve_due_at, ticket.closed_at);
+        const awaitingAck = ticket.status === "assigned" && ticket.ack_due_at;
+        const deadline = awaitingAck || ticket.resolve_due_at;
+        const overdue = isOverdue(deadline, ticket.closed_at);
         return (
           <li key={ticket.id}>
             <button
@@ -127,14 +135,14 @@ export function TicketQueue({
               aria-pressed={active}
               onClick={() => onSelect(ticket.id)}
               className={cn(
-                "block w-full cursor-pointer space-y-2 border-l-[3px] px-4 py-3.5 text-left transition-colors focus-visible:-outline-offset-2 sm:px-5",
+                "block w-full cursor-pointer space-y-2 border-l-[3px] px-4 py-4 text-left transition-colors focus-visible:-outline-offset-2 sm:px-5",
                 active
                   ? "border-primary bg-selected-bg"
                   : "border-transparent hover:bg-surface-muted",
               )}
             >
               <span className="flex items-center gap-2 text-sm font-medium">
-                <span className="font-mono">
+                <span className="font-mono text-xs text-muted-foreground">
                   {ticket.id.slice(0, 8)}…{ticket.id.slice(-4)}
                 </span>
                 <ChevronRight className="ml-auto size-4 text-muted-foreground" aria-hidden="true" />
@@ -144,11 +152,11 @@ export function TicketQueue({
                 <PriorityBadge priority={ticket.priority} />
                 <EscalationBadge escalated={ticket.escalated} />
               </span>
-              {ticket.category && ticket.city && <span className="block text-sm">{CATEGORY_LABELS[ticket.category]} · {cityLabel(ticket.city)} · {ticket.ward === "unmapped" ? "Ward unavailable" : "Ward " + ticket.ward}</span>}
-              {ticket.resolve_due_at && (
+              {ticket.category && ticket.city && <span className="block text-sm font-semibold text-heading">{CATEGORY_LABELS[ticket.category]} · {cityLabel(ticket.city)} · {ticket.ward === "unmapped" ? "Ward unavailable" : "Ward " + ticket.ward}</span>}
+              {deadline && (
                 <span className={cn("block text-xs", overdue ? "text-danger" : "text-muted-foreground")}>
-                  {overdue ? (ticket.closed_at ? "Closed late" : "Overdue") : "Due"} ·{" "}
-                  <TimestampText value={ticket.resolve_due_at} />
+                  {overdue ? (ticket.closed_at ? "Closed late" : "Overdue") : awaitingAck ? "Acknowledge by" : ticket.closed_at ? "Resolution deadline" : "Due"} ·{" "}
+                  <TimestampText value={deadline} />
                 </span>
               )}
             </button>

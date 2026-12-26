@@ -261,10 +261,18 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                         <ReportStatusBadge status={proof.status} />
                       </div>
                       <p className="break-words">{proof.description}</p>
-                      <MediaPreviewButton
-                        mediaId={proof.media_id}
-                        label="Load proof photo"
-                      />
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {detail.report.photo_id && (
+                          <div className="space-y-2">
+                            <p className="font-medium">Before</p>
+                            <MediaPreviewButton mediaId={detail.report.photo_id} label="Compare original" />
+                          </div>
+                        )}
+                        <div className="space-y-2">
+                          <p className="font-medium">After</p>
+                          <MediaPreviewButton mediaId={proof.media_id} label="Load proof photo" />
+                        </div>
+                      </div>
                       {proof.review_reason && (
                         <p className="text-xs text-muted-foreground">
                           <span className="font-medium text-foreground">

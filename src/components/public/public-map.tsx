@@ -1,7 +1,8 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import React, { useEffect, useRef } from "react";
+import { HazardIcon } from "@/components/shared/hazard-icon";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CircleMarker,
   MapContainer,
@@ -127,18 +128,55 @@ export default function PublicMap({
         </CircleMarker>
       )}
 
-      {hazards.map((hazard) => {
+      <Markers {...{hazards, selectedId, onSelect, ringColor}} />
+    </MapContainer>
+  );
+}
+
+// Stable world-pixel cells prevent regrouping on every pan. Only loaded public
+// records participate. Coincident generalized pins cycle at maximum zoom.
+function Markers({hazards, selectedId, onSelect, ringColor}:
+  Pick<PublicMapProps, "hazards" | "selectedId" | "onSelect"> & {ringColor: string}) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(map.getZoom());
+  useMapEvents({zoomend: () => setZoom(map.getZoom())});
+  const groups = useMemo(() => {
+    const cells = new Map<string, PublicHazard[]>();
+    for (const item of hazards) {
+      const point = map.project([item.latitude, item.longitude], zoom);
+      const key = Math.floor(point.x / 32) + ":" + Math.floor(point.y / 32);
+      const group = cells.get(key);
+      if (group) group.push(item);
+      else cells.set(key, [item]);
+    }
+    return Array.from(cells.values());
+  }, [hazards, map, zoom]);
+  return (
+    <>
+      {groups.map(group => {
+        const hazard = group.find(item => item.id === selectedId) ?? group[0];
+        const clustered = group.length > 1;
+        function activate() {
+          if (clustered && zoom < 18) {
+            map.setView([hazard.latitude, hazard.longitude], Math.min(zoom + 2, 18), {animate: false});
+          } else {
+            const index = group.findIndex(item => item.id === selectedId);
+            onSelect(group[(index + 1) % group.length].id);
+          }
+        }
         const colors = STATUS_MARKER_COLORS[hazard.status];
         const isSelected = hazard.id === selectedId;
-        const label = `${CATEGORY_LABELS[hazard.category]} — ${STATUS_LABELS[hazard.status]}`;
+        const label = clustered
+          ? group.length + " loaded hazards. " + (zoom < 18 ? "Zoom in" : "Select next hazard")
+          : `${CATEGORY_LABELS[hazard.category]} — ${STATUS_LABELS[hazard.status]}`;
         return (
           <CircleMarker
-            key={hazard.id}
+            key={hazard.id + label}
             center={[hazard.latitude, hazard.longitude]}
-            radius={isSelected ? 14 : 11}
+            radius={isSelected ? 19 : 16}
             pathOptions={{
               color: isSelected ? ringColor : "#fff",
-              fillColor: colors.fill,
+              fillColor: clustered ? "#27272a" : colors.stroke,
               fillOpacity: 1,
               weight: isSelected ? 4 : 2,
               className: "drop-shadow-sm",
@@ -148,23 +186,26 @@ export default function PublicMap({
                 const node = event.target.getElement() as SVGElement | undefined;
                 if (!node) return;
                 node.setAttribute("role", "button");
+                node.setAttribute("title", label);
                 node.setAttribute("aria-label", label);
                 node.setAttribute("tabindex", "0");
                 node.onkeydown = (e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     e.stopPropagation();
-                    onSelect(hazard.id);
+                    activate();
                   }
                 };
               },
-              click: () => onSelect(hazard.id),
+              click: () => activate(),
             }}
           >
-            <Tooltip>{label}</Tooltip>
+            <Tooltip permanent direction="center" className="hazard-symbol">
+              {clustered ? group.length : <HazardIcon category={hazard.category} />}
+            </Tooltip>
           </CircleMarker>
         );
       })}
-    </MapContainer>
+    </>
   );
 }

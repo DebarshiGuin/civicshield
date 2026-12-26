@@ -24,6 +24,7 @@ import {
   CITY_LABELS,
   DEFAULT_CITY_CENTERS,
   STATUS_LABELS,
+  STATUS_MARKER_COLORS,
   formatAreaLabel,
 } from "@/lib/ui/format";
 import { cn } from "@/lib/utils";
@@ -135,6 +136,14 @@ export function PublicMapApp() {
   const [showFilters, setShowFilters] = useState(true);
   const [reloadTick, setReloadTick] = useState(0);
 
+  const restoredFilters = useRef(false);
+  useEffect(() => {
+    if (!restoredFilters.current) return;
+    try {
+      sessionStorage.setItem("civicshield.map.filters", category + ":" + status);
+    } catch { /* Preferences are optional. */ }
+  }, [category, status]);
+
   const drawer = useRef<HTMLDialogElement>(null);
   const drawerTrigger = useRef<HTMLButtonElement | SVGElement | null>(null);
   const drawerButton = useRef<HTMLButtonElement>(null);
@@ -176,6 +185,14 @@ export function PublicMapApp() {
       .then((res) => {
         if (controller.signal.aborted) return;
         if ("data" in res) {
+          if (!restoredFilters.current) {
+            restoredFilters.current = true;
+            try {
+              const [kind, state] = (sessionStorage.getItem("civicshield.map.filters") ?? "").split(":");
+              if (Object.hasOwn(CATEGORY_LABELS, kind)) setCategory(kind as HazardCategory);
+              if (Object.hasOwn(STATUS_LABELS, state)) setStatus(state as TicketStatus);
+            } catch { /* Storage may be unavailable. */ }
+          }
           setServiceAreas(res.data);
           setAreasError(null);
           const defaultArea =
@@ -527,11 +544,11 @@ export function PublicMapApp() {
         {selectedHazard && (
           <HazardDetail hazard={selectedHazard} onClose={() => setSelectedId(null)} />
         )}
-        <div className="space-y-3 border-b border-border p-4 lg:p-5">
+        <div className="space-y-4 border-b border-border p-4 lg:p-5">
           <CitySelect city={city} onChange={handleCityChange} />
           <div id="hazard-filters" hidden={!showFilters}>
             <div className="grid grid-cols-2 gap-3">
-              <div className="min-w-0 space-y-1.5">
+              <div className="min-w-0 space-y-2">
                 <label htmlFor="filter-category" className="block text-xs font-medium text-muted-foreground">Category</label>
                 <Select
                   id="filter-category"
@@ -549,7 +566,7 @@ export function PublicMapApp() {
                   ))}
                 </Select>
               </div>
-              <div className="min-w-0 space-y-1.5">
+              <div className="min-w-0 space-y-2">
                 <label htmlFor="filter-status" className="block text-xs font-medium text-muted-foreground">Status</label>
                 <Select
                   id="filter-status"
@@ -628,7 +645,7 @@ export function PublicMapApp() {
   const locating = locationState.status === "locating";
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background">
       <Navigation
         identity={identity}
         onLogout={logout}
@@ -642,7 +659,7 @@ export function PublicMapApp() {
           <dialog
             ref={drawer}
             aria-label="Published hazards"
-            className="fixed inset-x-0 bottom-0 top-auto mx-auto h-[78dvh] max-h-dvh w-full max-w-2xl overflow-hidden rounded-t-xl bg-surface p-0 pb-[env(safe-area-inset-bottom)] backdrop:bg-black/40"
+            className="fixed inset-x-0 bottom-0 top-auto mx-auto h-[86dvh] max-h-dvh w-full max-w-2xl overflow-hidden rounded-t-xl bg-surface p-0 pb-[env(safe-area-inset-bottom)] backdrop:bg-black/40"
             onCancel={(event) => {
               event.preventDefault();
               setMobilePanelOpen(false);
@@ -654,7 +671,7 @@ export function PublicMapApp() {
             {panel}
           </dialog>
         ) : (
-          <div className="hidden w-[376px] shrink-0 border-r border-border lg:block 2xl:w-[400px]">{panel}</div>
+          <div className="hidden w-[368px] xl:w-[400px] shrink-0 border-r border-border lg:block 2xl:w-[432px]">{panel}</div>
         )}
 
         <section aria-label="Civic hazard map" className="relative isolate min-h-0 min-w-0 flex-1 bg-map-bg">
@@ -675,6 +692,18 @@ export function PublicMapApp() {
           <div className="absolute left-3 top-3 w-40 rounded-md shadow-sm lg:hidden">
             <CitySelect city={city} onChange={handleCityChange} mobile />
           </div>
+          <details className="absolute left-3 top-[68px] max-w-[min(16rem,calc(100%-5rem))] rounded-md border border-border bg-surface text-sm shadow-panel lg:top-3">
+            <summary className="cursor-pointer px-3 py-3 font-medium">Map key</summary>
+            <div className="grid gap-2 px-3 pb-3 text-xs">
+              {Object.entries(STATUS_LABELS).map(([key, label]) => (
+                <span key={key} className="flex items-center gap-2">
+                  <span className="size-3 rounded-full" style={{background: STATUS_MARKER_COLORS[key as TicketStatus].stroke}} />
+                  {label}
+                </span>
+              ))}
+              <p className="max-w-44 text-muted-foreground">Numbers count loaded hazards only. Select to zoom or cycle through pins.</p>
+            </div>
+          </details>
           <div className="absolute right-3 top-[104px] grid gap-2">
             <Button
               variant="outline"

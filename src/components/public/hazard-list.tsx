@@ -1,3 +1,4 @@
+import { HazardIcon } from "@/components/shared/hazard-icon";
 import { LoaderCircle, MapPin, X } from "lucide-react";
 import type { PublicHazard } from "@/lib/contracts";
 import {
@@ -102,13 +103,13 @@ export function HazardList({
             type="button"
             aria-pressed={item.id === selectedId}
             onClick={() => onSelect(item)}
-            className="flex w-full cursor-pointer items-start gap-2.5 px-5 py-4 text-left transition-colors hover:bg-surface-muted focus-visible:-outline-offset-2 aria-pressed:bg-selected-bg"
+            className="flex w-full cursor-pointer items-start gap-3 px-5 py-4 text-left transition-colors hover:bg-surface-muted focus-visible:-outline-offset-2 aria-pressed:bg-selected-bg"
           >
             <span
-              className="mt-1.5 size-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: STATUS_MARKER_COLORS[item.status].fill }}
+              className="grid size-8 shrink-0 place-items-center rounded-full text-white"
+              style={{ backgroundColor: STATUS_MARKER_COLORS[item.status].stroke }}
               aria-hidden="true"
-            />
+            ><HazardIcon category={item.category} /></span>
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-heading">{CATEGORY_LABELS[item.category]}</span>
