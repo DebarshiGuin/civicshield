@@ -3,7 +3,7 @@ Apply all SQL files in supabase/migrations in filename order. There are no produ
 
 ```mermaid
 erDiagram
-  departments ||--o{ demo_identities : employs
+  departments o|--o{ demo_identities : employs
   departments ||--o{ routing_rules : receives
   demo_identities ||--o{ reports : submits
   reports ||--o| hazards : originates
@@ -31,7 +31,7 @@ erDiagram
 
 - `20261224000100_accounts.sql` links application identities to verified Auth UUIDs. The existing `demo_identities` name and primary keys preserve historical references. Unlinked accounts are disabled. All prior cases, departments and routing rules are archived. The scheduler ignores archived tickets. Review this classification with the owner before cutover.
 - `20261224000200_areas_map_queues.sql` adds disabled service areas, optional verified ward polygons, rate windows and cursor-based queues. Map queries filter on the generalized publication point only. An approval without publication creates a private case.
-- `20261224000300_backend_audit.sql` updates the Burdwan label, separates archived and live unique keys, guards department deactivation, narrows direct grants and adds owner-only publication withdrawal. See [operational checks](BACKEND_AUDIT.md).
+- `20261224000300_backend_audit.sql` updates the Burdwan label, separates archived and live unique keys, guards department deactivation, narrows direct grants and adds owner-only publication withdrawal. See [operational checks](V02_BACKEND.md#owner-only-coverage-procedure).
 - 20261225000100_pilot_limits.sql adds transaction-scoped write quotas, an uploader/time index, separate availability windows, department name snapshots for new assignments and a scoped hazard join for ticket lists. Existing event text stays unchanged.
 
 At pilot scale one global minute counter serializes requests within each public resource. Visibility checks, per-owner counts and history joins grow with retained records. Queue search covers loaded pages only. Before expanding the pilot, measure lock waits, query plans, Storage growth and stale reservations. Review foreign keys and index usage with representative data before adding or dropping indexes.

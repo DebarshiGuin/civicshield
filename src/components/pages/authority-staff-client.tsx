@@ -1,9 +1,9 @@
 "use client";
 
-import { QueueHeader, QueueSearch, TicketQueue } from "./queue";
+import { matchesTicket, QueueHeader, QueueSearch, TicketQueue } from "./queue";
 import React, { useMemo, useState } from "react";
 import { Wrench } from "lucide-react";
-import type { TicketStatus } from "@/lib/contracts";
+import type { Ticket, TicketStatus } from "@/lib/contracts";
 import { STATUS_LABELS } from "@/lib/ui/format";
 import { AuthorityWorkspace } from "@/components/authority/authority-shell";
 import {
@@ -25,6 +25,11 @@ import {
 } from "@/components/ui/card";
 import { Select } from "@/components/ui/form-controls";
 
+function nextDeadline(ticket: Ticket) {
+  const due = ticket.status === "assigned" ? ticket.ack_due_at : ticket.resolve_due_at;
+  return due ? Date.parse(due) : Infinity;
+}
+
 function StaffContent(props: WorkspaceProps) {
   const queue = useQueue(props);
   const {
@@ -43,7 +48,10 @@ function StaffContent(props: WorkspaceProps) {
     () =>
       tickets
         .filter((t) => !statusFilter || t.status === statusFilter)
-        .filter((t) => !query || t.id.toLowerCase().includes(query)),
+        .filter((t) => !query || matchesTicket(t, query))
+        .sort((a, b) => Number(Boolean(a.closed_at)) - Number(Boolean(b.closed_at))
+          || Number(b.escalated) - Number(a.escalated)
+          || nextDeadline(a) - nextDeadline(b)),
     [tickets, statusFilter, query]
   );
 
@@ -64,8 +72,8 @@ function StaffContent(props: WorkspaceProps) {
         queue={queue}
       />
       <QueueSearch
-        label="Search ticket ID"
-        placeholder="Search by ticket ID"
+        label="Search ticket ID, category, priority, city or ward"
+        placeholder="Search ID, category, priority, city or ward"
         value={search}
         onChange={setSearch}
       >
@@ -114,7 +122,7 @@ function StaffContent(props: WorkspaceProps) {
                 <CardTitle>Assigned queue ({filtered.length})</CardTitle>
               </div>
               <CardDescription>
-                Select a ticket to update work or submit proof.
+                Escalated work first, then the nearest deadline on loaded pages.
               </CardDescription>
             </CardHeader>
             <TicketQueue

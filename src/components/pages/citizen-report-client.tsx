@@ -33,6 +33,7 @@ import {
   CopyId,
   LoadingState,
 } from "@/components/shared/status";
+import { HazardIcon } from "@/components/shared/hazard-icon";
 import { PhotoInput } from "@/components/shared/photo-input";
 import { LocationPicker } from "@/components/citizen/location-picker";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -44,6 +45,10 @@ import {
 } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
+
+function Step({ number }: { number: number }) {
+  return <span aria-hidden="true" className="mr-2 inline-grid size-6 place-items-center rounded-md border border-border bg-surface text-sm tabular-nums text-primary">{number}</span>;
+}
 
 const FormSchema = z.object({
   city: City,
@@ -174,6 +179,8 @@ function ReportFormContent() {
   }, [areasTick]);
 
   const city = useWatch({ control, name: "city" });
+  const category = useWatch({ control, name: "category" });
+  const description = useWatch({ control, name: "description" });
   const location = useWatch({ control, name: "location" });
 
   const activeArea = useMemo(
@@ -218,8 +225,37 @@ function ReportFormContent() {
     );
   }
 
+  const pinSelected = Location.safeParse(location).success;
+  const hasDraft = Boolean(description || photo || pinSelected || preparing);
+  useEffect(() => {
+    if (!hasDraft) return;
+    const unload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    const follow = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element && event.target.closest("a");
+      if (!link || link.target === "_blank" || link.getAttribute("href")?.startsWith("#")) return;
+      if (!window.confirm("Leave this report? Your unfinished changes will be lost.")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", unload);
+    document.addEventListener("click", follow, true);
+    return () => {
+      window.removeEventListener("beforeunload", unload);
+      document.removeEventListener("click", follow, true);
+    };
+  }, [hasDraft]);
+
   async function onSubmit(values: ReportFormValues) {
     if (preparing || locating || submitting) return;
+    if (!navigator.onLine) {
+      setSubmitError({ code: "OFFLINE", message: "Keep this page open and retry when connected." });
+      return;
+    }
     setSubmitError(null);
     setFieldErrors({});
     setSubmittedReport(null);
@@ -401,12 +437,12 @@ function ReportFormContent() {
 
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
+        className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
         noValidate
       >
         <Card>
           <CardHeader>
-            <CardTitle>Hazard details</CardTitle>
+            <CardTitle><Step number={1} />Hazard details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -450,7 +486,10 @@ function ReportFormContent() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="report-description">Description</Label>
+              <div className="flex justify-between gap-2">
+                <Label htmlFor="report-description">Description</Label>
+                <span className="text-xs tabular-nums text-muted-foreground">{description.length} / 1000</span>
+              </div>
               <Textarea
                 id="report-description"
                 rows={5}
@@ -482,25 +521,11 @@ function ReportFormContent() {
               )}
             </div>
 
-            <PhotoInput
-              key={submittedReport?.id ?? "draft"}
-              id="report-photo"
-              label="Hazard photo (required)"
-              file={photo}
-              onProcessing={setPreparing}
-              error={photoError}
-              disabled={submitting}
-              onChange={(file, err) => {
-                setPhoto(file);
-                setPhotoError(err);
-                setUploadedPhotoId(null);
-                resetRequestId();
-              }}
-            />
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <CardHeader><CardTitle><Step number={2} />Confirm location</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <Controller
               control={control}
@@ -558,6 +583,43 @@ function ReportFormContent() {
                 </p>
               )}
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle><Step number={3} />Photo evidence</CardTitle></CardHeader>
+          <CardContent>
+            <PhotoInput
+              key={submittedReport?.id ?? "draft"}
+              id="report-photo"
+              label="Hazard photo (required)"
+              file={photo}
+              onProcessing={setPreparing}
+              error={photoError}
+              disabled={submitting}
+              onChange={(file, err) => {
+                setPhoto(file);
+                setPhotoError(err);
+                setUploadedPhotoId(null);
+                resetRequestId();
+              }}
+            />
+          </CardContent>
+        </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader><CardTitle><Step number={4} />Review before submitting</CardTitle></CardHeader>
+          <CardContent className="grid gap-x-6 gap-y-2 text-sm lg:grid-cols-2">
+            <p className="flex items-center gap-2 font-semibold">
+              <HazardIcon category={category} />{CATEGORY_LABELS[category]} · {cityLabel(city)}
+            </p>
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {description.trim() || "Describe the hazard in at least 3 characters."}
+            </p>
+            <p className="text-muted-foreground" role="status">
+              {pinSelected ? "Pin selected · " + location.latitude.toFixed(5) + ", " + location.longitude.toFixed(5)
+                : "Select a pin, enter coordinates or use GPS."}
+            </p>
+            <p>{preparing ? "Preparing image…" : photo ? "Photo ready for upload" : "Attach a photo of the hazard."}</p>
           </CardContent>
         </Card>
 

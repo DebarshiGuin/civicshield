@@ -14,7 +14,6 @@ import {
   CATEGORY_LABELS,
   EVENT_KIND_LABELS,
   cityLabel,
-  formatUtc,
 } from "@/lib/ui/format";
 import { safeApi } from "@/lib/ui/api";
 import {
@@ -63,7 +62,7 @@ export function TicketTimeline({
         return (
           <li
             key={ev.id}
-            className="relative min-w-0 pb-5 last:pb-0"
+            className="relative min-w-0 pb-6 last:pb-0"
           >
             <span
               className={`absolute -left-[26px] top-1 size-3 rounded-full border-2 border-surface ${dotClass}`}
@@ -71,7 +70,7 @@ export function TicketTimeline({
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-sm font-medium text-foreground">
+                <span className="text-sm font-semibold text-heading">
                   {EVENT_KIND_LABELS[ev.kind] ?? ev.kind.replaceAll("_"," ")}
                 </span>
                 {isEscalation && <Badge variant="danger">Escalated</Badge>}
@@ -87,9 +86,6 @@ export function TicketTimeline({
             </div>
             <p className="mt-1 break-words text-sm text-foreground/85">
               {ev.description}
-            </p>
-            <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-              {formatUtc(ev.created_at)}
             </p>
           </li>
         );

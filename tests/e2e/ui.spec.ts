@@ -326,6 +326,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     // Change filter & city, then explicitly pick Light via keyboard radio
     await page.getByLabel("City", { exact: true }).selectOption("bardhaman");
     await page.getByLabel("Category").selectOption("wiring");
+    await page.getByRole("button", {name: /Appearance/}).press("Enter");
     const themeGroup = page.locator("fieldset:visible").first();
     const lightRadio = themeGroup.getByRole("radio", { name: "Light" });
     await lightRadio.focus();
@@ -344,6 +345,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
 
     // Switch back to Dark while OS is light and verify persistence across reload
     await page.emulateMedia({ colorScheme: "light" });
+    await page.getByRole("button", {name: /Appearance/}).click();
     await page
       .locator("fieldset:visible")
       .first()
@@ -360,6 +362,8 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(28, 28, 31)");
     await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
     await expect(page.locator(".leaflet-overlay-pane")).toHaveCSS("filter", "none");
+    await expect(page.getByLabel("Category")).toHaveValue("wiring");
+    await page.getByRole("button", {name: "Clear filters"}).click();
     const marker = page.getByRole("button", { name: /Pothole —/ }).first();
     await marker.focus();
     await expect(marker).toBeFocused();
@@ -533,4 +537,85 @@ test("unsafe login return paths never reach the OAuth URL", async ({
       page.getByRole("link", { name: "Continue with Google" })
     ).toHaveAttribute("href", "/api/auth/google?next=%2Fcitizen");
   }
+});
+
+test("appearance closes on Escape and outside click, and moves into mobile navigation", async ({page}) => {
+  await page.route("**/api/me", r => r.fulfill(unauth));
+  await mockPublicApis(page);
+  await page.goto("/");
+  const appearance = page.getByRole("button", {name: /Appearance/});
+  await appearance.press("Enter");
+  await expect(page.getByRole("radio", {name: "System"})).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", {name: "Light"})).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(appearance).toBeFocused();
+  await appearance.click();
+  await page.getByRole("heading", {name: "Public hazards"}).click();
+  await expect(appearance).toHaveAttribute("aria-expanded", "false");
+  await page.setViewportSize({width: 360, height: 760});
+  await expect(appearance).toBeHidden();
+  await page.getByLabel("Open menu").click();
+  await page.getByRole("radio", {name: "Dark"}).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("the key describes loaded clusters and filter preferences survive a reload", async ({page}) => {
+  await page.route("**/api/me", r => r.fulfill(unauth));
+  await mockPublicApis(page);
+  await page.goto("/");
+  await page.getByRole("button", {name: "Load more"}).click();
+  await expect(page.getByRole("button", {name: "2 loaded hazards. Zoom in"})).toBeVisible();
+  await page.getByText("Map key", {exact: true}).click();
+  await expect(page.getByText(/Numbers count loaded hazards/)).toBeVisible();
+  await page.getByLabel("Category").selectOption("drain");
+  await page.reload();
+  await expect(page.getByLabel("Category")).toHaveValue("drain");
+  await page.getByRole("button",{name:"Clear filters"}).click();
+  await expect(page.getByLabel("Category")).toHaveValue("");
+});
+
+test("standalone manifest points to real install and maskable icons", async ({page, request}) => {
+  await page.route("**/api/me", r => r.fulfill(unauth));
+  await mockPublicApis(page);
+  await page.goto("/");
+  const manifest = await request.get((await page.locator('link[rel="manifest"]').getAttribute("href"))!);
+  expect(await manifest.json()).toMatchObject({display:"standalone", start_url:"/", scope:"/"});
+  const {icons} = await manifest.json();
+  expect(icons).toEqual(expect.arrayContaining([
+    expect.objectContaining({sizes:"192x192"}), expect.objectContaining({sizes:"512x512", purpose:"maskable"})
+  ]));
+  for (const icon of icons) {
+    const size = await page.evaluate(async src => {
+      const image = new Image();
+      image.src = String(src);
+      await image.decode();
+      return image.naturalWidth + "x" + image.naturalHeight;
+    }, icon.src);
+    expect(size).toBe(icon.sizes);
+  }
+});
+
+test("offline launch has no cached content or queued requests", async ({page, context}) => {
+  await page.route("**/api/me", r => r.fulfill(unauth));
+  await mockPublicApis(page);
+  await page.goto("/");
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await expect(page.locator(".leaflet-container")).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByText(/Offline\. Keep drafts/)).toBeVisible();
+  const response = await page.reload();
+  expect(response?.status()).toBe(503);
+  expect(response?.headers()["cache-control"]).toBe("no-store");
+  await expect(page.getByRole("heading", {name:"Unable to connect"})).toBeVisible();
+  expect(await page.evaluate(async () => {
+    const urls = ["/api/tickets", "/api/auth/callback", "/authority/admin", "/citizen"];
+    return Promise.all(urls.map(url => fetch(url).then(() => true, () => false)));
+  })).toEqual([false, false, false, false]);
+  expect(await page.evaluate(() => caches.keys())).toEqual([]);
+  await context.setOffline(false);
+  await page.getByText("Retry public map").click();
+  await expect(page.locator(".leaflet-container")).toBeVisible();
 });

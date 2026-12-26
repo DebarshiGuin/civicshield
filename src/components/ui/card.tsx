@@ -8,7 +8,7 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("min-w-0 rounded-lg border border-border bg-surface shadow-panel", className)}
+      className={cn("min-w-0 rounded-lg border border-border bg-surface", className)}
       {...props}
     />
   );
@@ -21,7 +21,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 border-b border-border px-4 py-3.5 sm:px-5",
+        "flex flex-col gap-1 border-b border-border bg-surface-muted rounded-t-lg px-4 py-4 sm:px-5",
         className
       )}
       {...props}
@@ -36,7 +36,7 @@ export function CardTitle({
   return (
     <h2
       className={cn(
-        "text-sm font-semibold tracking-tight text-heading sm:text-base",
+        "text-base font-semibold tracking-tight text-heading",
         className
       )}
       {...props}
@@ -50,7 +50,7 @@ export function CardDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-xs text-muted-foreground sm:text-sm", className)}
+      className={cn("text-sm leading-5 text-muted-foreground", className)}
       {...props}
     />
   );

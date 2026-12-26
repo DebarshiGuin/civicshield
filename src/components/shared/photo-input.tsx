@@ -95,18 +95,18 @@ export function PhotoInput({
           }
         />
 
-        {processing && <p role="status">Preparing photo…</p>}
+        {processing && <p role="status">Preparing photo… Keep this page open.</p>}
         {file && previewUrl ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-md border border-border bg-surface sm:h-28 sm:w-40">
+          <div className="flex flex-wrap gap-4 sm:items-start">
+            <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-md border border-border bg-surface sm:h-36 sm:w-40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl}
                 alt="Selected photo preview"
-                className="h-full w-full object-cover"
+                className="h-full w-full object-contain"
               />
             </div>
-            <div className="min-w-0 flex-1 space-y-2">
+            <div className="min-w-0 flex-auto basis-44 space-y-2">
               <div className="text-sm">
                 <p className="truncate font-medium text-foreground">
                   {file.name}

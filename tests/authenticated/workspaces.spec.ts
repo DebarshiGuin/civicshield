@@ -274,11 +274,13 @@ test("admin targets existing IDs and offers only unassigned tickets", async ({
   );
   await expect(page.getByLabel("Select ticket")).toHaveValue(uiTickets[1].id);
   await expect(page.getByText(detail.report.description)).toBeVisible();
+  await page.getByRole("button", {name:"Departments & deadlines"}).click();
   await expect(page.getByRole("list",{name:"Departments"})).toHaveAttribute("tabindex","0");
   await page.locator("#dl-priority").selectOption("high");
   await expect(page.getByLabel("Ack hrs")).toHaveValue("4");
   await expect(page.getByLabel("Resolve hrs")).toHaveValue("24");
 
+  await page.getByRole("button", {name:"Routing rules", exact:true}).click();
   const findRules = page.getByRole("searchbox", { name: "Find routing rules" });
   const editor = page.getByLabel("Routing rule to edit");
   const table = page.getByRole("table", { name: "City and ward assignments" });
@@ -389,6 +391,7 @@ test("report form shows coverage warning, preserves manual pin on denied GPS, an
   ).toBeVisible();
 
   await page.locator("#report-description").fill("Large pothole near crossing");
+  await page.getByRole("button", {name: /Appearance/}).click();
   await page
     .locator("fieldset:visible")
     .first()
@@ -428,7 +431,9 @@ test("authority verifier queue loads with a real session and the drawer supports
 test("guest city survives the Google handoff and the protected report respects disabled coverage", async ({page}) => {
   await page.goto("/");
   await page.getByLabel("City",{exact:true}).selectOption("bardhaman");
-  const link = page.locator("header").getByRole("link",{name:"Report a hazard"});
+  const link = page.getByRole("link", { name: "Report a hazard", exact: true });
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute("href", "/login?next=%2Fcitizen%2Freport");
   await link.click();
   await expect(page.getByRole("link",{name:"Continue with Google"})).toHaveAttribute("href","/api/auth/google?next=%2Fcitizen%2Freport");
   // The provider exchange itself requires a live Google rehearsal.
@@ -530,4 +535,20 @@ test("verifier pagination keeps status cursors independent and merges closed reo
   await page.getByLabel("Filter ticket status").selectOption("reopen_pending");
   await expect(page.getByRole("button",{name:/Closed/})).toHaveCount(1);
   await expect(page.getByRole("button",{name:/Proof pending/})).toHaveCount(0);
+});
+
+test("report review reflects the pin and preserves a draft when navigation is cancelled", async ({page}) => {
+  await signIn(page, "citizen");
+  await page.goto("/citizen/report");
+  await page.locator("#report-description").fill("Broken drain");
+  await expect(page.getByText("12 / 1000")).toBeVisible();
+  await page.locator("#loc-lat").fill("23.521");
+  await page.locator("#loc-lng").fill("87.313");
+  await expect(page.getByText(/Pin selected · 23.52100, 87.31300/)).toBeVisible();
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.getByRole("link", {name:"Cancel", exact:true}).click();
+  await expect(page.locator("#report-description")).toHaveValue("Broken drain");
+  await page.locator("#report-city").selectOption("bardhaman");
+  await expect(page.getByText(/Pin selected ·/)).toHaveCount(0);
+  await expect(page.getByRole("button", {name:"Submit report"})).toBeDisabled();
 });

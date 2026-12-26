@@ -1,6 +1,7 @@
 "use client";
 
-import { QueueHeader } from "./queue";
+import { Select } from "@/components/ui/form-controls";
+import { QueueHeader, QueueSearch } from "./queue";
 import React from "react";
 import Link from "next/link";
 import {
@@ -35,13 +36,30 @@ import {
 function CitizenDashboardContent(props: WorkspaceProps) {
   const queue = useQueue(props);
   const {
-    reports,
-    tickets,
+    reports: loadedReports,
+    tickets: loadedTickets,
     catalog,
     loading,
     error,
     reload,
   } = queue;
+
+  const [search, setSearch] = React.useState("");
+  const [order, setOrder] = React.useState("latest");
+  const query = search.trim().toLowerCase();
+  const matches = (...fields: (string | undefined | null)[]) =>
+    fields.join(" ").toLowerCase().includes(query);
+  const reports = loadedReports.filter(r => matches(
+    r.id, CATEGORY_LABELS[r.category], cityLabel(r.city), r.ward, r.status, r.description
+  ));
+  const tickets = loadedTickets.filter(t => matches(
+    t.id, t.category && CATEGORY_LABELS[t.category], t.city && cityLabel(t.city),
+    t.ward, t.status.replaceAll("_", " ")
+  ));
+  if (order === "oldest") {
+    reports.reverse();
+    tickets.reverse();
+  }
 
   const deptName = (deptId: string | null) => {
     if (!deptId) return "Unassigned";
@@ -66,6 +84,14 @@ function CitizenDashboardContent(props: WorkspaceProps) {
           Report a hazard
         </Link>
       </QueueHeader>
+
+      <QueueSearch label="Search loaded reports and tickets" placeholder="Search by reference, category, city or status"
+        value={search} onChange={setSearch}>
+        <Select aria-label="Order loaded records" value={order} onChange={event => setOrder(event.target.value)}>
+          <option value="latest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </Select>
+      </QueueSearch>
 
       {error && (
         <ApiErrorBanner
@@ -98,8 +124,8 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             <CardContent>
               {reports.length === 0 ? (
                 <EmptyState
-                  title="No reports yet"
-                  description="Submit a hazard report with a photo and location to begin tracking."
+                  title={query ? "No matching loaded reports" : "No reports yet"}
+                  description={query ? "Try another search or clear the field." : "Submit a hazard report with a photo and location to begin tracking."}
                 />
               ) : (
                 <div className="divide-y divide-border">
@@ -162,8 +188,8 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             <CardContent>
               {tickets.length === 0 ? (
                 <EmptyState
-                  title="No tickets yet"
-                  description="Approved reports create tracked tickets here."
+                  title={query ? "No matching loaded tickets" : "No tickets yet"}
+                  description={query ? "Try a different search or clear the field." : "Approved reports create tracked tickets here."}
                 />
               ) : (
                 <div className="divide-y divide-border">

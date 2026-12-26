@@ -4,7 +4,7 @@ Academic pilot only. No municipal affiliation or emergency dispatch. Do not enab
 
 ## Configure Google and Supabase
 
-1. Use a dedicated Supabase project. Back up PostgreSQL and private Storage separately. Review migration history and the dry run. A pilot at 20261224000300 needs only 20261225000100. For older installations compare the full [ledger](DATABASE.md). See the [backend audit and coverage checks](BACKEND_AUDIT.md) before proceeding. Take the old app offline for cutover. The v0.1 upgrade migrations preserve internal IDs and history, disable unlinked identities, and archive **all** v0.1 cases, departments and routing rules. Stop if any records need a different classification. After owner review run the approved migrations without a seed and verify with `scripts/check-deployment.sql`. Never reset hosted data or run test scripts there. Do not revert to the old login against the upgraded database.
+1. Use a dedicated Supabase project. Back up PostgreSQL and private Storage separately. Review migration history and the dry run. A pilot at 20261224000300 needs only 20261225000100. For older installations compare the full [ledger](DATABASE.md). See the [coverage checks](V02_BACKEND.md#owner-only-coverage-procedure) before proceeding. Take the old app offline for cutover. The v0.1 upgrade migrations preserve internal IDs and history, disable unlinked identities, and archive **all** v0.1 cases, departments and routing rules. Stop if any records need a different classification. After owner review run the approved migrations without a seed and verify with `scripts/check-deployment.sql`. Never reset hosted data or run test scripts there. Do not revert to the old login against the upgraded database.
 2. In Google Cloud choose **Google Auth Platform → Branding, Audience and Data Access**. Configure consent and test users as applicable. Request only openid, email and profile. Under **Clients**, create a Web application. Set authorized JavaScript origin to `https://civicshield-pwa.vercel.app`. Set authorized redirect URI to `https://<project-ref>.supabase.co/auth/v1/callback` using the exact callback shown in Supabase. Store the client ID and secret only in Supabase Authentication → Providers → Google. Keep nonce verification enabled.
 3. Enable Google and new signups. Disable email/password, passwordless email, phone, anonymous, SSO, manual account linking and all other providers. Keep the Auth rate limits. Under URL Configuration set Site URL to `https://civicshield-pwa.vercel.app`. Allow redirect `https://civicshield-pwa.vercel.app/api/auth/callback?flow=*`. Only the per-request UUID varies. Remove broad preview redirects. For separate local development use `http://localhost:3000` and `http://localhost:3000/api/auth/callback?flow=*` on a separate project.
 4. Use Node 24 and the npm lockfile. Vercel Production only, with system environment variables enabled, set `APP_ORIGIN=https://civicshield-pwa.vercel.app`, `SUPABASE_URL=https://<project-ref>.supabase.co`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and `PUBLIC_API_SECRET` (independent random 32 bytes as 64 hexadecimal characters). No trailing slashes or NEXT_PUBLIC prefixes. Remove the three obsolete demo/signing variables. No credentials in preview. Keep the private schema outside the Data API.
@@ -32,7 +32,7 @@ set boundary = extensions.st_multi(extensions.st_geomfromgeojson('<approved GeoJ
 where city = 'bardhaman' and not enabled and boundary is null;
 ```
 
-This example is for first-time Burdwan configuration. Check that exactly one row changed. For existing coverage or a different city follow the [owner checks](BACKEND_AUDIT.md#owner-only-coverage-procedure). Verify one covered pin, an exterior pin and map bounds. Load verified ward multipolygons with source in `civic_private.wards` before configuring matching department rules. Missing or ambiguous coverage within a city yields unmapped and manual assignment. Disable a city with enabled=false to stop new reports and hide its map markers. Existing private cases remain accessible.
+This example is for first-time Burdwan configuration. Check that exactly one row changed. For existing coverage or a different city follow the [owner checks](V02_BACKEND.md#owner-only-coverage-procedure). Verify one covered pin, an exterior pin and map bounds. Load verified ward multipolygons with source in `civic_private.wards` before configuring matching department rules. Missing or ambiguous coverage within a city yields unmapped and manual assignment. Disable a city with enabled=false to stop new reports and hide its map markers. Existing private cases remain accessible.
 
 Hazard queries allow 60 requests per client per minute and 1,200 globally. Service-area availability has separate counters of 180 per client and 1,800 globally per minute. The server trusts Vercel's overwritten forwarding header only on Vercel. Other hosts share one client bucket. Database windows store daily keyed digests, pruned on subsequent requests. Verify proxy behavior and review quota usage before broad access. Confirm the installed five-minute job records finished runs in scheduler_runs.
 
@@ -54,3 +54,42 @@ Choose a single JPEG, PNG or WebP of at most 25 MiB. The browser decodes the ori
 Writes serialize per actor. Failed transactions roll back and workflow receipts replay without another insert. Keep the returned media ID when retrying a submission. A separate multipart upload is a new reservation. Cleanup marks failed uploads or unlinked reservations older than 24 hours for retirement, checks both evidence tables under lock and uses the private Storage API before removing the database row. Each upload can reclaim at most ten rows per cleanup pass for that account. Inactive users may leave unlinked files until an operator reviews them. Never remove evidence directly from Storage.
 
 For HTTP 429 respect Retry-After. The values are conservative upper bounds for a quiet account, 3,600 seconds for the hourly limit or 86,400 seconds for unused reservations. Existing reservations can still be linked. For unexpected failures correlate the X-Request-Id header with the server operation and error class. Never paste raw URLs, photos, cookies or request contents into incident notes.
+
+## Owner-only coverage procedure
+
+1. In Vercel inspect the production domain, deployed Git SHA and production SUPABASE_URL project reference. Compare with the intended Supabase project in Dashboard. Do not paste credentials. On a mismatch stop and correct environment selection before touching coverage. Check [migration and backup gates](DEPLOYMENT.md). Run scripts/check-deployment.sql only after the reviewed migration ledger matches.
+2. In that project's SQL Editor run this read-only query. Expect exactly one row.
+
+```sql
+select city, label, enabled, boundary is not null as has_polygon,
+       extensions.st_isvalid(boundary) as valid,
+       extensions.st_isempty(boundary) as empty,
+       extensions.st_srid(boundary) as srid,
+       extensions.st_astext(extensions.st_envelope(boundary)) as extent,
+       provenance, approved_by, approved_at
+from civic_private.areas where city='bardhaman';
+```
+
+3. If there is no approved boundary, leave reporting disabled. Obtain licensed WGS84 Polygon or MultiPolygon geometry with documented approval and check longitude/latitude order. Use the first-time template in [the operator guide](V02_BACKEND.md#coverage-routing-and-quotas) only after owner review. Never use the viewport or CI data. If a boundary already exists, review the actual geometry and provenance independently. Stop if any approval is missing, stale or disputed. For a reviewed, still-approved boundary that is intentionally being re-enabled, run the following as owner. Verify the returned row against the review before committing. Re-enabling also restores previously published markers that have not been withdrawn.
+
+```sql
+begin;
+update civic_private.areas set enabled=true
+where city='bardhaman' and not enabled and boundary is not null
+  and extensions.st_isvalid(boundary) and not extensions.st_isempty(boundary)
+  and length(trim(provenance))>0 and length(trim(approved_by))>0 and approved_at is not null
+returning city, enabled, provenance, approved_by, approved_at;
+-- Exactly one expected row. Finish with COMMIT only after review, otherwise ROLLBACK.
+```
+
+4. Verify the public GET again. Confirm bardhaman, Burdwan and the intended flag. For each independently known interior and exterior test pin run the query below with numeric placeholders replaced. Do not create hosted test reports. Confirm separate reviewed ward data and active routing rules before promising automatic assignment.
+
+```sql
+select enabled and extensions.st_covers(boundary,
+  extensions.st_setsrid(extensions.st_makepoint(<longitude>, <latitude>),4326)) as covered
+from civic_private.areas where city='bardhaman';
+```
+
+## Publication withdrawal
+
+To withdraw an approved marker, the owner may run `select civic_private.withdraw_publication('<hazard UUID>'::uuid,'<display-safe reason>');` after verification. Use the hazard ID, not ticket ID. True means one marker was removed. False means already private. Previously shared copies and short-lived media URLs are not revoked retroactively.

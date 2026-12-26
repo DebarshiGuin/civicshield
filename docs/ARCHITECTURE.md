@@ -54,3 +54,11 @@ The browser never receives the Supabase service credential. UI control visibilit
 GitHub Actions validates the application and an isolated database; Vercel's native Git integration deploys reviewed commits on `main`. Preview/development environments do not receive the production database credentials. Schema changes are a separate reviewed operation, never a side effect of a Vercel application build.
 
 See [development](DEVELOPMENT.md), [deployment](DEPLOYMENT.md), [database](DATABASE.md) and [security](SECURITY.md).
+
+## Frontend conventions
+
+Use semantic surface, foreground and border tokens from `src/app/globals.css`. Space controls in 4 px increments, with 12–16 px field gaps and 20–24 px section gaps. Standard targets are 44 px and compact controls 40 px. Keep status text alongside color. Preserve the custom label size in the Tailwind merge configuration.
+
+The pre-paint script and ThemeProvider share the same preference. Desktop Appearance and the mobile navigation drawer use native radio inputs. The map renders generalized points and groups loaded records in 32 px projected cells at the current zoom. The list retains individual records. The server remains authoritative for coverage, publication, roles and workflow stages.
+
+Only interface preferences persist in browser storage. Drafts stay in memory. The production worker handles network failure for a bare home navigation and leaves other requests alone. It writes no caches and does not force a running page to update.

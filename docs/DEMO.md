@@ -1,6 +1,23 @@
-# v0.2 acceptance checklist
+# Pilot acceptance
 
-Use [preflight](DEMO_CHECKLIST.md) and the [five-role walkthrough](MENTOR_DEMO.md) on an isolated project. Keep credentials and private evidence out of recordings.
+Use isolated accounts and synthetic evidence in a disposable project for all mutations. Keep credentials and private data out of recordings.
+
+## Preflight
+
+- [ ] Record the exact commit, both CI results and the isolated environment being shown.
+- [ ] Complete the [operator checks](V02_BACKEND.md). Verify actual Google sign-in, cancellation, refresh and logout. Simulated provider records in CI cannot validate these.
+- [ ] Prepare separate browser profiles for independently provisioned accounts. Keep one anonymous profile. Tabs in one profile share cookies.
+- [ ] Confirm approved city coverage, ward mapping, an active department, a matching rule and deadlines. Check a completed five-minute scheduler run before any manual sweep.
+- [ ] Prepare two metadata-free non-personal images under 3 MiB each. Keep secrets, signed URLs, cookies and personal locations off-screen.
+
+## Role walkthrough
+
+1. **Visitor** — Open the map, deny location, select a city manually and filter the markers. Explain why no personal details, precise report pins or photographs appear.
+2. **Citizen** — Sign in with Google. Choose an approved location, enter a fictional hazard and attach a non-personal image. Submit once. Save the reference, refresh and show the pending report. Confirm it is absent from the public map.
+3. **Verifier** — Inspect the private image and approve the report with a reason. For a safe example, explicitly allow publication. Show the generalized marker in the visitor profile. Show department assignment or explain the manual fallback.
+4. **Staff** — Acknowledge the assigned ticket, start work, add progress and upload an after-photo. Staff cannot close their own work. Switch to the verifier to review the current proof and approve closure with a reason.
+5. **Citizen** — Refresh the timeline. File a complaint and request reopening. Show the verifier reviewing the current request. Reopening preserves the previous proof and events.
+6. **Supervisor and administrator** — Show complaint visibility and a separate overdue case if available. Distinguish an escalation from a work status change. Show the admin routing and deadline controls. Do not edit active rules just for the presentation.
 
 ## Additional acceptance checks
 
@@ -14,7 +31,7 @@ Use [preflight](DEMO_CHECKLIST.md) and the [five-role walkthrough](MENTOR_DEMO.m
 
 Record OS, browser, orientation, network and outcome. Chromium viewport tests cannot verify a physical camera, location sensor or mobile network.
 
-- [ ] Open the stable production HTTPS URL on Android Chrome or iOS Safari. Test portrait and landscape, on-screen keyboard, zoom, scrolling, focus, error text and buttons without horizontal clipping.
+- [ ] Open the isolated HTTPS rehearsal URL on Android Chrome or iOS Safari. Test portrait and landscape, on-screen keyboard, zoom, scrolling, focus, error text and buttons without horizontal clipping.
 - [ ] Deny location, check the warning and set a manual pin. Confirm coordinates remain editable if map tiles fail. Allow location separately and verify the accuracy display without recording or submitting real coordinates. Switch back to a synthetic pin before saving.
 - [ ] Try the camera/file chooser with a synthetic printout. Cancel once. Check rejection for an unsupported file and automatic resizing for a supported photo over 3 MiB. Use a metadata-free JPEG, PNG or WebP below the limit for the actual upload.
 - [ ] Submit, reload over a second connection and check the same reference. Confirm a different role can view authorized evidence. Verify a second citizen cannot. Check proof selection and submission on staff mobile.

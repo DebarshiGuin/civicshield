@@ -53,6 +53,7 @@ function AdminContent(props: WorkspaceProps) {
   } = queue;
   const tickets = allTickets.filter(canAssign);
 
+  const [section, setSection] = useState("operations");
   const [saving, setSaving] = useState(false);
   const [deptId, setDeptId] = useState("");
   const [deptName, setDeptName] = useState("");
@@ -264,25 +265,21 @@ function AdminContent(props: WorkspaceProps) {
         <LoadingState label="Loading configuration…" />
       ) : catalog ? (
         <div className="space-y-5">
-          <nav aria-label="Administration sections" className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium">
+          <div role="group" aria-label="Administration sections" className="flex flex-wrap gap-1 border-b border-border pb-3">
             {[
-              ["departments", "Departments"],
-              ["deadlines", "Deadlines"],
-              ["routing", "Routing"],
-              ["assignment", "Assignment (" + tickets.length + ")"],
-              ["escalation", "Escalations"],
+              ["operations", "Assignment (" + tickets.length + ") & escalation"],
+              ["service", "Departments & deadlines"],
+              ["routing", "Routing rules"],
             ].map(([id, title]) => (
-              <a
-                key={id}
-                className="inline-flex min-h-9 items-center text-primary underline-offset-4 hover:underline"
-                href={"#" + id}
-              >
+              <Button key={id} size="sm" variant={section === id ? "secondary" : "ghost"}
+                aria-pressed={section === id} aria-controls={id} onClick={() => setSection(id)}
+                className="aria-pressed:bg-selected-bg aria-pressed:text-primary">
                 {title}
-              </a>
+              </Button>
             ))}
-          </nav>
-          <div className="grid items-start gap-5 lg:grid-cols-2">
-            <Card id="departments" className="min-w-0 scroll-mt-20">
+          </div>
+          <div id="service" hidden={section !== "service"} className="grid items-start gap-6 lg:grid-cols-2">
+            <Card id="departments" className="min-w-0 scroll-mt-32">
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <Building2
@@ -373,7 +370,7 @@ function AdminContent(props: WorkspaceProps) {
               </CardContent>
             </Card>
 
-            <Card id="deadlines" className="min-w-0 scroll-mt-20">
+            <Card id="deadlines" className="min-w-0 scroll-mt-32">
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -465,7 +462,7 @@ function AdminContent(props: WorkspaceProps) {
             </Card>
           </div>
 
-          <Card id="routing" className="min-w-0 scroll-mt-20">
+          <Card id="routing" hidden={section !== "routing"} className="min-w-0 scroll-mt-32">
             <CardHeader>
               <div className="flex items-center gap-2">
                 <RouteIcon
@@ -643,8 +640,8 @@ function AdminContent(props: WorkspaceProps) {
             </CardContent>
           </Card>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Card id="assignment" className="min-w-0 scroll-mt-20">
+          <div id="operations" hidden={section !== "operations"} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <Card id="assignment" className="min-w-0 scroll-mt-32">
               <CardHeader>
                 <div className="flex items-center gap-2">
                   <Settings
@@ -704,7 +701,7 @@ function AdminContent(props: WorkspaceProps) {
               </CardContent>
             </Card>
 
-            <Card id="escalation" className="min-w-0 scroll-mt-20">
+            <Card id="escalation" className="min-w-0 scroll-mt-32">
               <CardHeader>
                 <CardTitle>Manual escalation check</CardTitle>
                 <CardDescription>

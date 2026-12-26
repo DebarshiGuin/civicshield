@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 @theme inline {
-  --radius-md: 0.4375rem;
-  --radius-lg: 0.625rem;
-  --spacing-control: 2.5rem;
-  --spacing-compact: 2.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --spacing-control: 2.75rem;
+  --spacing-compact: 2.5rem;
   --shadow-panel: 0 1px 2px rgb(0 0 0 / 5%);
   --text-label: 0.8125rem;
   --text-label--line-height: 1.25rem;
@@ -144,7 +144,7 @@ body {
   color: var(--foreground);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, "Noto Sans", sans-serif;
-  line-height: 1.45;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -171,7 +171,7 @@ input, textarea { caret-color: var(--primary); }
 select:not([multiple]) {
   appearance: none;
   background-image: var(--chevron);
-  background-position: right 0.6875rem center;
+  background-position: right 0.75rem center;
   background-size: 1rem;
   background-repeat: no-repeat;
   padding-right: 2.25rem;
@@ -241,7 +241,7 @@ select option {
   text-decoration: underline;
 }
 
-.leaflet-tooltip {
+.leaflet-tooltip:not(.hazard-symbol) {
   background-color: var(--surface) !important;
   color: var(--foreground) !important;
   border: 1px solid var(--border-strong) !important;
@@ -274,4 +274,24 @@ select option {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* The keyboard target stays on the labeled Leaflet vector beneath the glyph. */
+:root .leaflet-container .leaflet-tooltip.hazard-symbol {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 1 !important;
+  border: 0;
+  background: transparent;
+  color: white;
+  font-weight: 700;
+  box-shadow: none;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+}
+
+@media (pointer: coarse) {
+  :root { --spacing-compact: 2.75rem; }
 }
