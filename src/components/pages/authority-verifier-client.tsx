@@ -126,7 +126,7 @@ function VerifierContent(props: WorkspaceProps) {
               {pendingReports.length === 0 ? (
                 <EmptyState
                   title="No pending reports"
-                  description={queue.hasMore ? "No matches on loaded pages. Load more to continue searching." : "No pending reports match the current filter."}
+                  description={"No pending reports match the current filter."}
                 />
               ) : (
                 pendingReports.map((report) => (
@@ -160,7 +160,7 @@ function VerifierContent(props: WorkspaceProps) {
                 {reviewableTickets.length === 0 ? (
                   <EmptyState
                     title="No tickets awaiting review"
-                    description={queue.hasMore ? "No matches on loaded pages. Load more to continue searching." : "No tickets match the current filter."}
+                    description={"No tickets match the current filter."}
                   />
                 ) : (
                   <TicketQueue

@@ -72,7 +72,8 @@ test("report defaults ward to unmapped, blocks outside service area, and retries
   });
 
   await page.goto("/citizen/report");
-  await expect(page.getByLabel("Ward reference")).toHaveValue("unmapped");
+  await expect(page.getByText(/server checks the pin against verified wards/i)).toBeVisible();
+  await expect(page.getByLabel("Ward reference")).toHaveCount(0);
 
   // Out-of-area pin disables submit
   await page.getByLabel("Latitude").fill("22.57");

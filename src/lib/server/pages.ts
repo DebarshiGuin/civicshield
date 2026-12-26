@@ -79,7 +79,10 @@ export function queue(resource: "reports" | "tickets") {
       before_key:p.args.before_time,before_id:p.args.before_id,page_size:limit,filters:{...filters,matches}});
     const items=z.array(z.object({sort_key:z.string(),item:resource==="reports"?Report:Ticket})).parse(rows);
     const result=p.result(items.map(({sort_key,item})=>({id:item.id,created_at:sort_key,item})));
-    const response = ok(result.items.map(row=>row.item));
+    const response = ok(result.items.map(({item})=>{
+      if(user.role!=="citizen" && "citizen_id" in item) delete item.citizen_id;
+      return item;
+    }));
     if (result.next_cursor) response.headers.set("X-Next-Cursor",result.next_cursor);
     return response;
   });

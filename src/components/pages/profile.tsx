@@ -14,12 +14,12 @@ import { Button } from "../ui/button";
 export default function ProfilePage(){
   const {identity,logout,logoutError,error}=useSession();
   const [user,setUser]=useState<Profile|null>(null);
-  const [message,setMessage]=useState("");
+
   return <AppShell identity={user && identity?{...identity,name:user.name}:identity} onLogout={logout}>
     <div className="mx-auto max-w-xl space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight">My profile</h1>
-      {identity && <Settings key={identity.id} saved={value=>{setUser(value);setMessage("Preferences saved.");}} />}
-      {message && <p role="status">{message}</p>}
+      {identity && <Settings key={identity.id} saved={value=>{setUser(value);}} />}
+
       {(error || logoutError) && <p role="alert">{error?.message ?? logoutError}</p>}
     </div>
   </AppShell>;
@@ -29,6 +29,7 @@ function Settings({saved}:{saved:(p:Profile)=>void}){
   const [data,setData]=useState<Profile|null>(null);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
+  const [success,setSuccess]=useState(false);
   const {setMode}=useTheme();
   useEffect(()=>{
     const ctrl=new AbortController();
@@ -42,7 +43,7 @@ function Settings({saved}:{saved:(p:Profile)=>void}){
   },[]);
   if(!data) return <p role="status">{error||"Loading profile…"}</p>;
   return <form className="space-y-5 rounded-lg border bg-surface p-5 sm:p-6"
-    onSubmit={async event=>{
+    onChange={()=>setSuccess(false)} onSubmit={async event=>{
       event.preventDefault();
       if(busy) return;
       const {name,city,appearance}=data;
@@ -52,7 +53,7 @@ function Settings({saved}:{saved:(p:Profile)=>void}){
       const result=await safeApi<Profile>("profile",{method:"PATCH",body:JSON.stringify(input.data)});
       setBusy(false);
       if("error" in result) return setError(result.error.message);
-      setError("");setData(result.data);setMode(appearance);writePreferredCity(city);saved(result.data);
+      setSuccess(true);setError("");setData(result.data);setMode(appearance);writePreferredCity(city);saved(result.data);
     }}>
     <div className="flex items-center gap-4 border-b pb-5">
       <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-selected-bg text-lg font-semibold text-primary">{data.name.slice(0,2).toUpperCase()}</span>
@@ -66,6 +67,7 @@ function Settings({saved}:{saved:(p:Profile)=>void}){
       <label className="grid gap-2">Sign-in appearance<Select value={data.appearance} onChange={e=>setData({...data,appearance:e.target.value as Profile["appearance"]})}>
         <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></label>
       <p className="text-xs font-normal text-muted-foreground">Saved defaults follow you when signing in. You can still switch appearance on this device.</p>
+      {success && <p role="status">Preferences saved.</p>}
       {error && <p role="alert" className="text-danger">{error}</p>}
       <Button type="submit" className="justify-self-start">{busy?"Saving…":"Save changes"}</Button>
     </fieldset>

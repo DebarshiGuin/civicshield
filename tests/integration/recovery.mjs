@@ -9,11 +9,14 @@ function run(command, input) {
 }
 const archive=run(["pg_dump","-U","postgres","-Fc","-n","public","-n","civic_private","postgres"]);
 assert.match(run(["pg_restore","-l"],archive).toString(),/TABLE DATA public media /);
-const copy=run(["pg_restore","--data-only","-t","media","-f","-"],archive).toString()
-  .match(/^COPY public\.media [^\n]*\n[\s\S]*?^\\\.$/m)?.[0];
-assert.ok(copy);
-const replay="begin; create temporary table replay (like public.media);\n"+copy.replace("COPY public.media","COPY replay");
-assert.equal(sql(replay+"\nselect exists(select from replay) and not exists((table replay except table public.media) union all (table public.media except table replay)); rollback;"),"t");
+for(const relation of ["public.media","civic_private.preferences","civic_private.publications"]){
+  const table=relation.split(".")[1];
+  const copy=run(["pg_restore","--data-only","-t",table,"-f","-"],archive).toString()
+    .match(/^COPY (?:public|civic_private)\.\w+ [^\n]*\n[\s\S]*?^\\\.$/m)?.[0];
+  assert.ok(copy);
+  const replay="begin; create temporary table replay (like " + relation + ");\n"+copy.replace("COPY " + relation,"COPY replay");
+  assert.equal(sql(replay+"\nselect exists(select from replay) and not exists((table replay except table " + relation + ") union all (table " + relation + " except table replay)); rollback;"),"t");
+}
 
 const bucket=database.storage.from("civicshield-media");
 const keys=sql("select object_key from media where not retiring and (id in (select photo_id from reports) or id in (select media_id from proofs))").split("\n").filter(Boolean);

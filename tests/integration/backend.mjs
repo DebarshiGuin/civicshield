@@ -178,7 +178,7 @@ try {
   assert.equal(removed.error, null);
   assert.deepEqual(removed.data, []);
   assert.ok((await database.storage.from("civicshield-media").download(staleKey)).error);
-  const input = reportBody(media.id);
+  const input = {...reportBody(media.id),category:"damaged_road"};
   await citizen("reports",400,post({...input,category:"other"}));
   await citizen("media",413,file("",Buffer.alloc(2097153)));
   for (const description of ["bad\0text","bad\ud800text"]) await citizen("reports",400,post({...input,description}));
@@ -228,7 +228,7 @@ try {
   await verifier(reportReview(report.id), 400, post(review("approve", { reason: " " })));
   await verifier(reportReview(report.id),400,post(review("approve")));
   await verifier(reportReview(report.id),400,post(review("reject",{publish_public:true})));
-  const approve = review("approve",{publish_public:true,publication:{precision:"generalised",summary:"Road damage",photo:null}});
+  const approve = review("approve",{correction:{category:"pothole",reason:"Isolated hole in the road"},publish_public:true,publication:{precision:"generalised",summary:"Road damage",photo:null}});
   const [approved, repeated] = await Promise.all([verifier(reportReview(report.id), 200, post(approve)),
     verifier(reportReview(report.id), 200, post(approve))]);
   assert.deepEqual(repeated, approved);
@@ -259,12 +259,16 @@ try {
   const roads = (await admin("catalog")).departments.find(d => d.id === ticket.department_id);
   await admin("admin/departments",409,post({...roads,active:false}));
   assert.equal(admin.error.code,"CONFLICT");
+  assert.equal((await staff(path)).report.citizen_id,undefined);
   await staff(mediaPath);
   await drainage(mediaPath, 404);
   await supervisor(path, 404);
   await other(path, 404);
   await drainage(path, 404);
-  assert.equal((await citizen(path)).events.length, 3);
+  const approvedCase=await citizen(path);
+  assert.equal(approvedCase.report.category,"damaged_road");
+  assert.equal(approvedCase.events.filter(e=>e.kind==="category_corrected").length,1);
+  assert.equal(approvedCase.events.filter(e=>e.kind!=="category_corrected").length,3);
   const work = action => post({ action, description: "Synthetic road repair", request_id: randomUUID() });
   await drainage(path + "/work", 404, work("acknowledge"));
   await staff(path + "/work", 409, work("start"));

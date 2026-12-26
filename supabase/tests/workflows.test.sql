@@ -3,6 +3,13 @@ create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select no_plan();
 
+select is(cardinality(enum_range(null::public.category)),19,'18 current and one legacy category');
+select ok(not has_function_privilege('anon','public.civic_publication(uuid,text)','execute'),'public derivative sources unavailable to anon');
+select ok(not has_function_privilege('authenticated','public.civic_profile(uuid,jsonb)','execute'),'clients cannot supply a profile actor');
+select ok(not has_function_privilege('authenticated','public.civic_search(uuid,text,text,numeric,uuid,int,jsonb)','execute'),'queues are server only');
+select ok((select bool_and(relrowsecurity) from pg_class where oid in
+ ('civic_private.preferences'::regclass,'civic_private.publications'::regclass)),'private additions have RLS');
+
 select ok(not has_function_privilege('anon','public.civic_workflow(uuid,text,uuid,jsonb)','execute'),'anonymous workflow denied');
 select ok(not has_function_privilege('authenticated','public.civic_media_key(uuid,uuid)','execute'),'storage lookup server only');
 select ok(not has_schema_privilege('service_role','civic_private','USAGE'),'scheduler internals inaccessible');

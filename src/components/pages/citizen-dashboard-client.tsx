@@ -59,7 +59,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <QueueHeader
         title="My reports"
         description="Follow your reports from the first review to the completed repair."

@@ -106,7 +106,7 @@ function StaffContent(props: WorkspaceProps) {
                 <CardTitle>Assigned queue ({filtered.length})</CardTitle>
               </div>
               <CardDescription>
-                Escalated work first, then the nearest deadline on loaded pages.
+                Escalated work first, then the nearest deadline.
               </CardDescription>
             </CardHeader>
             <TicketQueue

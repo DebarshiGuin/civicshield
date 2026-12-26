@@ -365,6 +365,8 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     await expect(page.locator(".leaflet-overlay-pane")).toHaveCSS("filter", "none");
     await expect(page.getByLabel("Category")).toHaveValue("wiring");
     await page.getByRole("button", {name: "Clear filters"}).click();
+    await expect(page.getByLabel("City",{exact:true})).toHaveValue("bardhaman");
+    await page.getByLabel("City",{exact:true}).selectOption("durgapur");
     const marker = page.getByRole("button", { name: /Pothole —/ }).first();
     await marker.focus();
     await expect(marker).toBeFocused();
@@ -622,6 +624,7 @@ test("offline launch has no cached content or queued requests", async ({page, co
 });
 
 test("expanded map restores the panel on Escape and supports local coordinate selection",async({page})=>{
+  await page.route("**/api/me", r=>r.fulfill(unauth));
   await mockPublicApis(page);
   await page.goto("/");
   await page.getByRole("button",{name:"Full screen map"}).click();
@@ -632,4 +635,7 @@ test("expanded map restores the panel on Escape and supports local coordinate se
   await page.getByLabel("Find coordinates").fill("0,0");
   await page.getByRole("button",{name:"Go to pin"}).click();
   await expect(page.getByText(/within this city view/)).toBeVisible();
+  await page.getByLabel("Find coordinates").fill("23.52,87.31");
+  await page.getByRole("button",{name:"Go to pin"}).click();
+  await expect(page.getByLabel("Find coordinates")).toBeHidden();
 });

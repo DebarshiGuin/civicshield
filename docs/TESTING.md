@@ -1,4 +1,4 @@
-# v0.2 verification
+# Release verification
 
 CI runs the app and database jobs on pushes to `main` and on pull requests targeting `main`. A topic branch with an open pull request triggers only the pull request run.
 
@@ -10,7 +10,7 @@ npm run check
 npx playwright install --with-deps --only-shell chromium
 npm run test:e2e
 supabase start --exclude studio,edge-runtime,logflare,vector,supavisor
-supabase db reset --local --no-seed --version 20261224000300
+supabase db reset --local --no-seed --version 20261225000100
 supabase db push --local --dry-run
 supabase db push --local --yes
 psql_local() {
@@ -42,3 +42,5 @@ Keep these results separate from hosted acceptance and [physical-device testing]
 ### Frontend checks
 
 Public Chromium cases cover keyboard appearance selection, cold reloads, mobile dialogs, loaded cluster counts, saved filters, manifest icon dimensions, offline home navigation, empty Cache Storage and failed offline private requests. Authenticated cases include draft cancellation, explicit pin resets and admin section changes. Use a production build on localhost or HTTPS to check service workers. Verify the platform install prompt, standalone launch, safe areas and camera on physical devices separately.
+
+The upgrade starts at the eighth version. The activation rehearsal also runs the route expansion twice against both disposable ward sets. HTTP tests check account isolation, filtered cursor replay, category correction, withheld locations, derivative access and withdrawal. The real browser workflow reviews an image preview before publication. Physical camera quality, redaction judgement, hosted sign-in and production recovery still require independent checks.

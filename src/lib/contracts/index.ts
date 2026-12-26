@@ -26,7 +26,7 @@ export const Upload = z.strictObject({purpose:z.enum(["report","proof"]),ticket_
 export const DepartmentInput = z.strictObject({name:inputText.trim().min(2).max(100),active:z.boolean()});
 export const RoutingInput = z.strictObject({city:City,ward:inputText.trim().min(1).max(40).refine(v=>v!=="unmapped","Unmapped reports require manual assignment"),category:Category,department_id:Id});
 export const DeadlineInput = z.strictObject({priority:Priority,ack_hours:z.number().int().min(1).max(720),resolve_hours:z.number().int().min(2).max(2160)}).refine(v=>v.resolve_hours>v.ack_hours);
-export const Report = z.object({ticket_id:Id.nullable().optional(),public_id:Id.nullable().optional(),id:Id,citizen_id:Id,city:City,ward:z.string(),category:Category,description:z.string(),latitude:z.number(),longitude:z.number(),source:z.enum(["gps","manual"]),accuracy_m:z.number().nullable(),photo_id:Id.nullable(),status:ReportStatus,review_reason:z.string().nullable(),created_at:Timestamp});
+export const Report = z.object({ticket_id:Id.nullable().optional(),public_id:Id.nullable().optional(),id:Id,citizen_id:Id.optional(),city:City,ward:z.string(),category:Category,description:z.string(),latitude:z.number(),longitude:z.number(),source:z.enum(["gps","manual"]),accuracy_m:z.number().nullable(),photo_id:Id.nullable(),status:ReportStatus,review_reason:z.string().nullable(),created_at:Timestamp});
 export const Ticket = z.object({publication_reviewed:z.boolean().optional(),id:Id,hazard_id:Id,city:City.optional(),ward:z.string().optional(),category:Category.optional(),department_id:Id.nullable(),priority:Priority,status:TicketStatus,assigned_at:Timestamp.nullable(),ack_due_at:Timestamp.nullable(),resolve_due_at:Timestamp.nullable(),acknowledged_at:Timestamp.nullable(),closed_at:Timestamp.nullable(),escalated:z.boolean(),created_at:Timestamp});
 export const Event = z.object({id:Id,ticket_id:Id,kind:z.string(),description:z.string(),created_at:Timestamp});
 export const Department = z.object({id:Id,name:z.string(),active:z.boolean()});
@@ -64,7 +64,7 @@ export const DepartmentUpsert = DepartmentInput.extend({id:Id.optional()});
 export const RoutingUpsert = RoutingInput.extend({id:Id.optional()});
 export const ProofRecord = z.object({id:Id,ticket_id:Id,uploader_id:Id,media_id:Id,description:z.string(),status:ReportStatus,review_reason:z.string().nullable(),created_at:Timestamp});
 export const Escalation = z.object({id:Id,ticket_id:Id,cycle:z.number().int(),deadline_kind:z.enum(["ack","resolution"]),due_at:Timestamp,source:z.enum(["cron","manual"]),created_at:Timestamp});
-export const Complaint = z.object({id:Id,ticket_id:Id,citizen_id:Id,reason:z.string(),created_at:Timestamp});
+export const Complaint = z.object({id:Id,ticket_id:Id,citizen_id:Id.optional(),reason:z.string(),created_at:Timestamp});
 export const ReopenRequest = Complaint.extend({status:ReportStatus,review_reason:z.string().nullable()});
 export const TicketDetail = z.object({ticket:Ticket,report:Report,events:z.array(Event),proofs:z.array(ProofRecord),escalations:z.array(Escalation),complaints:z.array(Complaint),reopen_requests:z.array(ReopenRequest)});
 export type TicketDetail = z.infer<typeof TicketDetail>;

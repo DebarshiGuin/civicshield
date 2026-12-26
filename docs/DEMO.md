@@ -8,13 +8,13 @@ Use isolated accounts and synthetic evidence in a disposable project for all mut
 - [ ] Complete the [operator checks](V02_BACKEND.md). Verify actual Google sign-in, cancellation, refresh and logout. Simulated provider records in CI cannot validate these.
 - [ ] Prepare separate browser profiles for independently provisioned accounts. Keep one anonymous profile. Tabs in one profile share cookies.
 - [ ] Confirm approved city coverage, ward mapping, an active department, a matching rule and deadlines. Check a completed five-minute scheduler run before any manual sweep.
-- [ ] Prepare two metadata-free non-personal images under 3 MiB each. Keep secrets, signed URLs, cookies and personal locations off-screen.
+- [ ] Prepare two metadata-free non-personal images under 2 MiB each. Keep secrets, signed URLs, cookies and personal locations off-screen.
 
 ## Role walkthrough
 
-1. **Visitor** — Open the map, deny location, select a city manually and filter the markers. Explain why no personal details, precise report pins or photographs appear.
+1. **Visitor** — Open the map, deny location, select a city manually and filter the markers. Compare a generalized marker with an explicitly approved public record. Confirm reporter identity and original files remain private.
 2. **Citizen** — Sign in with Google. Choose an approved location, enter a fictional hazard and attach a non-personal image. Submit once. Save the reference, refresh and show the pending report. Confirm it is absent from the public map.
-3. **Verifier** — Inspect the private image and approve the report with a reason. For a safe example, explicitly allow publication. Show the generalized marker in the visitor profile. Show department assignment or explain the manual fallback.
+3. **Verifier** — Inspect the private image and approve the report with a reason. For a safe example, write a moderated summary and explicitly allow approximate publication. Withhold the photo unless reviewed. Show the generalized marker in the visitor profile. Show department assignment or explain the manual fallback.
 4. **Staff** — Acknowledge the assigned ticket, start work, add progress and upload an after-photo. Staff cannot close their own work. Switch to the verifier to review the current proof and approve closure with a reason.
 5. **Citizen** — Refresh the timeline. File a complaint and request reopening. Show the verifier reviewing the current request. Reopening preserves the previous proof and events.
 6. **Supervisor and administrator** — Show complaint visibility and a separate overdue case if available. Distinguish an escalation from a work status change. Show the admin routing and deadline controls. Do not edit active rules just for the presentation.

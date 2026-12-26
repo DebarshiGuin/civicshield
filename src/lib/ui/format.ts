@@ -145,7 +145,7 @@ export function validateImageFile(file: File | null): string | null {
   }
   if (file.size > MAX_IMAGE_BYTES) {
     const mb = (file.size / (1024 * 1024)).toFixed(2);
-    return `File is ${mb} MiB; maximum allowed size is 3.00 MiB.`;
+    return `File is ${mb} MiB; maximum allowed size is 2.00 MiB.`;
   }
   return null;
 }

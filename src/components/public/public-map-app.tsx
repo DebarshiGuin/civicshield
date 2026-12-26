@@ -210,10 +210,13 @@ export function PublicMapApp() {
             res.data.find((a) => a.slug === readPreferredCity()) ?? res.data[0];
           if (defaultArea && !autoLocated.current) {
             setCity(defaultArea.slug);
-            setCenter({
-              lat: defaultArea.center.latitude,
-              lng: defaultArea.center.longitude,
-            });
+            let restored={lat:defaultArea.center.latitude,lng:defaultArea.center.longitude};
+            try {
+              const [lat,lng]=JSON.parse(sessionStorage.getItem("civicshield.region."+defaultArea.slug)??"[]");
+              if(Number.isFinite(lat)&&Number.isFinite(lng)&&isPointInBounds(lat,lng,defaultArea.bounds))
+                restored={lat,lng};
+            } catch { /* Malformed or blocked storage falls back to the city. */ }
+            setCenter(restored);
             setViewKey((k) => k + 1);
           }
         } else {
@@ -336,6 +339,16 @@ export function PublicMapApp() {
       controller.abort();
     };
   }, [city, bbox, viewport, areasLoading, reporting.status, category, status, reloadTick,mapRevision]);
+
+  // Only save a coarse area (roughly a kilometre), never device coordinates.
+  useEffect(()=>{
+    if(!viewport||!activeArea||areasLoading||userPosition)return;
+    const [w,s,e,n]=viewport;
+    const lat=Math.round((s+n)*50)/100, lng=Math.round((w+e)*50)/100;
+    if(!isPointInBounds(lat,lng,activeArea.bounds))return;
+    try { sessionStorage.setItem("civicshield.region."+city,JSON.stringify([lat,lng])); }
+    catch { /* The map also works without storage. */ }
+  },[viewport,activeArea,areasLoading,city,userPosition]);
 
   const handleBoundsChange = useCallback((next: MapBounds) => {
     if (debounceRef.current !== null) {
@@ -558,7 +571,7 @@ export function PublicMapApp() {
         <div className="space-y-4 border-b border-border p-4 lg:p-5">
           <CitySelect city={city} onChange={handleCityChange} />
           <div id="hazard-filters" hidden={!showFilters}>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
               <div className="min-w-0 space-y-2">
                 <label htmlFor="filter-category" className="block text-xs font-medium text-muted-foreground">Category</label>
                 <Select
@@ -604,7 +617,7 @@ export function PublicMapApp() {
             <Alert variant="warning" className="text-xs">{reporting.reason}</Alert>
           )}
         </div>
-        <div className="flex min-h-10 items-center justify-between gap-2 border-b border-border bg-surface-muted px-4 text-xs font-medium text-muted-foreground lg:px-5">
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-2 border-b border-border bg-surface-muted px-4 text-xs font-medium text-muted-foreground lg:px-5">
           <p aria-live="polite" className="tabular-nums">
             {hazardsLoading || hazardsError ? currentCityName :
               `${hazards.length}${nextCursor ? "+" : ""} ${hazards.length === 1 && !nextCursor ? "hazard" : "hazards"} in view`}
@@ -704,7 +717,7 @@ export function PublicMapApp() {
           <div className="absolute left-3 top-3 w-40 rounded-md shadow-sm lg:hidden">
             <CitySelect city={city} onChange={handleCityChange} mobile />
           </div>
-          <details className="absolute left-3 top-[68px] max-w-[min(16rem,calc(100%-5rem))] rounded-md border border-border bg-surface text-sm shadow-panel lg:top-3">
+          <details className="absolute left-3 top-[68px] max-h-[calc(100%-7rem)] overflow-y-auto max-w-[min(16rem,calc(100%-5rem))] rounded-md border border-border bg-surface text-sm shadow-panel lg:top-3">
             <summary className="cursor-pointer px-3 py-3 font-medium">Map key</summary>
             <div className="grid gap-2 px-3 pb-3 text-xs">
               {Object.entries(STATUS_LABELS).map(([key, label]) => (
@@ -724,7 +737,7 @@ export function PublicMapApp() {
                 e.currentTarget.closest("details")!.open=false;
               }}>
                 <label className="grid gap-1">Find coordinates<input className="min-w-0 rounded border bg-surface p-2" name="point" autoComplete="off" placeholder="Latitude, longitude"/></label>
-                <Button size="sm" variant="outline">Go to pin</Button>
+                <Button type="submit" size="sm" variant="outline">Go to pin</Button>
                 {placeError&&<span role="alert">{placeError}</span>}
               </form>
             </div>

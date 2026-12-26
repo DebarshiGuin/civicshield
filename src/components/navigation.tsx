@@ -169,7 +169,7 @@ export function Navigation({
 
   return (
     <header className="relative z-30 shrink-0 border-b border-border bg-surface">
-      <div className="flex h-16 items-center gap-2 px-4 sm:px-6 lg:gap-8 lg:px-6 2xl:px-8">
+      <div className="flex h-16 items-center gap-2 px-4 sm:px-6 lg:gap-5 xl:gap-8 lg:px-6 2xl:px-8">
         <Link href="/" className="flex min-w-0 items-center gap-2 text-heading">
           <BrandMark className="size-8 sm:size-9" />
           <span className="min-w-0">
@@ -267,7 +267,7 @@ function AccountMenu({identity,loggingOut,logout,mobile=false,dismiss}:{
     return ()=>document.removeEventListener("pointerdown",close);
   },[expanded]);
   const avatar=<><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-selected-bg text-xs text-primary">{identity.name.slice(0,2).toUpperCase()}</span>
-    <span className="max-w-32 truncate">{identity.name}</span></>;
+    <span className="max-w-24 truncate xl:max-w-40">{identity.name}</span></>;
   function finish(){setExpanded(false);dismiss();}
   return <div ref={container} className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setExpanded(false);}}
     onKeyDown={e=>{
