@@ -111,6 +111,20 @@ try {
     assert.equal((await citizen.ctx.get(path+"?preview=1",{maxRedirects:0})).status(),404);
   }
   const other = await login("citizen2");
+  await guest("profile",401);
+  const defaults = await other("profile");
+  const change = {name:"Pilot reader",city:"bardhaman",appearance:"dark"};
+  const patch = data=>({method:"PATCH",data});
+  await other("profile",403,{...patch(change),headers:{origin:"https://unrelated.invalid"}});
+  await other("profile",400,patch({...change,role:"admin"}));
+  await other("profile",400,patch({...change,id:citizen.uid}));
+  await other("profile?id="+citizen.uid,400);
+  const saved=await other("profile",200,patch(change));
+  assert.equal(saved.name,change.name);
+  assert.equal(saved.role,"citizen");
+  assert.equal(saved.email,defaults.email);
+  assert.notEqual((await citizen("profile")).name,change.name);
+  assert.equal((await other("me")).name,change.name);
   assert.equal((await citizen("reports")).length, 1);
   assert.deepEqual(await other("reports"), []);
   assert.deepEqual(await other("tickets"), []);
@@ -165,6 +179,8 @@ try {
   assert.deepEqual(removed.data, []);
   assert.ok((await database.storage.from("civicshield-media").download(staleKey)).error);
   const input = reportBody(media.id);
+  await citizen("reports",400,post({...input,category:"other"}));
+  await citizen("media",413,file("",Buffer.alloc(2097153)));
   for (const description of ["bad\0text","bad\ud800text"]) await citizen("reports",400,post({...input,description}));
   await citizen("reports", 400, post({ ...input, citizen_id: randomUUID() }));
   await citizen("reports", 400, post({ ...input, location: { ...input.location, source: "gps" } }));
@@ -181,6 +197,9 @@ try {
   assert.equal((await citizen("reports?limit=1"))[0].id,report.id);
   const cursor = citizen.cursor;
   assert.ok(cursor);
+  await citizen("reports?sort=oldest&cursor="+cursor,400);
+  assert.equal((await citizen("reports?q="+report.id+"&sort=updated&stage=pending"))[0].id,report.id);
+  assert.deepEqual(await other("reports?q="+report.id),[]);
   await other("reports?cursor="+cursor,400);
   assert.equal((await citizen("reports?cursor="+cursor)).length,1);
   assert.ok(!("request_id" in report));
@@ -209,13 +228,24 @@ try {
   await verifier(reportReview(report.id), 400, post(review("approve", { reason: " " })));
   await verifier(reportReview(report.id),400,post(review("approve")));
   await verifier(reportReview(report.id),400,post(review("reject",{publish_public:true})));
-  const approve = review("approve",{publish_public:true});
+  const approve = review("approve",{publish_public:true,publication:{precision:"generalised",summary:"Road damage",photo:null}});
   const [approved, repeated] = await Promise.all([verifier(reportReview(report.id), 200, post(approve)),
     verifier(reportReview(report.id), 200, post(approve))]);
   assert.deepEqual(repeated, approved);
   await verifier(reportReview(report.id), 409, post(review("reject",{publish_public:false})));
   const ticket = approved.ticket;
   const path = details(ticket.id);
+  const pub="public/hazards/"+ticket.hazard_id;
+  const record=await guest(pub);
+  assert.equal(record.summary,"Road damage");
+  assert.equal(record.ward,null);
+  assert.equal(record.photo,false);
+  assert.equal(record.repair,false);
+  assert.notEqual(record.latitude,report.latitude);
+  for(const key of ["citizen_id","description","photo_id","email","uploader_id","key","review_reason"]) assert.ok(!(key in record));
+  await guest(pub+"/photo",404);
+  await guest(pub+"/repair",404);
+  await citizen("media/preview",403,post({id:media.id,masks:[]}));
   const published = (await guest(map+"&category=pothole&status=assigned")).items;
   assert.equal(published.length,1);
   assert.equal(published[0].id,ticket.hazard_id);
@@ -260,9 +290,20 @@ try {
   assert.equal((await verifier(path + "/proof-review", 200, decide("reject", first))).status, "in_progress");
   const second = await submitProof();
   await verifier(path + "/proof-review", 409, decide("approve", first));
-  const accept = decide("approve", second);
+  const accept = post(review("approve",{proof_id:second,repair_photo:[]}));
   assert.equal((await verifier(path + "/proof-review", 200, accept)).status, "closed");
   assert.equal((await verifier(path + "/proof-review", 200, accept)).status, "closed");
+  assert.equal((await guest(pub)).repair,true);
+  const image=async path=>{
+    const response=await guest.ctx.get("/api/"+path);
+    assert.equal(response.status(),200);
+    assert.match(response.headers()["cache-control"],/no-store/);
+    assert.equal(response.headers()["content-type"],"image/webp");
+    const bytes=await response.body();
+    assert.equal((await sharp(bytes).metadata()).exif,undefined);
+    return bytes;
+  };
+  await image(pub+"/repair");
   await other(path + "/complaints", 404, post(reason()));
   await citizen(path + "/complaints", 200, post(reason()));
   assert.equal((await supervisor(path)).ticket.escalated, false);
@@ -276,6 +317,7 @@ try {
   const reopened = await verifier(path + "/reopen-review", 200, reopen("approve", fresh.id));
   assert.equal(reopened.status, "in_progress");
   assert.equal(reopened.closed_at, null);
+  await guest(pub+"/repair",404);
   assert.equal(reopened.acknowledged_at, reopened.assigned_at);
   const history = await citizen(path);
   assert.equal(history.events.filter(e => e.kind === "work_updated").length, 1);
@@ -362,9 +404,24 @@ try {
     location:{...pin.location,longitude:87.8,source:"gps",accuracy_m:8}}));
   assert.equal(edge.longitude,87.8);
   assert.deepEqual((await guest(burdwanMap)).items,[]);
-  const publish = post(review("approve",{publish_public:true}));
+  const masks=[{x:0,y:0,width:1000,height:1000}];
+  const publish = post(review("approve",{publish_public:true,publication:{precision:"exact",summary:"Repair required",photo:masks}}));
+  const hidden=await verifier(reportReview(edge.id),200,post(review("approve",{publish_public:true,
+    correction:{category:"fallen_tree",reason:"Tree across access road"},
+    publication:{precision:"withheld",summary:"Road access blocked",photo:null}})));
+  const share=await guest("public/hazards/"+hidden.ticket.hazard_id);
+  assert.equal(share.latitude,null);
+  assert.equal(share.longitude,null);
+  assert.equal(share.category,"fallen_tree");
+  assert.equal(hidden.report.category,"pothole");
+  assert.equal(hidden.ticket.status,"unassigned");
+  assert.ok((await verifier(details(hidden.ticket.id))).events.some(e=>e.kind==="category_corrected"));
   const approvedBurdwan = await verifier(reportReview(inside.id),200,publish);
   const hazard = approvedBurdwan.ticket.hazard_id;
+  const publication="public/hazards/"+hazard;
+  assert.equal((await guest(publication)).latitude,inside.latitude);
+  const masked=await image(publication+"/photo");
+  assert.ok((await sharp(masked).raw().toBuffer()).every(x=>x<5));
   assert.match(hazard,/^[0-9a-f-]{36}$/);
   assert.deepEqual((await guest(burdwanMap)).items.map(i=>i.id),[hazard]);
   sql("update civic_private.areas set enabled=false where city='bardhaman';");
@@ -374,6 +431,8 @@ try {
   const withdraw = `select civic_private.withdraw_publication('${hazard}','Owner review');`;
   assert.equal(sql(withdraw),"t");
   assert.equal(sql(withdraw),"f");
+  await guest(publication,404);
+  await guest(publication+"/photo",404);
   assert.deepEqual(await verifier(reportReview(inside.id),200,publish),approvedBurdwan);
   assert.deepEqual((await guest(burdwanMap)).items,[]);
   const privateCase = await newcomer(details(approvedBurdwan.ticket.id));

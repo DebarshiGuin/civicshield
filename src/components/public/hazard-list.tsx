@@ -1,3 +1,4 @@
+import { PublicCase } from "./public-case";
 import { HazardIcon } from "@/components/shared/hazard-icon";
 import { LoaderCircle, MapPin, X } from "lucide-react";
 import type { PublicHazard } from "@/lib/contracts";
@@ -5,7 +6,7 @@ import {
   CATEGORY_LABELS,
   STATUS_MARKER_COLORS,
   cityLabel,
-  shortId,
+
 } from "@/lib/ui/format";
 import { messages } from "@/lib/ui/messages";
 import { TicketStatusBadge, TimestampText } from "@/components/shared/status";
@@ -27,14 +28,7 @@ export function HazardDetail({
           <X className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      <p className="mb-2 flex items-center gap-1.5 text-sm tabular-nums">
-        <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
-        {hazard.latitude.toFixed(4)}, {hazard.longitude.toFixed(4)} (generalized)
-      </p>
-      <p className="text-xs leading-5 text-muted-foreground">
-        {cityLabel(hazard.city)} · Ref <span className="font-mono">{shortId(hazard.id)}</span>
-        <TimestampText value={hazard.created_at} className="block" />
-      </p>
+      <PublicCase key={hazard.id} id={hazard.id}/>
     </section>
   );
 }

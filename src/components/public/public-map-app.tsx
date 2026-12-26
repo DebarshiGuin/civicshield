@@ -11,12 +11,12 @@ import {
   LocateFixed,
   LockKeyhole,
   MapPinned,
-  SlidersHorizontal,
+  SlidersHorizontal, Maximize, Minimize,
   Plus,
   RefreshCw,
   X,
 } from "lucide-react";
-import { findServiceAreaForPoint, visibleBounds } from "@/lib/ui/map";
+import { isPointInBounds, findServiceAreaForPoint, visibleBounds } from "@/lib/ui/map";
 import type { PublicHazard, ServiceArea, TicketStatus } from "@/lib/contracts";
 import { fetchPublicHazards, fetchServiceAreas } from "@/lib/ui/api";
 import {
@@ -30,7 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { messages } from "@/lib/ui/messages";
 import { getReportingAvailability } from "@/lib/ui/reporting";
-import { writePreferredCity } from "@/lib/ui/theme";
+import { readPreferredCity, writePreferredCity } from "@/lib/ui/theme";
 import { useSession } from "@/lib/ui/use-session";
 import { Navigation } from "@/components/navigation";
 import { ApiErrorBanner } from "@/components/shared/status";
@@ -136,6 +136,16 @@ export function PublicMapApp() {
   const [showFilters, setShowFilters] = useState(true);
   const [reloadTick, setReloadTick] = useState(0);
 
+  const [expanded,setExpanded]=useState(false);
+  const [placeError,setPlaceError]=useState("");
+  const [mapRevision,searchHere]=useState(0);
+  useEffect(()=>{
+    if(!expanded)return;
+    function escape(e:KeyboardEvent){if(e.key==="Escape")setExpanded(false);}
+    window.addEventListener("keydown",escape);
+    return ()=>window.removeEventListener("keydown",escape);
+  },[expanded]);
+  const savedCity=useRef(false);
   const restoredFilters = useRef(false);
   useEffect(() => {
     if (!restoredFilters.current) return;
@@ -175,8 +185,8 @@ export function PublicMapApp() {
 
   // Persist selected city for smooth transition into report form / Google login.
   useEffect(() => {
-    writePreferredCity(city);
-  }, [city]);
+    if(!areasLoading) writePreferredCity(city);
+  }, [city, areasLoading]);
 
   // Load configured public service areas once (and on manual retry).
   useEffect(() => {
@@ -195,8 +205,9 @@ export function PublicMapApp() {
           }
           setServiceAreas(res.data);
           setAreasError(null);
+          savedCity.current=!!readPreferredCity();
           const defaultArea =
-            res.data.find((a) => a.slug === "durgapur") ?? res.data[0];
+            res.data.find((a) => a.slug === readPreferredCity()) ?? res.data[0];
           if (defaultArea && !autoLocated.current) {
             setCity(defaultArea.slug);
             setCenter({
@@ -242,7 +253,7 @@ export function PublicMapApp() {
             setViewKey((k) => k + 1);
             setLocationState({
               status: "granted",
-              message: messages.map.locationGranted,
+              message: messages.map.locationGranted + " ±" + Math.ceil(pos.coords.accuracy) + " m",
             });
           } else {
             setLocationState({ status: "outside" });
@@ -269,7 +280,7 @@ export function PublicMapApp() {
   useEffect(() => {
     if (areasLoading || areasError || !serviceAreas.length || autoLocated.current) return;
     autoLocated.current = true;
-    requestLocation(serviceAreas);
+    if(!savedCity.current) requestLocation(serviceAreas);
   }, [areasLoading, areasError, serviceAreas, requestLocation]);
 
   // Fetch public hazards for current city + bbox + filters with abort support.
@@ -324,7 +335,7 @@ export function PublicMapApp() {
     return () => {
       controller.abort();
     };
-  }, [city, bbox, viewport, areasLoading, reporting.status, category, status, reloadTick]);
+  }, [city, bbox, viewport, areasLoading, reporting.status, category, status, reloadTick,mapRevision]);
 
   const handleBoundsChange = useCallback((next: MapBounds) => {
     if (debounceRef.current !== null) {
@@ -542,7 +553,7 @@ export function PublicMapApp() {
       </div>
       <div ref={scrollRegion} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [&>*]:shrink-0">
         {selectedHazard && (
-          <HazardDetail hazard={selectedHazard} onClose={() => setSelectedId(null)} />
+          <HazardDetail key={selectedHazard.id} hazard={selectedHazard} onClose={() => setSelectedId(null)} />
         )}
         <div className="space-y-4 border-b border-border p-4 lg:p-5">
           <CitySelect city={city} onChange={handleCityChange} />
@@ -598,6 +609,7 @@ export function PublicMapApp() {
             {hazardsLoading || hazardsError ? currentCityName :
               `${hazards.length}${nextCursor ? "+" : ""} ${hazards.length === 1 && !nextCursor ? "hazard" : "hazards"} in view`}
           </p>
+          <button className="min-h-10 text-primary hover:underline" onClick={()=>{setHazardsLoading(true);searchHere(n=>n+1);}} disabled={hazardsLoading||!bbox}>Search this area</button>
           {hasFilters && (
             <button type="button" className="min-h-10 cursor-pointer text-primary hover:underline" onClick={resetFilters}>
               Clear filters
@@ -646,12 +658,12 @@ export function PublicMapApp() {
 
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background">
-      <Navigation
+      {!expanded&&<Navigation
         identity={identity}
         onLogout={logout}
         reportState={canShowReportCta ? reporting : undefined}
         selectedCity={city}
-      />
+      />}
       {logoutError && <Alert variant="error" title="Sign-out failed">{logoutError}</Alert>}
       <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <h1 className="sr-only lg:hidden">Public hazard map</h1>
@@ -671,7 +683,7 @@ export function PublicMapApp() {
             {panel}
           </dialog>
         ) : (
-          <div className="hidden w-[368px] xl:w-[400px] shrink-0 border-r border-border lg:block 2xl:w-[432px]">{panel}</div>
+          <div hidden={expanded} className="hidden w-[368px] xl:w-[400px] shrink-0 border-r border-border lg:block 2xl:w-[432px]">{panel}</div>
         )}
 
         <section aria-label="Civic hazard map" className="relative isolate min-h-0 min-w-0 flex-1 bg-map-bg">
@@ -685,7 +697,7 @@ export function PublicMapApp() {
             onSelect={(id) => {
               setSelectedId(id);
               scrollRegion.current?.scrollTo(0, 0);
-              openMobilePanel();
+              setExpanded(false);openMobilePanel();
             }}
             onBoundsChange={handleBoundsChange}
           />
@@ -702,9 +714,25 @@ export function PublicMapApp() {
                 </span>
               ))}
               <p className="max-w-44 text-muted-foreground">Numbers count loaded hazards only. Select to zoom or cycle through pins.</p>
+              <form className="grid min-w-0 gap-2 border-t pt-2" onSubmit={e=>{
+                e.preventDefault();
+                const parts=String(new FormData(e.currentTarget).get("point")).split(",").map(s=>s.trim());
+                const [lat,lng]=parts.map(Number);
+                if(parts.length!==2 || !parts.every(Boolean)||!activeArea||!isPointInBounds(lat,lng,activeArea.bounds))
+                  return setPlaceError("Enter latitude, longitude within this city view.");
+                cancelLocation();setPlaceError("");setCenter({lat,lng});setZoom(16);setViewKey(k=>k+1);
+                e.currentTarget.closest("details")!.open=false;
+              }}>
+                <label className="grid gap-1">Find coordinates<input className="min-w-0 rounded border bg-surface p-2" name="point" autoComplete="off" placeholder="Latitude, longitude"/></label>
+                <Button size="sm" variant="outline">Go to pin</Button>
+                {placeError&&<span role="alert">{placeError}</span>}
+              </form>
             </div>
           </details>
           <div className="absolute right-3 top-[104px] grid gap-2">
+            <Button variant="outline" size="icon" className="size-10" aria-label={expanded?"Exit full screen":"Full screen map"} aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}>
+              {expanded?<Minimize aria-hidden/>:<Maximize aria-hidden/>}
+            </Button>
             <Button
               variant="outline"
               size="icon"
@@ -749,7 +777,7 @@ export function PublicMapApp() {
           )}
         </section>
 
-        <div className="flex shrink-0 gap-2 border-t border-border bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:hidden">
+        <div hidden={expanded} className="flex shrink-0 gap-2 border-t border-border bg-surface px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 lg:hidden">
           <Button
             ref={drawerButton}
             variant="outline"

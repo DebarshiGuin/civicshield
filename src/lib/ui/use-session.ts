@@ -60,6 +60,7 @@ export function useSession() {
       setLogoutError(`${res.error.code}: ${res.error.message}`);
       return false;
     }
+    try { sessionStorage.removeItem("civicshield:selected-city"); sessionStorage.removeItem("civicshield.map.filters"); } catch { /* optional settings */ }
     notifySessionChange();
     window.location.replace("/login");
     return true;

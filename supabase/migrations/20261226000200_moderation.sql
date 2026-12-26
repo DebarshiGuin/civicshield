@@ -9,9 +9,13 @@ join civic_private.wards w using(city,ward)
 join public.departments d on d.id=r.department_id and d.active and not d.legacy
 join (values ('damaged_road','pothole'),
              ('footpath','pothole'),
-             ('signal','pothole'),
+             ('road_sign','pothole'),
+             ('obstruction','pothole'),
+             ('facility','pothole'),
+             ('garbage','manhole'),
+             ('signal','wiring'),
              ('waterlogging','drain'),
-             ('sewage','drain'),
+             ('sewage','manhole'),
              ('pole','wiring'),
              ('streetlight','wiring')) v(kind,source)
   on v.source=r.category::text
@@ -45,7 +49,7 @@ begin
  end if;
  select * into p from civic_private.preferences where actor=a.id;
  return jsonb_build_object('name',a.name,'email',mail,'role',a.role,
-    'city',coalesce(p.city,'durgapur'),'appearance',coalesce(p.appearance,'system'));
+    'configured',p.actor is not null,'city',coalesce(p.city,'durgapur'),'appearance',coalesce(p.appearance,'system'));
 end $$;
 
 -- Private recipes are bound to immutable evidence. Only a flattened derivative

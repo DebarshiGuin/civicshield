@@ -26,6 +26,11 @@ export async function sanitizeImage(bytes: Uint8Array, mime: string) {
   try {
     const input = sharp(bytes, {limitInputPixels: 24000000, failOn:"warning"});
     const info = await input.metadata();
+    if (info.format==="png") {
+      const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      for(let i=8;i+12<=bytes.length;i+=view.getUint32(i)+12)
+        if(view.getUint32(i+4)===0x6163544c)return null;
+    }
     if ("image/" + info.format !== mime || (info.pages ?? 1) > 1) return null;
     const result=await input.autoOrient().resize({width:2400,height:2400,fit:"inside",withoutEnlargement:true}).toBuffer();
     return result.length<=MAX_IMAGE_BYTES ? result : null;

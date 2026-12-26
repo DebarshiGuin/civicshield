@@ -50,6 +50,11 @@ function MapController({
   onBoundsChange: (bounds: MapBounds) => void;
 }) {
   const map = useMap();
+  useEffect(()=>{
+    const resize=new ResizeObserver(()=>map.invalidateSize({pan:false}));
+    resize.observe(map.getContainer());
+    return ()=>resize.disconnect();
+  },[map]);
   const initialized = useRef(false);
   const lastViewKey = useRef(viewKey);
 
@@ -103,7 +108,7 @@ export default function PublicMap({
       <ZoomControl position="topright" />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         maxZoom={18}
       />
       <MapController

@@ -9,7 +9,8 @@ import {
   type Ticket,
   type TicketDetail,
 } from "@/lib/contracts";
-import { Review } from "@/lib/contracts";
+import { PhotoReview } from "./photo-review";
+import { Review, type Redactions, type PublicHazard } from "@/lib/contracts";
 import { CATEGORY_LABELS, cityLabel } from "@/lib/ui/format";
 import { postJson } from "@/lib/ui/api";
 import { useRequestId } from "@/lib/ui/request-id";
@@ -21,7 +22,7 @@ import {
 } from "@/components/shared/status";
 import { MediaPreviewButton } from "@/components/shared/ticket-timeline";
 import { Button } from "@/components/ui/button";
-import { Label, Textarea } from "@/components/ui/form-controls";
+import { Label, Textarea, Select } from "@/components/ui/form-controls";
 
 export function ReportReviewItem({
   report,
@@ -32,6 +33,12 @@ export function ReportReviewItem({
 }) {
   const { getRequestId, reset } = useRequestId();
   const [reason, setReason] = useState("");
+  const [category,setCategory]=useState(report.category);
+  const [correctionReason,setCorrectionReason]=useState("");
+  const [summary,setSummary]=useState("");
+  const [precision,setPrecision]=useState<"generalised"|"exact"|"withheld">("generalised");
+  const [photo,setPhoto]=useState<Redactions|null>(null);
+  const [confirmed,confirm]=useState(false);
   const [publishPublic, setPublishPublic] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(
@@ -41,12 +48,14 @@ export function ReportReviewItem({
   async function submitDecision(decision: "approve" | "reject") {
     setError(null);
     const shouldPublish = decision === "approve" ? publishPublic : false;
-    const signature = `report-review:${report.id}:${decision}:${shouldPublish}:${reason.trim()}`;
+    const correction=category!==report.category && decision==="approve" ? {category,reason:correctionReason}:undefined;
+    const publication=shouldPublish ? {precision,summary,photo}:undefined;
+    const signature = JSON.stringify({correction,publication})+ `report-review:${report.id}:${decision}:${shouldPublish}:${reason.trim()}`;
     const parsed = Review.safeParse({
       request_id: getRequestId(signature),
       decision,
       reason: reason.trim(),
-      publish_public: shouldPublish,
+      publish_public: shouldPublish, correction, publication,
     });
     if (!parsed.success) {
       setError({
@@ -73,7 +82,7 @@ export function ReportReviewItem({
     onReviewed(
       res.data.ticket
         ? `Report approved and ticket ${res.data.ticket.id.slice(0, 8)} created${
-            shouldPublish ? " (published to public map)." : " (kept private)."
+            shouldPublish ? " (published)." : " (kept private)."
           }`
         : `Report ${res.data.report.status}. No ticket created.`
     );
@@ -114,6 +123,15 @@ export function ReportReviewItem({
           {error && (
             <ApiErrorBanner error={error} context="Report review failed" />
           )}
+          <label className="grid gap-2 text-sm font-medium">Category for routing
+            <Select value={category} disabled={submitting} onChange={e=>setCategory(e.target.value as PublicHazard["category"])}>
+              {Object.entries(CATEGORY_LABELS).filter(([key])=>key!=="other"||key===report.category).map(([key,label])=>
+                <option value={key} key={key}>{label}</option>)}
+            </Select>
+          </label>
+          {category!==report.category&&<label className="grid gap-2 text-sm">Why change the category?
+            <Textarea required maxLength={1000} value={correctionReason} onChange={e=>setCorrectionReason(e.target.value)}/>
+          </label>}
           <div className="space-y-1">
             <Label htmlFor={`review-reason-${report.id}`}>
               Review reason (required)
@@ -141,15 +159,36 @@ export function ReportReviewItem({
                 Publish to public map on approval
               </span>
               <span className="block text-muted-foreground">
-                Shows the city, category, status, time and approximate location only.
+                Review every public field first. Choose withheld for a shareable case without a marker.
               </span>
             </span>
           </label>
 
+          {publishPublic&&<fieldset className="space-y-3 border-l-2 border-primary pl-3 text-sm" disabled={submitting}>
+            <label className="grid gap-1">Public summary
+              <Textarea maxLength={1000} value={summary} onChange={e=>setSummary(e.target.value)} placeholder="Describe the hazard without identifying anyone."/>
+            </label>
+            <label className="grid gap-1">Public location
+              <Select value={precision} onChange={e=>setPrecision(e.target.value as typeof precision)}>
+                <option value="generalised">Approximate area</option><option value="exact">Exact pin and ward</option>
+                <option value="withheld">Withheld · no map pin</option>
+              </Select>
+            </label>
+            <div className="space-y-1 bg-surface-muted p-3 [overflow-wrap:anywhere]">
+              <strong>Public preview</strong>
+              <p>{CATEGORY_LABELS[category]} · {cityLabel(report.city)}</p>
+              <p>{precision==="withheld"?"Location withheld":precision==="exact"?
+                [report.latitude,report.longitude].join(", ")+" · ward "+report.ward:
+                "Approximate · "+[report.latitude,report.longitude].map(v=>Math.round(v*200)/200).join(", ")}</p>
+              <p>{summary.trim()}</p>
+              <p className="text-xs text-muted-foreground">Reference, status, dates and assigned department update after routing. Downloaded copies cannot be recalled.</p>
+            </div>
+            {report.photo_id && <PhotoReview id={report.photo_id} masks={photo} change={setPhoto} confirmed={confirmed} confirm={confirm}/>}
+          </fieldset>}
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={submitting}
+              disabled={submitting || (publishPublic && !!photo && !confirmed)}
               onClick={() => submitDecision("approve")}
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -173,16 +212,18 @@ export function ReportReviewItem({
 
 export function ProofReviewForm({
   ticketId,
-  canReview,
+  canReview, published,
   proof,
   onReviewed,
 }: {
   ticketId: string;
-  canReview: boolean;
+  canReview: boolean; published:boolean;
   proof: TicketDetail["proofs"][number];
   onReviewed: (message: string) => void;
 }) {
   const { getRequestId, reset } = useRequestId();
+  const [photo,setPhoto]=useState<Redactions|null>(null);
+  const [confirmed,confirm]=useState(false);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(
@@ -191,10 +232,10 @@ export function ProofReviewForm({
 
   async function submitDecision(decision: "approve" | "reject") {
     setError(null);
-    const sig = `proof-review:${ticketId}:${proof.id}:${decision}:${reason.trim()}`;
+    const sig = JSON.stringify(photo)+ `proof-review:${ticketId}:${proof.id}:${decision}:${reason.trim()}`;
     const parsed = ProofReview.safeParse({
       request_id: getRequestId(sig),
-      proof_id: proof.id,
+      proof_id: proof.id, repair_photo:decision==="approve" && published ? photo??undefined : undefined,
       decision,
       reason: reason.trim(),
     });
@@ -253,6 +294,7 @@ export function ProofReviewForm({
           {error && (
             <ApiErrorBanner error={error} context="Proof review failed" />
           )}
+          {published&&<PhotoReview id={proof.media_id} masks={photo} change={setPhoto} confirm={confirm} confirmed={confirmed}/>}
           <Label htmlFor={`proof-reason-${proof.id}`}>
             Independent proof review reason (required)
           </Label>
@@ -266,7 +308,7 @@ export function ProofReviewForm({
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={submitting}
+              disabled={submitting || (!!photo && !confirmed)}
               onClick={() => submitDecision("approve")}
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, Upload, X } from "lucide-react";
-import { formatBytes } from "@/lib/ui/format";
+
 import { prepareImage } from "@/lib/ui/prepare-image";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 export function PhotoInput({
   id,
   label,
-  helperText = "JPEG, PNG, or WebP · Up to 25 MiB, resized to 3 MiB for upload · Synthetic or non-personal photos only.",
+  helperText = "Take a clear photo or choose one from your gallery. Avoid faces and licence plates.",
   file,
   onChange,
   onProcessing,
@@ -26,6 +26,7 @@ export function PhotoInput({
   error?: string | null;
   disabled?: boolean;
 }) {
+  const large=useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -108,12 +109,12 @@ export function PhotoInput({
             </div>
             <div className="min-w-0 flex-auto basis-44 space-y-2">
               <div className="text-sm">
-                <p className="truncate font-medium text-foreground">
-                  {file.name}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {file.type} · {formatBytes(file.size)}
-                </p>
+                <Button type="button" variant="ghost" onClick={()=>large.current?.showModal()}>Enlarge photo</Button>
+                <dialog aria-label="Inspect selected photo" className="m-auto max-w-[95vw] rounded-lg bg-surface p-3 backdrop:bg-black/60" ref={large}>
+                  <Button type="button" onClick={()=>large.current?.close()}>Close photo</Button>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={previewUrl} className="mt-2 max-h-[78dvh] max-w-full object-contain" alt="Evidence at full size"/>
+                </dialog>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button

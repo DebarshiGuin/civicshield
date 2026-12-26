@@ -1,6 +1,6 @@
 "use client";
 
-import { Select } from "@/components/ui/form-controls";
+import { Input, Select } from "@/components/ui/form-controls";
 import { QueueHeader, QueueSearch } from "./queue";
 import React from "react";
 import Link from "next/link";
@@ -10,7 +10,7 @@ import {
   Plus,
   Ticket as TicketIcon,
 } from "lucide-react";
-import { CATEGORY_LABELS, cityLabel } from "@/lib/ui/format";
+import { STATUS_LABELS, CATEGORY_LABELS, cityLabel } from "@/lib/ui/format";
 import { Workspace } from "@/components/shared/shell";
 import { type WorkspaceProps, useQueue } from "@/lib/ui/use-workspace";
 import {
@@ -34,33 +34,22 @@ import {
 } from "@/components/ui/card";
 
 function CitizenDashboardContent(props: WorkspaceProps) {
-  const queue = useQueue(props);
+  const [search, setSearch] = React.useState("");
+  const [order, setOrder] = React.useState("latest");
+  const [category,setCategory]=React.useState("");
+  const [stage,setStage]=React.useState("");
+  const [day,setDay]=React.useState("");
+  const queue = useQueue(props,{q:search.trim(),sort:order,category,stage,day});
   const {
-    reports: loadedReports,
-    tickets: loadedTickets,
+    reports,
+    tickets,
     catalog,
     loading,
     error,
     reload,
   } = queue;
 
-  const [search, setSearch] = React.useState("");
-  const [order, setOrder] = React.useState("latest");
-  const query = search.trim().toLowerCase();
-  const matches = (...fields: (string | undefined | null)[]) =>
-    fields.join(" ").toLowerCase().includes(query);
-  const reports = loadedReports.filter(r => matches(
-    r.id, CATEGORY_LABELS[r.category], cityLabel(r.city), r.ward, r.status, r.description
-  ));
-  const tickets = loadedTickets.filter(t => matches(
-    t.id, t.category && CATEGORY_LABELS[t.category], t.city && cityLabel(t.city),
-    t.ward, t.status.replaceAll("_", " ")
-  ));
-  if (order === "oldest") {
-    reports.reverse();
-    tickets.reverse();
-  }
-
+  const query=search.trim()||day||category||stage;
   const deptName = (deptId: string | null) => {
     if (!deptId) return "Unassigned";
     return (
@@ -85,13 +74,26 @@ function CitizenDashboardContent(props: WorkspaceProps) {
         </Link>
       </QueueHeader>
 
-      <QueueSearch label="Search loaded reports and tickets" placeholder="Search by reference, category, city or status"
+      <QueueSearch label="Search reports and tickets" placeholder="Search by reference, category, city or status"
         value={search} onChange={setSearch}>
-        <Select aria-label="Order loaded records" value={order} onChange={event => setOrder(event.target.value)}>
+        <Select aria-label="Order records" value={order} onChange={event => setOrder(event.target.value)}>
           <option value="latest">Newest first</option>
+          <option value="updated">Latest activity</option>
+          <option value="status">By status</option>
           <option value="oldest">Oldest first</option>
         </Select>
       </QueueSearch>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {Object.entries(CATEGORY_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+        </Select>
+        <Select aria-label="Filter status" value={stage} onChange={e=>setStage(e.target.value)}>
+          <option value="">All statuses</option>
+          {Object.entries({pending:"Pending",rejected:"Rejected",approved:"Approved",...STATUS_LABELS}).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+        </Select>
+        <label className="flex min-w-0 items-center gap-2 text-sm">Submitted<Input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label>
+      </div>
 
       {error && (
         <ApiErrorBanner
@@ -124,7 +126,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             <CardContent>
               {reports.length === 0 ? (
                 <EmptyState
-                  title={query ? "No matching loaded reports" : "No reports yet"}
+                  title={query ? "No matching reports" : "No reports yet"}
                   description={query ? "Try another search or clear the field." : "Submit a hazard report with a photo and location to begin tracking."}
                 />
               ) : (
@@ -157,6 +159,10 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                         </span>
                         <TimestampText value={report.created_at} />
                       </div>
+                      <div className="flex flex-wrap gap-4 text-sm text-primary">
+                        {report.ticket_id && <Link className="underline" href={"/citizen/tickets/"+report.ticket_id}>Track ticket {report.ticket_id.slice(0,8)}</Link>}
+                        {report.public_id && <Link className="underline" href={"/hazards/"+report.public_id}>Public record</Link>}
+                      </div>
                       {report.review_reason && (
                         <p className="mt-1 border-l-2 border-border-strong pl-3 text-xs leading-5 text-muted-foreground">
                           <span className="font-medium text-foreground">
@@ -188,7 +194,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             <CardContent>
               {tickets.length === 0 ? (
                 <EmptyState
-                  title={query ? "No matching loaded tickets" : "No tickets yet"}
+                  title={query ? "No matching tickets" : "No tickets yet"}
                   description={query ? "Try a different search or clear the field." : "Approved reports create tracked tickets here."}
                 />
               ) : (

@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { rpc } from "@/lib/server/db";
+import { Profile } from "@/lib/contracts";
 import { actor, authClient, cookieOptions } from "@/lib/server/session";
-import { matchesRole, safeNext } from "@/lib/contracts/destination";
+import { loginDestination, safeNext } from "@/lib/contracts/destination";
 import { config } from "@/lib/server/config";
 import { fail, guard } from "@/lib/server/http";
 
@@ -28,8 +30,13 @@ export async function GET(request: Request) {
     const { error } = await client.auth.exchangeCodeForSession(code);
     if (error) return redirect("/login?error=oauth");
     const user = await actor(client);
-    const home = user.role === "citizen" ? "/" : "/authority/" + user.role;
-    return redirect(next !== "/" && matchesRole(user.role, next) ? next : home);
+    const preferences=Profile.safeParse(await rpc("civic_profile",{subject_id:user.id,changes:null}).catch(()=>null));
+    if(preferences.success && preferences.data.configured){
+      // One-use, non-sensitive display defaults. No profile or identity in this cookie.
+      jar.set("cs-display",preferences.data.appearance+"-"+preferences.data.city,
+        {...cookieOptions(),httpOnly:false,maxAge:60});
+    }
+    return redirect(loginDestination(user.role,next));
   });
   if (result.status >= 400) {
     const login = NextResponse.redirect(new URL("/login?error=oauth",request.url), {

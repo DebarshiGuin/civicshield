@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  CircleUserRound,
+  ChevronDown,
   ClipboardList,
   LayoutDashboard,
   LogOut,
@@ -153,30 +153,7 @@ export function Navigation({
     ));
 
   const account = identity ? (
-    <div className="flex min-w-0 items-center justify-between gap-3">
-      <span
-        className="flex min-w-0 items-center gap-2 text-sm font-medium"
-        title={identity.name}
-      >
-        <CircleUserRound
-          className="size-5 shrink-0 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <span className="max-w-32 truncate">
-          {identity.name || ROLE_LABELS[identity.role]}
-        </span>
-      </span>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={handleLogout}
-        disabled={loggingOut}
-        title={app.signOut}
-        aria-label={loggingOut ? "Signing out…" : app.signOut}
-      >
-        <LogOut className="size-4" aria-hidden="true" />
-      </Button>
-    </div>
+    <AccountMenu identity={identity} loggingOut={loggingOut} logout={handleLogout} dismiss={dismiss}/>
   ) : (
     !authority &&
     pathname !== "/login" && (
@@ -262,7 +239,7 @@ export function Navigation({
           {reporting}
           <ThemeSelector inline />
           <div className="mt-auto grid gap-4 border-t border-border pt-4">
-            {account}
+            {identity?<AccountMenu mobile identity={identity} loggingOut={loggingOut} logout={handleLogout} dismiss={dismiss}/>:account}
             <p className="text-xs text-muted-foreground">
               {app.disclaimerShort}
             </p>
@@ -271,4 +248,50 @@ export function Navigation({
       </dialog>
     </header>
   );
+}
+
+function AccountMenu({identity,loggingOut,logout,mobile=false,dismiss}:{
+  identity:Identity;loggingOut:boolean;logout:()=>void;mobile?:boolean;dismiss:()=>void;
+}){
+  const [expanded,setExpanded]=useState(false);
+  const container=useRef<HTMLDivElement>(null);
+  const trigger=useRef<HTMLButtonElement>(null);
+  const citizen=identity.role==="citizen";
+  const path=citizen?"/citizen/profile":"/authority/profile";
+  const style="flex items-center gap-2 rounded-md px-3 py-3 text-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring";
+  useEffect(()=>{
+    if(!expanded)return;
+    container.current?.querySelector("a")?.focus();
+    function close(e:PointerEvent){if(!container.current?.contains(e.target as Node))setExpanded(false);}
+    document.addEventListener("pointerdown",close);
+    return ()=>document.removeEventListener("pointerdown",close);
+  },[expanded]);
+  const avatar=<><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-selected-bg text-xs text-primary">{identity.name.slice(0,2).toUpperCase()}</span>
+    <span className="max-w-32 truncate">{identity.name}</span></>;
+  function finish(){setExpanded(false);dismiss();}
+  return <div ref={container} className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setExpanded(false);}}
+    onKeyDown={e=>{
+      if(!expanded)return;
+      if(e.key==="Escape"){setExpanded(false);trigger.current?.focus();}
+      if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)){
+        e.preventDefault();
+        const items=Array.from(container.current!.querySelectorAll<HTMLElement>("[role=menuitem]"));
+        const index=items.indexOf(e.target as HTMLElement);
+        items[e.key==="Home"?0:e.key==="End"?items.length-1:(index+(e.key==="ArrowUp"?-1:1)+items.length)%items.length]?.focus();
+      }
+    }}>
+    {mobile?<div className="flex items-center gap-2 px-3 py-2 text-sm font-semibold">{avatar}</div>:
+    <Button variant="ghost" ref={trigger} aria-haspopup="menu" aria-expanded={expanded}
+      aria-label={"Account, "+identity.name} onClick={()=>setExpanded(!expanded)}
+      onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();setExpanded(true);}}}>
+      {avatar}<ChevronDown className="size-4" aria-hidden/></Button>}
+    {(mobile||expanded)&&<div role={mobile?"group":"menu"} aria-label="Account options"
+      className={mobile?"grid":"absolute right-0 top-full mt-2 grid w-56 rounded-lg border border-border bg-surface p-1 shadow-lg"}>
+      <Link href={path} role={mobile?undefined:"menuitem"} onClick={finish} className={style}>My profile</Link>
+      {!mobile&&<Link href={ROLE_ROUTES[identity.role]} role="menuitem" onClick={finish} className={style}>{citizen?"My reports":ROLE_LABELS[identity.role]+" workspace"}</Link>}
+      <Link href={path+"#preferences"} role={mobile?undefined:"menuitem"} onClick={finish} className={style}>Preferences</Link>
+      <button type="button" disabled={loggingOut} role={mobile?undefined:"menuitem"} className={style+" border-t"} onClick={()=>{finish();logout();}}>
+        <LogOut className="size-4" aria-hidden/>{loggingOut?"Signing out…":"Sign out"}</button>
+    </div>}
+  </div>;
 }

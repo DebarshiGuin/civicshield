@@ -1,9 +1,9 @@
 "use client";
 
-import { matchesTicket, QueueHeader, QueueSearch, TicketQueue } from "./queue";
-import React, { useMemo, useState } from "react";
+import { QueueHeader, QueueSearch, TicketQueue } from "./queue";
+import React, { useState } from "react";
 import { AlertTriangle, MessageSquareWarning } from "lucide-react";
-import { isOverdue } from "@/lib/ui/format";
+
 import { AuthorityWorkspace } from "@/components/authority/authority-shell";
 import {
   type WorkspaceProps,
@@ -38,7 +38,13 @@ import {
 import { Select } from "@/components/ui/form-controls";
 
 function SupervisorContent(props: WorkspaceProps) {
-  const queue = useQueue(props);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [viewFilter, setViewFilter] = useState<
+    "all" | "escalated" | "reassignable" | "overdue"
+  >("all");
+
+  const queue = useQueue(props,{q:search.trim(),view:viewFilter});
   const {
     tickets,
     catalog,
@@ -47,29 +53,7 @@ function SupervisorContent(props: WorkspaceProps) {
     error,
     reload,
   } = queue;
-  const [choice, setChoice] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [viewFilter, setViewFilter] = useState<
-    "all" | "escalated" | "reassignable" | "overdue"
-  >("all");
-
-  const query = search.trim().toLowerCase();
-  const filtered = useMemo(
-    () =>
-      tickets
-        .filter((t) =>
-          viewFilter === "escalated"
-            ? t.escalated
-            : viewFilter === "reassignable"
-              ? canReassign(t)
-              : viewFilter === "overdue"
-                ? isOverdue(t.resolve_due_at, t.closed_at)
-                : true
-        )
-        .filter((t) => !query || matchesTicket(t, query)),
-    [tickets, viewFilter, query]
-  );
-
+  const filtered=tickets;
   const selected = filtered.find((t) => t.id === choice) ?? filtered[0];
   const selectedId = selected?.id ?? null;
   const {

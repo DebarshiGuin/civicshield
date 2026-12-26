@@ -1,9 +1,9 @@
 "use client";
 
-import { matchesTicket, QueueHeader, QueueSearch, TicketQueue } from "./queue";
-import React, { useMemo, useState } from "react";
+import { QueueHeader, QueueSearch, TicketQueue } from "./queue";
+import React, { useState } from "react";
 import { Wrench } from "lucide-react";
-import type { Ticket, TicketStatus } from "@/lib/contracts";
+import type { TicketStatus } from "@/lib/contracts";
 import { STATUS_LABELS } from "@/lib/ui/format";
 import { AuthorityWorkspace } from "@/components/authority/authority-shell";
 import {
@@ -25,13 +25,12 @@ import {
 } from "@/components/ui/card";
 import { Select } from "@/components/ui/form-controls";
 
-function nextDeadline(ticket: Ticket) {
-  const due = ticket.status === "assigned" ? ticket.ack_due_at : ticket.resolve_due_at;
-  return due ? Date.parse(due) : Infinity;
-}
-
 function StaffContent(props: WorkspaceProps) {
-  const queue = useQueue(props);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | TicketStatus>("");
+
+  const queue = useQueue(props,{q:search.trim(),status:statusFilter});
   const {
     tickets,
     revision,
@@ -39,22 +38,7 @@ function StaffContent(props: WorkspaceProps) {
     error,
     reload,
   } = queue;
-  const [choice, setChoice] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | TicketStatus>("");
-
-  const query = search.trim().toLowerCase();
-  const filtered = useMemo(
-    () =>
-      tickets
-        .filter((t) => !statusFilter || t.status === statusFilter)
-        .filter((t) => !query || matchesTicket(t, query))
-        .sort((a, b) => Number(Boolean(a.closed_at)) - Number(Boolean(b.closed_at))
-          || Number(b.escalated) - Number(a.escalated)
-          || nextDeadline(a) - nextDeadline(b)),
-    [tickets, statusFilter, query]
-  );
-
+  const filtered=tickets;
   const selected = filtered.find((t) => t.id === choice) ?? filtered[0];
   const selectedId = selected?.id ?? null;
   const {

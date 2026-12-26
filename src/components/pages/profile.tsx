@@ -1,0 +1,73 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Profile, ProfileInput } from "@/lib/contracts";
+import { safeApi } from "@/lib/ui/api";
+import { useSession } from "@/lib/ui/use-session";
+import { ROLE_LABELS } from "@/lib/ui/format";
+import { writePreferredCity } from "@/lib/ui/theme";
+import { useTheme } from "../shared/theme-provider";
+import { AppShell } from "../shared/shell";
+import { Input, Select } from "../ui/form-controls";
+import { Button } from "../ui/button";
+
+export default function ProfilePage(){
+  const {identity,logout,logoutError,error}=useSession();
+  const [user,setUser]=useState<Profile|null>(null);
+  const [message,setMessage]=useState("");
+  return <AppShell identity={user && identity?{...identity,name:user.name}:identity} onLogout={logout}>
+    <div className="mx-auto max-w-xl space-y-6">
+      <h1 className="text-2xl font-semibold tracking-tight">My profile</h1>
+      {identity && <Settings key={identity.id} saved={value=>{setUser(value);setMessage("Preferences saved.");}} />}
+      {message && <p role="status">{message}</p>}
+      {(error || logoutError) && <p role="alert">{error?.message ?? logoutError}</p>}
+    </div>
+  </AppShell>;
+}
+
+function Settings({saved}:{saved:(p:Profile)=>void}){
+  const [data,setData]=useState<Profile|null>(null);
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  const {setMode}=useTheme();
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    safeApi<Profile>("profile",{signal:ctrl.signal}).then(result=>{
+      if(!ctrl.signal.aborted){
+        if("error" in result) setError(result.error.message);
+        else setData(result.data);
+      }
+    }).catch(()=>{if(!ctrl.signal.aborted)setError("Refresh to load your profile.");});
+    return ()=>ctrl.abort();
+  },[]);
+  if(!data) return <p role="status">{error||"Loading profile…"}</p>;
+  return <form className="space-y-5 rounded-lg border bg-surface p-5 sm:p-6"
+    onSubmit={async event=>{
+      event.preventDefault();
+      if(busy) return;
+      const {name,city,appearance}=data;
+      const input=ProfileInput.safeParse({name,city,appearance});
+      if(!input.success) return setError("Use a display name of 2–60 characters without control characters or angle brackets.");
+      setBusy(true);
+      const result=await safeApi<Profile>("profile",{method:"PATCH",body:JSON.stringify(input.data)});
+      setBusy(false);
+      if("error" in result) return setError(result.error.message);
+      setError("");setData(result.data);setMode(appearance);writePreferredCity(city);saved(result.data);
+    }}>
+    <div className="flex items-center gap-4 border-b pb-5">
+      <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-full bg-selected-bg text-lg font-semibold text-primary">{data.name.slice(0,2).toUpperCase()}</span>
+      <div className="min-w-0 text-sm"><p className="font-semibold">{ROLE_LABELS[data.role]}</p>
+        <p className="break-all text-muted-foreground">Verified email · {data.email}</p></div>
+    </div>
+    <fieldset disabled={busy} className="grid min-w-0 gap-4 text-sm font-medium">
+      <label className="grid gap-2">Display name<Input value={data.name} readOnly={data.role!=="citizen"} maxLength={60} required onChange={e=>setData({...data,name:e.target.value})}/></label>
+      <label id="preferences" className="grid gap-2">Preferred city<Select value={data.city} onChange={e=>setData({...data,city:e.target.value as Profile["city"]})}>
+        <option value="durgapur">Durgapur</option><option value="bardhaman">Burdwan</option></Select></label>
+      <label className="grid gap-2">Sign-in appearance<Select value={data.appearance} onChange={e=>setData({...data,appearance:e.target.value as Profile["appearance"]})}>
+        <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></Select></label>
+      <p className="text-xs font-normal text-muted-foreground">Saved defaults follow you when signing in. You can still switch appearance on this device.</p>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      <Button type="submit" className="justify-self-start">{busy?"Saving…":"Save changes"}</Button>
+    </fieldset>
+  </form>;
+}

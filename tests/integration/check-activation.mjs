@@ -10,6 +10,9 @@ assert.ok(activation.includes(audit), "Keep the standalone deployment checks in 
 const checks = activation.slice(activation.indexOf("begin;") + 6, activation.lastIndexOf("commit;"));
 assert.doesNotMatch(checks, /\bcommit\b/i);
 
+// Replay the migration's route expansion on both disposable ward sets.
+const expansion=readFileSync("supabase/migrations/20261226000200_moderation.sql","utf8")
+  .match(/insert into public\.routing_rules[^;]+;/)[0];
 const seed = `
 do $$ begin
   if not exists (select from public.demo_identities where handle='citizen'
@@ -36,8 +39,17 @@ update civic_private.areas a set
 with dirs as (select id,row_number() over(order by id) as n from public.departments where active)
 insert into public.routing_rules(city,ward,category,department_id)
 select w.city,w.ward,c.category,d.id from civic_private.wards w
-cross join unnest(array['pothole','manhole','drain','wiring','damaged_road','footpath','signal','waterlogging','sewage','pole','streetlight']::public.category[]) with ordinality c(category,num)
-join dirs d on d.n=((c.num-1)%4)+1+case when w.city='durgapur' then 0 else 4 end;
+cross join unnest(array['pothole','manhole','drain','wiring']::public.category[]) with ordinality c(category,num)
+join dirs d on d.n=c.num+case when w.city='durgapur' then 0 else 4 end;
+${expansion}
+${expansion}
+do $$ begin
+ if (select count(*) from public.routing_rules where not legacy)<>1170
+   or exists(select from public.routing_rules a join public.routing_rules b using(city,ward)
+     where not a.legacy and not b.legacy and a.category in ('garbage','sewage')
+        and b.category='manhole' and a.department_id<>b.department_id)
+   then raise exception 'Unexpected expansion'; end if;
+end $$;
 `;
 
 function exercise(body, error) {

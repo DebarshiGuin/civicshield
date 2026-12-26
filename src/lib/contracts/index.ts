@@ -45,7 +45,7 @@ export const ProfileInput = z.strictObject({
   name:inputText.trim().min(2).max(60).regex(/^[^<>\p{Cc}\p{Cf}]+$/u),
   city:City, appearance:z.enum(["system","light","dark"]),
 });
-export const Profile = ProfileInput.extend({email:z.email(),role:Role});
+export const Profile = ProfileInput.extend({configured:z.boolean().optional(),email:z.email(),role:Role});
 export type Profile = z.infer<typeof Profile>;
 export const Mask = z.strictObject({
   x:z.int().min(0), y:z.int().min(0), width:z.int().positive(), height:z.int().positive(),

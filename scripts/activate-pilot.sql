@@ -168,9 +168,9 @@ begin
       raise exception 'Review % ward count, provenance or geographic coverage',sample.city;
     end if;
     -- Verify every expected key, not just the total. "other" is routed manually.
-    if (select count(*) from public.routing_rules where city=sample.city and not legacy) < 11*sample.wards
+    if (select count(*) from public.routing_rules where city=sample.city and not legacy) < 15*sample.wards
        or exists (select from civic_private.wards w
-        cross join unnest(array['pothole','manhole','drain','wiring','damaged_road','footpath','signal','waterlogging','sewage','pole','streetlight']::public.category[]) c(kind)
+        cross join unnest(array['pothole','manhole','drain','wiring','damaged_road','footpath','signal','road_sign','obstruction','facility','garbage','waterlogging','sewage','pole','streetlight']::public.category[]) c(kind)
         where w.city=sample.city and not exists (
           select from public.routing_rules r join public.departments d on r.department_id=d.id
           where r.city=w.city and r.ward=w.ward and r.category=c.kind

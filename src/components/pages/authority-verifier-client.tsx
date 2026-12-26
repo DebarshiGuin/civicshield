@@ -1,10 +1,10 @@
 "use client";
 
-import { matchesTicket, QueueHeader, QueueSearch, TicketQueue } from "./queue";
-import React, { useMemo, useState } from "react";
+import { QueueHeader, QueueSearch, TicketQueue } from "./queue";
+import React, { useState } from "react";
 import { ClipboardCheck, ShieldCheck } from "lucide-react";
 import { transitions } from "@/lib/contracts/permissions";
-import { cityLabel } from "@/lib/ui/format";
+
 import { AuthorityWorkspace } from "@/components/authority/authority-shell";
 import {
   type WorkspaceProps,
@@ -36,9 +36,14 @@ import {
 import { Select } from "@/components/ui/form-controls";
 
 function VerifierContent(props: WorkspaceProps) {
-  const queue = useQueue(props);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [ticketFilter, setTicketFilter] = useState<
+    "all" | "proof_pending" | "reopen_pending" | "closed"
+  >("all");
+
+  const queue = useQueue(props,{q:search.trim(),reviewState:ticketFilter});
   const {
-    reopens,
     reports,
     tickets,
     revision,
@@ -46,42 +51,8 @@ function VerifierContent(props: WorkspaceProps) {
     error,
     reload,
   } = queue;
-  const [choice, setChoice] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [ticketFilter, setTicketFilter] = useState<
-    "all" | "proof_pending" | "reopen_pending" | "closed"
-  >("all");
-
-  const query = search.trim().toLowerCase();
-
-  const pendingReports = useMemo(
-    () =>
-      reports
-        .filter((r) => r.status === "pending")
-        .filter(
-          (r) =>
-            !query ||
-            r.id.toLowerCase().includes(query) ||
-            r.description.toLowerCase().includes(query) ||
-            r.city.toLowerCase().includes(query) ||
-            cityLabel(r.city).toLowerCase().includes(query) ||
-            r.category.toLowerCase().includes(query)
-        ),
-    [reports, query]
-  );
-
-  const reviewableTickets = useMemo(
-    () =>
-      tickets
-        .filter((t) =>
-          ticketFilter === "all"
-            ? t.status === "proof_pending" || t.status === "closed"
-            : ticketFilter === "reopen_pending" ? reopens.some(r=>r.id === t.id) : t.status === ticketFilter
-        )
-        .filter((t) => !query || matchesTicket(t, query)),
-    [tickets, reopens, ticketFilter, query]
-  );
-
+  const pendingReports=reports.filter(r=>r.status==="pending");
+  const reviewableTickets=tickets.filter(t=>t.status==="proof_pending"||t.status==="closed");
   const selectedTicketId =
     reviewableTickets.find((t) => t.id === choice)?.id ?? null;
   const {
@@ -233,7 +204,7 @@ function VerifierContent(props: WorkspaceProps) {
                           </p>
                         ) : (
                           detail.proofs.map((p) => (
-                            <ProofReviewForm
+                            <ProofReviewForm published={!!reviewableTickets.find(t=>t.id===detail.ticket.id)?.publication_reviewed}
                               key={p.id}
                               ticketId={detail.ticket.id}
                               canReview={
