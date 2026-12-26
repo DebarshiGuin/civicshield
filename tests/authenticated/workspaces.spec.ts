@@ -431,7 +431,9 @@ test("authority verifier queue loads with a real session and the drawer supports
 test("guest city survives the Google handoff and the protected report respects disabled coverage", async ({page}) => {
   await page.goto("/");
   await page.getByLabel("City",{exact:true}).selectOption("bardhaman");
-  const link = page.locator("header").getByRole("link",{name:"Report a hazard"});
+  const link = page.getByRole("link", { name: "Report a hazard", exact: true });
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute("href", "/login?next=%2Fcitizen%2Freport");
   await link.click();
   await expect(page.getByRole("link",{name:"Continue with Google"})).toHaveAttribute("href","/api/auth/google?next=%2Fcitizen%2Freport");
   // The provider exchange itself requires a live Google rehearsal.
