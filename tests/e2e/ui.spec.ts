@@ -137,6 +137,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     const results = page.getByRole("list", { name: "Visible hazards" });
     await expect(results).toBeVisible();
     await expect(markers.first()).toBeVisible();
+    await expect(page.locator(".hazard-symbol").first()).toHaveAccessibleName(/.+/);
     for (const area of areas) area.reporting_enabled = false;
     const refresh = page.getByRole("button", { name: "Refresh hazards" });
     await refresh.click();

@@ -266,7 +266,7 @@ function AccountMenu({identity,loggingOut,logout,mobile=false,dismiss}:{
     document.addEventListener("pointerdown",close);
     return ()=>document.removeEventListener("pointerdown",close);
   },[expanded]);
-  const avatar=<><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-selected-bg text-xs text-primary">{identity.name.slice(0,2).toUpperCase()}</span>
+  const avatar=<><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-selected-bg text-xs text-primary before:content-[attr(data-initials)]" data-initials={Array.from(identity.name).slice(0,2).join("").toUpperCase()}/>
     <span className="max-w-24 truncate xl:max-w-40">{identity.name}</span></>;
   function finish(){setExpanded(false);dismiss();}
   return <div ref={container} className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setExpanded(false);}}

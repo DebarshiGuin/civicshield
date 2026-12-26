@@ -205,7 +205,8 @@ function Markers({hazards, selectedId, onSelect, ringColor}:
               click: () => activate(),
             }}
           >
-            <Tooltip permanent direction="center" className="hazard-symbol">
+            <Tooltip permanent direction="center" className="hazard-symbol"
+              eventHandlers={{add: e => e.target.getElement()?.setAttribute("aria-label",label)}}>
               {clustered ? group.length : <HazardIcon category={hazard.category} />}
             </Tooltip>
           </CircleMarker>
