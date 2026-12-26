@@ -71,7 +71,7 @@ function AdminContent(props: WorkspaceProps) {
   );
   const [ruleWard, setRuleWard] = useState("");
   const [ruleCategory, setRuleCategory] = useState<
-    "pothole" | "manhole" | "drain" | "wiring" | "other"
+    keyof typeof CATEGORY_LABELS
   >("pothole");
   const [chosenDept, setRuleDeptId] = useState("");
   const activeDepartments = catalog?.departments.filter((d) => d.active) ?? [];
@@ -595,12 +595,7 @@ function AdminContent(props: WorkspaceProps) {
                       value={ruleCategory}
                       onChange={(e) =>
                         setRuleCategory(
-                          e.target.value as
-                            | "pothole"
-                            | "manhole"
-                            | "drain"
-                            | "wiring"
-                            | "other"
+                          e.target.value as keyof typeof CATEGORY_LABELS
                         )
                       }
                     >

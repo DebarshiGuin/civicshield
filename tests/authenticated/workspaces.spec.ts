@@ -479,7 +479,7 @@ test("large phone JPEG rotates and fits, bad photos clear previous evidence",asy
   const preview=page.getByAltText("Selected photo preview");
   await expect(preview).toHaveJSProperty("naturalHeight",1800);
   await expect(preview).toHaveJSProperty("naturalWidth",1200);
-  expect(await preview.evaluate(async el=>(await fetch((el as HTMLImageElement).src)).blob().then(blob=>blob.size))).toBeLessThan(3145728);
+  expect(await preview.evaluate(async el=>(await fetch((el as HTMLImageElement).src)).blob().then(blob=>blob.size))).toBeLessThan(2097152);
   await input.setInputFiles({buffer:buffer.subarray(0,100),mimeType:"image/jpeg",name:"bad.jpg"});
   await expect(page.getByText(/Cannot read this photo/)).toBeVisible();
   await expect(preview).toHaveCount(0);

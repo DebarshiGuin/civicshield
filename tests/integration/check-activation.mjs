@@ -36,8 +36,8 @@ update civic_private.areas a set
 with dirs as (select id,row_number() over(order by id) as n from public.departments where active)
 insert into public.routing_rules(city,ward,category,department_id)
 select w.city,w.ward,c.category,d.id from civic_private.wards w
-cross join unnest(array['pothole','manhole','drain','wiring']::public.category[]) with ordinality c(category,num)
-join dirs d on d.n=c.num+case when w.city='durgapur' then 0 else 4 end;
+cross join unnest(array['pothole','manhole','drain','wiring','damaged_road','footpath','signal','waterlogging','sewage','pole','streetlight']::public.category[]) with ordinality c(category,num)
+join dirs d on d.n=((c.num-1)%4)+1+case when w.city='durgapur' then 0 else 4 end;
 `;
 
 function exercise(body, error) {

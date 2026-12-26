@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const { error } = await client.auth.exchangeCodeForSession(code);
     if (error) return redirect("/login?error=oauth");
     const user = await actor(client);
-    const home = user.role === "citizen" ? "/citizen" : "/authority/" + user.role;
+    const home = user.role === "citizen" ? "/" : "/authority/" + user.role;
     return redirect(next !== "/" && matchesRole(user.role, next) ? next : home);
   });
   if (result.status >= 400) {

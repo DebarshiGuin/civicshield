@@ -1,4 +1,4 @@
-const destinations = new Set(["/", "/citizen", "/citizen/report", "/authority",
+const destinations = new Set(["/", "/citizen", "/citizen/report", "/citizen/profile", "/authority",
   "/authority/admin", "/authority/staff", "/authority/supervisor", "/authority/verifier"]);
 
 export function safeNext(value: string) {

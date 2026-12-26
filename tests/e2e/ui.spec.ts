@@ -98,7 +98,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     );
     await page.getByLabel("City", { exact: true }).selectOption("bardhaman");
     await burdwanReq;
-    await expect(list.getByText("Exposed wiring")).toBeVisible();
+    await expect(list.getByText("Exposed electrical wiring")).toBeVisible();
     await expect(list.getByText("Burdwan")).toBeVisible();
     await expect(page.getByText(/Bardhaman/i)).toHaveCount(0);
 
@@ -417,7 +417,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     await expect(drawer.getByRole("button", {name: "Collapse hazards panel"})).toBeFocused();
     await expect(drawer.getByRole("combobox", {name: "City", exact:true})).toHaveValue("bardhaman");
     await drawer.getByLabel("Category").selectOption("wiring");
-    await expect(drawer.getByRole("list", {name:"Visible hazards"}).getByText("Exposed wiring")).toBeVisible();
+    await expect(drawer.getByRole("list", {name:"Visible hazards"}).getByText("Exposed electrical wiring")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(panel).toBeFocused();
     await expect(city).toHaveValue("bardhaman");
@@ -535,7 +535,7 @@ test("unsafe login return paths never reach the OAuth URL", async ({
     await page.goto("/login?next=" + encodeURIComponent(value));
     await expect(
       page.getByRole("link", { name: "Continue with Google" })
-    ).toHaveAttribute("href", "/api/auth/google?next=%2Fcitizen");
+    ).toHaveAttribute("href", "/api/auth/google?next=%2F");
   }
 });
 

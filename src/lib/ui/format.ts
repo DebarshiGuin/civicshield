@@ -39,13 +39,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   admin: "Administrator",
 };
 
-export const CATEGORY_LABELS = {
-  pothole: "Pothole",
-  manhole: "Manhole",
-  drain: "Drain",
-  wiring: "Exposed wiring",
-  other: "Other hazard",
-} as const;
+export { CATEGORY_LABELS } from "@/lib/categories";
 
 export const STATUS_LABELS: Record<TicketStatus, string> = {
   unassigned: "Unassigned",

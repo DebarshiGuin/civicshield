@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   poweredByHeader: false,
+  images: {localPatterns: []}, // Never proxy revocable evidence through the optimizer.
   experimental: { cpus: 2 },
   async headers() {
     return [{

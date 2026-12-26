@@ -15,7 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 
 function LoginContent() {
   const searchParams = useSearchParams();
-  const nextPath = safeInternalPath(searchParams.get("next"), "/citizen");
+  const nextPath = safeInternalPath(searchParams.get("next"), "/");
   const oauthError = searchParams.get("error");
   const { identity, loading, error, logout, logoutError, refresh } =
     useSession();

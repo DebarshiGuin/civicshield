@@ -22,6 +22,7 @@ function still(bytes: Uint8Array, type: string) {
 }
 
 export async function prepareImage(file: File): Promise<File> {
+  if (/hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name)) throw new Error("Export this HEIC photo as JPEG or choose Most Compatible in camera settings.");
   if (!imageMimeTypes.some(type => type === file.type))
     throw new Error("Only JPEG, PNG, or WebP images are supported.");
   if (file.size > 25*1024*1024) throw new Error("Choose a photo up to 25 MiB for processing.");
@@ -30,9 +31,10 @@ export async function prepareImage(file: File): Promise<File> {
     if (!still(new Uint8Array(await file.arrayBuffer()), file.type)) throw new Error();
     bitmap = await createImageBitmap(file, {imageOrientation:"from-image"});
     const {width,height} = bitmap;
-    if (file.size <= MAX_IMAGE_BYTES && width*height <= 24000000) return file;
+    if (file.size <= 800*1024 && Math.max(width,height)<=2400) return file;
     const canvas = document.createElement("canvas");
-    for (const edge of [2400,1920,1440,1080]) {
+    let best:Blob|null=null;
+    for (const edge of new Set([2400,1920,1600].map(n=>Math.min(n,Math.max(width,height))))) {
       const scale = Math.min(1,edge/Math.max(width,height));
       canvas.width = Math.max(1,Math.round(width*scale));
       canvas.height = Math.max(1,Math.round(height*scale));
@@ -42,14 +44,20 @@ export async function prepareImage(file: File): Promise<File> {
       context.fillRect(0,0,canvas.width,canvas.height);
       context.imageSmoothingQuality = "high";
       context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      const blob = await new Promise<Blob|null>(resolve => canvas.toBlob(resolve,"image/jpeg",0.86));
-      if (blob && blob.size && blob.size < MAX_IMAGE_BYTES && blob.type === "image/jpeg")
-        return new File([blob],"evidence.jpg",{type:blob.type});
+      for (const quality of [0.88,0.79,0.72]) {
+        const encode = (type:string)=>new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,type,quality));
+        let blob = await encode("image/webp");
+        if(blob?.type!=="image/webp") blob = await encode("image/jpeg");
+        if(!blob?.size || blob.size>MAX_IMAGE_BYTES || !["image/jpeg","image/webp"].includes(blob.type)) continue;
+        if(!best) best=blob;
+        if(blob.size<=800*1024) return new File([blob],"evidence",{type:blob.type});
+      }
     }
+    if(best) return new File([best],"evidence",{type:best.type});
   } catch {
     throw new Error("Cannot read this photo. Choose a complete, single-frame JPEG, PNG or WebP.");
   } finally {
     bitmap?.close();
   }
-  throw new Error("Cannot reduce this image to 3 MiB. Choose a smaller photo.");
+  throw new Error("Cannot preserve enough detail. Crop to the hazard or choose a smaller photo.");
 }
