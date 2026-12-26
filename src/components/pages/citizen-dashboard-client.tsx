@@ -74,7 +74,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
         </Link>
       </QueueHeader>
 
-      <QueueSearch label="Search reports and tickets" placeholder="Search by reference, category, city or status"
+      <QueueSearch label="Search reports and tickets" placeholder="Reference or description"
         value={search} onChange={setSearch}>
         <Select aria-label="Order records" value={order} onChange={event => setOrder(event.target.value)}>
           <option value="latest">Newest first</option>
@@ -83,7 +83,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
           <option value="oldest">Oldest first</option>
         </Select>
       </QueueSearch>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_minmax(15rem,1fr)]">
         <Select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}>
           <option value="">All categories</option>
           {Object.entries(CATEGORY_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}
@@ -92,7 +92,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
           <option value="">All statuses</option>
           {Object.entries({pending:"Pending",rejected:"Rejected",approved:"Approved",...STATUS_LABELS}).map(([k,v])=><option key={k} value={k}>{v}</option>)}
         </Select>
-        <label className="flex min-w-0 items-center gap-2 text-sm">Submitted<Input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label>
+        <label className="flex min-w-0 items-center gap-2 text-sm whitespace-nowrap">Submitted<Input className="flex-1" type="date" value={day} onChange={e=>setDay(e.target.value)}/></label>
       </div>
 
       {error && (
