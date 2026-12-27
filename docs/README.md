@@ -1,6 +1,6 @@
 # CivicShield documentation
 
-These documents describe the v0.3.0 candidate, its implementation, operation and known limitations. The source, migrations and tests remain the authoritative implementation.
+These documents describe v0.3.1, its implementation, operation and known limitations. The source, migrations and tests remain the authoritative implementation.
 
 | Need | Document |
 | --- | --- |

@@ -50,3 +50,7 @@ The upgrade starts at the eighth version. The activation rehearsal also runs the
 The disposable CI stack lists the two pending versions from ledger eight, stops at nine and injects an error before version ten commits. It checks that the new tables, column and RPC rolled back before applying the original migration through the CLI. Keep this test on the loopback stack.
 
 The database job also runs EXPLAIN ANALYZE on the queue query with 1,000 temporary cases and measures warmed HTTP responses at concurrency four (areas and authenticated tickets) and two (masked WebP). Timings include client overhead. Small sample percentiles describe the CI run only. Do not load-test the hosted pilot. The backup replay covers selected rows and linked object bytes, not full Auth or project recovery.
+
+### Camera and account acceptance
+
+The authenticated browser suite checks the rear-camera hint, gallery fallback, cancellation, preview and removal. File injection exercises the preparation pipeline. It cannot verify a device camera. On a physical phone, repeat capture, cancellation, replacement and permission denial in the browser and installed app. Confirm that choosing a saved photo still works. Test with disposable accounts and non-personal images. Verify separate Profile and Preferences saves survive reload, including a system theme change.

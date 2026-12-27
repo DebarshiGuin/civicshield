@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.3.0 — Accounts, reporting and public cases (candidate)
+## 0.3.1 — Reporting and account usability
+
+- Restore the dark tile filter, remember zoom per city and retry missing tiles without resetting the map.
+- Separate Profile and Preferences, reserve account space while checking the session and improve keyboard navigation.
+- Require a category, tuck manual coordinates beneath the pin picker and offer camera or gallery for hazard and repair evidence.
+- Add a first-report shortcut and use day/month/year timestamps. No migration, dependency or infrastructure changes.
+
+## 0.3.0 — Accounts, reporting and public cases
 
 - Personal display names, preferred city and appearance with Google-only access.
 - Grouped categories, documented corrections and ward routing. Existing category IDs remain readable.

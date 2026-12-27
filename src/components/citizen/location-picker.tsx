@@ -160,7 +160,9 @@ export function LocationPicker({
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <details className="rounded-md border border-border">
+        <summary className="cursor-pointer px-3 py-3 text-sm font-medium">Advanced location · Enter coordinates</summary>
+        <div className="grid grid-cols-2 gap-3 px-3 pb-3">
         <div className="space-y-1">
           <Label htmlFor="loc-lat">Latitude</Label>
           <Input
@@ -189,9 +191,11 @@ export function LocationPicker({
             }
           />
         </div>
-        <div
+        </div>
+      </details>
+      <div
           id="loc-source" role="status"
-          className="col-span-2 flex items-center gap-1.5 text-xs text-muted-foreground"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground"
         >
           <MapPin
             className="h-3.5 w-3.5 shrink-0 text-primary"
@@ -200,7 +204,6 @@ export function LocationPicker({
           {value.source === "gps"
             ? `GPS (±${value.accuracy_m ?? "?"} m)`
             : position ? "Manual pin" : "No pin selected"}
-        </div>
       </div>
 
       {error && (

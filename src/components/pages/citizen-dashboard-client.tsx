@@ -65,13 +65,13 @@ function CitizenDashboardContent(props: WorkspaceProps) {
         description="Follow your reports from the first review to the completed repair."
         queue={queue}
       >
-        <Link
+        {(query || reports.length > 0 || error) && <Link
           href="/citizen/report"
           className={buttonVariants({ size: "sm", className: "lg:hidden" })}
         >
           <Plus className="size-4" aria-hidden="true" />
           Report a hazard
-        </Link>
+        </Link>}
       </QueueHeader>
 
       <QueueSearch label="Search reports and tickets" placeholder="Reference or description"
@@ -126,6 +126,9 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             <CardContent>
               {reports.length === 0 ? (
                 <EmptyState
+                  action={!query && <Link href="/citizen/report" className={buttonVariants()}>
+                    <Plus className="size-4" aria-hidden />Report a hazard
+                  </Link>}
                   title={query ? "No matching reports" : "No reports yet"}
                   description={query ? "Try another search or clear the field." : "Submit a hazard report with a photo and location to begin tracking."}
                 />
@@ -178,7 +181,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
             </CardContent>
           </Card>
 
-          <Card id="my-tickets" className="scroll-mt-20">
+          {(query || reports.length > 0 || tickets.length > 0) && <Card id="my-tickets" className="scroll-mt-20">
             <CardHeader>
               <div className="flex items-center gap-2">
                 <TicketIcon
@@ -242,7 +245,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                 </div>
               )}
             </CardContent>
-          </Card>
+          </Card>}
         </div>
       )}
     </div>

@@ -75,7 +75,7 @@ export function HazardList({
     <div role="status" className="my-auto px-5 py-8 text-center">
       <EmptyMap />
       <h2 className="text-base font-semibold tracking-tight text-heading">
-        {pausedReason ? "No public hazards shown" : messages.map.noHazards}
+        {pausedReason ? "No public hazards shown" : filtered ? "No published hazards match these filters" : messages.map.noHazards}
       </h2>
       <p className="mx-auto mt-1.5 max-w-64 text-sm leading-5 text-muted-foreground">
         {pausedReason ?? (filtered ? "Change your filters or move the map to search another area." : messages.map.noHazardsHint)}

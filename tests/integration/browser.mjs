@@ -115,11 +115,13 @@ try {
   await citizen.getByText(/Synthetic overdue example/).waitFor();
   await inspectDashboard(citizen, "citizen");
   await citizen.goto("/citizen/report");
-  await expect(citizen.locator(".leaflet-tile-pane")).toHaveCSS("filter", /saturate.*contrast.*brightness/);
+  await expect(citizen.locator(".leaflet-tile-pane")).toHaveCSS("filter", "invert(1) hue-rotate(180deg) brightness(1.12) contrast(0.88) saturate(0.44)");
   const description = "Synthetic v0.2 road report " + randomUUID().slice(0, 8);
   await citizen.getByLabel("Description", { exact: true }).fill(description);
   await citizen.getByLabel("Hazard photo (required)").setInputFiles(photo);
   await expect(citizen.getByRole("button",{name:"Submit report"})).toBeDisabled();
+  await citizen.locator("#report-category").selectOption("pothole");
+  await citizen.getByText(/Advanced location/).click();
   await citizen.locator("#loc-lat").fill("23.5211");
   await citizen.locator("#loc-lng").fill("87.3111");
   await fits(citizen);
@@ -162,6 +164,7 @@ try {
     assert.equal((await submit(roads, button(roads, label), path + "/work")).status, expected);
     await refreshed;
   }
+  await expect(roads.locator("input[capture=environment]")).toHaveCount(1);
   await roads.getByLabel("After-repair photo (required)").setInputFiles(photo);
   await roads.getByLabel("Repair description").fill("Synthetic road repair");
   assert.equal((await submit(roads, button(roads, "Upload & submit proof"), path + "/proof")).status, "proof_pending");

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, Upload, X } from "lucide-react";
+import { Camera, Image as ImageIcon, Upload, X } from "lucide-react";
 
 import { prepareImage } from "@/lib/ui/prepare-image";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export function PhotoInput({
   disabled?: boolean;
 }) {
   const large=useRef<HTMLDialogElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -42,7 +43,8 @@ export function PhotoInput({
   async function handleSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const input = e.currentTarget;
     const selected = input.files?.[0];
-    if (!selected) return;
+    if (!selected || processing || disabled) return;
+    const source = input === cameraRef.current ? cameraRef : inputRef;
     input.value = "";
     setPreviewUrl(null);
     onChange(null,null);
@@ -50,14 +52,14 @@ export function PhotoInput({
     onProcessing(true);
     try {
       const prepared = await prepareImage(selected);
-      if (inputRef.current !== input) return;
+      if (source.current !== input) return;
       setPreviewUrl(URL.createObjectURL(prepared));
       onChange(prepared,null);
     } catch (error) {
-      if (inputRef.current === input)
+      if (source.current === input)
         onChange(null,error instanceof Error ? error.message : "Cannot prepare this photo.");
     } finally {
-      if (inputRef.current === input) { setProcessing(false); onProcessing(false); }
+      if (source.current === input) { setProcessing(false); onProcessing(false); }
     }
   }
 
@@ -67,8 +69,16 @@ export function PhotoInput({
     onChange(null, null);
   }
 
+  const capture = (
+    <Button type="button" variant="outline" size="sm"
+      disabled={disabled || processing} onClick={() => cameraRef.current?.click()}>
+      <Camera className="size-4" aria-hidden />
+      {file ? "Retake photo" : "Take photo"}
+    </Button>
+  );
+
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <label
         htmlFor={id}
         className="text-xs font-medium text-foreground sm:text-sm"
@@ -81,6 +91,9 @@ export function PhotoInput({
           error && "border-[var(--danger-border)] bg-[var(--danger-bg)]"
         )}
       >
+        <input ref={cameraRef} id={id + "-camera"} type="file" capture="environment"
+          accept="image/jpeg,image/png,image/webp" aria-label="Camera capture"
+          onChange={handleSelect} disabled={disabled || processing} hidden />
         <input
           ref={inputRef}
           id={id}
@@ -117,6 +130,7 @@ export function PhotoInput({
                 </dialog>
               </div>
               <div className="flex flex-wrap gap-2">
+                {capture}
                 <Button
                   type="button"
                   variant="outline"
@@ -146,8 +160,10 @@ export function PhotoInput({
               aria-hidden="true"
             />
             <p id={`${id}-help`} className="text-xs text-muted-foreground">
-              {helperText}
+              {helperText} If the camera is unavailable, choose a saved image.
             </p>
+            <div className="flex flex-wrap justify-center gap-2">
+            {capture}
             <Button
               type="button"
               variant="outline"
@@ -159,6 +175,7 @@ export function PhotoInput({
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               Choose image
             </Button>
+            </div>
           </div>
         )}
       </div>

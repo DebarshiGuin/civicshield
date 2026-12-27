@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ChevronDown,
+  Settings,
+  UserRound,
   ClipboardList,
   LayoutDashboard,
   LogOut,
@@ -16,7 +18,7 @@ import {
 } from "lucide-react";
 import type { Identity } from "@/lib/contracts";
 import { messages } from "@/lib/ui/messages";
-import { ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
+import { initials, ROLE_LABELS, ROLE_ROUTES } from "@/lib/ui/format";
 import { writePreferredCity } from "@/lib/ui/theme";
 import type { ReportingAvailability } from "@/lib/ui/reporting";
 import { BrandMark } from "@/components/shared/brand-mark";
@@ -31,12 +33,14 @@ export function Navigation({
   reportState,
   selectedCity,
   authority = false,
+  loading = false,
 }: {
   identity: Identity | null;
   onLogout?: () => void;
   reportState?: ReportingAvailability;
   selectedCity?: "durgapur" | "bardhaman";
   authority?: boolean;
+  loading?: boolean;
 }) {
   const pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -121,7 +125,7 @@ export function Navigation({
     ? "/citizen/report" + (selectedCity ? "?city=" + selectedCity : "")
     : "/login?next=%2Fcitizen%2Freport";
   const reporting =
-    !authority &&
+    !loading && !authority &&
     (citizen || !identity) &&
     pathname !== "/login" &&
     pathname !== "/citizen/report" &&
@@ -152,7 +156,11 @@ export function Navigation({
       </Link>
     ));
 
-  const account = identity ? (
+  const account = loading ? (
+    <span role="status" className="block h-10 w-28 rounded-md bg-surface-muted">
+      <span className="sr-only">Checking account…</span>
+    </span>
+  ) : identity ? (
     <AccountMenu identity={identity} loggingOut={loggingOut} logout={handleLogout} dismiss={dismiss}/>
   ) : (
     !authority &&
@@ -257,8 +265,9 @@ function AccountMenu({identity,loggingOut,logout,mobile=false,dismiss}:{
   const container=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const citizen=identity.role==="citizen";
-  const path=citizen?"/citizen/profile":"/authority/profile";
-  const style="flex items-center gap-2 rounded-md px-3 py-3 text-sm hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring";
+  const path=citizen?"/citizen":"/authority";
+  const pathname = usePathname();
+  const style="flex items-center gap-3 rounded-md px-3 py-3 text-sm aria-[current=page]:bg-selected-bg hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
   useEffect(()=>{
     if(!expanded)return;
     container.current?.querySelector("a")?.focus();
@@ -266,13 +275,13 @@ function AccountMenu({identity,loggingOut,logout,mobile=false,dismiss}:{
     document.addEventListener("pointerdown",close);
     return ()=>document.removeEventListener("pointerdown",close);
   },[expanded]);
-  const avatar=<><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-selected-bg text-xs text-primary before:content-[attr(data-initials)]" data-initials={Array.from(identity.name).slice(0,2).join("").toUpperCase()}/>
+  const avatar=<><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-selected-bg text-xs text-primary before:content-[attr(data-initials)]" data-initials={initials(identity.name)}/>
     <span className="max-w-24 truncate xl:max-w-40">{identity.name}</span></>;
   function finish(){setExpanded(false);dismiss();}
   return <div ref={container} className="relative" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setExpanded(false);}}
     onKeyDown={e=>{
       if(!expanded)return;
-      if(e.key==="Escape"){setExpanded(false);trigger.current?.focus();}
+      if(e.key==="Escape"){e.preventDefault();setExpanded(false);trigger.current?.focus();}
       if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)){
         e.preventDefault();
         const items=Array.from(container.current!.querySelectorAll<HTMLElement>("[role=menuitem]"));
@@ -281,16 +290,16 @@ function AccountMenu({identity,loggingOut,logout,mobile=false,dismiss}:{
       }
     }}>
     {mobile?<div className="flex items-center gap-2 px-3 py-2 text-sm font-semibold">{avatar}</div>:
-    <Button variant="ghost" ref={trigger} aria-haspopup="menu" aria-expanded={expanded}
+    <Button variant="ghost" className="px-2 aria-expanded:bg-muted" ref={trigger} aria-haspopup="menu" aria-expanded={expanded}
       aria-label={"Account, "+identity.name} onClick={()=>setExpanded(!expanded)}
       onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();setExpanded(true);}}}>
       {avatar}<ChevronDown className="size-4" aria-hidden/></Button>}
     {(mobile||expanded)&&<div role={mobile?"group":"menu"} aria-label="Account options"
       className={mobile?"grid":"absolute right-0 top-full mt-2 grid w-56 rounded-lg border border-border bg-surface p-1 shadow-lg"}>
-      <Link href={path} role={mobile?undefined:"menuitem"} onClick={finish} className={style}>My profile</Link>
-      {!mobile&&<Link href={ROLE_ROUTES[identity.role]} role="menuitem" onClick={finish} className={style}>{citizen?"My reports":ROLE_LABELS[identity.role]+" workspace"}</Link>}
-      <Link href={path+"#preferences"} role={mobile?undefined:"menuitem"} onClick={finish} className={style}>Preferences</Link>
-      <button type="button" disabled={loggingOut} role={mobile?undefined:"menuitem"} className={style+" border-t"} onClick={()=>{finish();logout();}}>
+      <Link href={path+"/profile"} aria-current={pathname===path+"/profile"?"page":undefined} role={mobile?undefined:"menuitem"} onClick={finish} className={style}><UserRound className="size-4" aria-hidden/>My profile</Link>
+      {!mobile&&<Link href={ROLE_ROUTES[identity.role]} role="menuitem" onClick={finish} className={style}>{citizen?<ClipboardList className="size-4" aria-hidden/>:<LayoutDashboard className="size-4" aria-hidden/>}{citizen?"My reports":ROLE_LABELS[identity.role]+" workspace"}</Link>}
+      <Link href={path+"/preferences"} aria-current={pathname===path+"/preferences"?"page":undefined} role={mobile?undefined:"menuitem"} onClick={finish} className={style}><Settings className="size-4" aria-hidden/>Preferences</Link>
+      <button type="button" disabled={loggingOut} role={mobile?undefined:"menuitem"} className={style+" border-t border-border"} onClick={()=>{finish();logout();}}>
         <LogOut className="size-4" aria-hidden/>{loggingOut?"Signing out…":"Sign out"}</button>
     </div>}
   </div>;

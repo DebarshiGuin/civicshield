@@ -75,6 +75,8 @@ test("report defaults ward to unmapped, blocks outside service area, and retries
   await expect(page.getByText(/server checks the pin against verified wards/i)).toBeVisible();
   await expect(page.getByLabel("Ward reference")).toHaveCount(0);
 
+  await page.getByText(/Advanced location/).click();
+  await page.locator("#report-category").selectOption("pothole");
   // Out-of-area pin disables submit
   await page.getByLabel("Latitude").fill("22.57");
   await page.getByLabel("Longitude").fill("88.36");
@@ -400,6 +402,7 @@ test("report form shows coverage warning, preserves manual pin on denied GPS, an
   await expect(page).toHaveTitle("Report a hazard — CivicShield");
   await expect(page.locator("#report-city")).toHaveValue("bardhaman");
 
+  await page.getByText(/Advanced location/).click();
   await page.locator("#loc-lat").fill("23.22");
   await page.getByRole("button", { name: "Use GPS location" }).click();
   await expect(page.locator("#loc-lat")).toHaveValue("23.22");
@@ -419,7 +422,7 @@ test("report form shows coverage warning, preserves manual pin on denied GPS, an
     .getByRole("radio", { name: "Dark" })
     .check({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /saturate.*contrast.*brightness/);
+  await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", "invert(1) hue-rotate(180deg) brightness(1.12) contrast(0.88) saturate(0.44)");
   await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(28, 28, 31)");
   await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
   await expect(page.locator(".leaflet-control-zoom-in")).toHaveCSS("filter", "none");
@@ -471,8 +474,11 @@ test("a server coverage rejection refreshes availability without discarding the 
   await page.goto("/citizen/report");
   const submit = page.getByRole("button",{name:"Submit report"});
   await expect(page.getByRole("button",{name:"Submit report"})).toBeDisabled();
+  await page.getByText(/Advanced location/).click();
   await page.locator("#loc-lat").fill("23.5211");
   await page.locator("#loc-lng").fill("87.3111");
+  await expect(submit).toBeDisabled();
+  await page.locator("#report-category").selectOption("pothole");
   await expect(submit).toBeEnabled();
   await page.getByLabel("Description",{exact:true}).fill("Damaged crossing");
   await page.getByLabel("Hazard photo (required)").setInputFiles(photo);
@@ -518,6 +524,7 @@ test("manual changes and city changes supersede GPS, inaccurate fixes warn",asyn
   await page.goto("/citizen/report");
   const gps=page.getByRole("button",{name:"Use GPS location"});
   const fix=()=>page.evaluate(()=>window.dispatchEvent(new Event("test-position")));
+  await page.getByText(/Advanced location/).click();
   const lat=page.locator("#loc-lat");
   await gps.click();
   await lat.fill("23.51");
@@ -563,6 +570,7 @@ test("report review reflects the pin and preserves a draft when navigation is ca
   await page.goto("/citizen/report");
   await page.locator("#report-description").fill("Broken drain");
   await expect(page.getByText("12 / 1000")).toBeVisible();
+  await page.getByText(/Advanced location/).click();
   await page.locator("#loc-lat").fill("23.521");
   await page.locator("#loc-lng").fill("87.313");
   await expect(page.getByText(/Pin selected · 23.52100, 87.31300/)).toBeVisible();
@@ -586,16 +594,28 @@ test("account menu restores focus and saves only the active citizen profile",asy
   await account.click();
   await profile.click();
   await page.getByLabel("Display name").fill("Local pilot");
+  await expect(page.getByLabel("Preferred city")).toHaveCount(0);
+  await page.getByRole("button",{name:"Save changes"}).click();
+  await expect(page.getByText("Profile saved.")).toBeVisible();
+  await expect(account).toHaveAccessibleName("Account, Local pilot");
+  await account.click();
+  await page.getByRole("menuitem",{name:"Preferences"}).click();
+  await expect(page).toHaveURL(/citizen\/preferences$/);
+  await expect(page).toHaveTitle("Preferences — CivicShield");
+  await expect(page.getByLabel("Display name")).toHaveCount(0);
   await page.getByLabel("Preferred city").selectOption("bardhaman");
   await page.getByLabel("Sign-in appearance").selectOption("dark");
   await page.getByRole("button",{name:"Save changes"}).click();
   await expect(page.getByText("Preferences saved.")).toBeVisible();
   await page.reload();
+  await expect(page.getByLabel("Preferred city")).toHaveValue("bardhaman");
+  await page.goto("/citizen/profile");
   await expect(page.getByLabel("Display name")).toHaveValue("Local pilot");
   await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
   await expect(page.getByText(/Verified email/)).toBeVisible();
   await page.goto("/citizen/report");
-  await expect(page.locator("#report-category option")).toHaveCount(18);
+  await expect(page.locator("#report-category")).toHaveValue("");
+  await expect(page.locator("#report-category optgroup option")).toHaveCount(18);
   await expect(page.locator('#report-category option[value="other"]')).toHaveCount(0);
 });
 
@@ -610,4 +630,44 @@ test("literal search words are independent from default sort and view", async({p
     await page.getByLabel("Search reports and tickets").fill(q);
     expect((await query).status()).toBe(200);
   }
+});
+
+test("native camera and gallery share preparation and preserve a cancelled selection", async ({page}) => {
+  await signIn(page, "citizen");
+  await page.goto("/citizen/report");
+  await expect(page.locator("#loc-lat")).toBeHidden();
+  const camera = page.locator("#report-photo-camera");
+  const gallery = page.locator("#report-photo");
+  await expect(camera).toHaveAttribute("capture","environment");
+  expect(await gallery.getAttribute("capture")).toBeNull();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button",{name:"Take photo"}).click();
+  await (await chooser).setFiles(photo);
+  const preview = page.getByAltText("Selected photo preview");
+  await expect(preview).toBeVisible();
+  const original = await preview.getAttribute("src");
+  await camera.dispatchEvent("cancel");
+  await expect(preview).toHaveAttribute("src",original!);
+  await expect(page.getByRole("button",{name:"Retake photo"})).toBeVisible();
+  await gallery.setInputFiles(photo);
+  await expect(preview).toBeVisible();
+  await expect(preview).not.toHaveAttribute("src",original!);
+  await page.getByRole("button",{name:"Remove",exact:true}).click();
+  await expect(preview).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Choose image"})).toBeEnabled();
+});
+
+test("first report shortcut appears only after an empty queue resolves", async ({page}) => {
+  await signIn(page,"citizen");
+  const release = Promise.withResolvers<void>();
+  await page.route(/\/api\/(reports|tickets)(\?.*)?$/,async route=>{
+    await release.promise;
+    await route.fulfill({json:{data:[]}});
+  });
+  await page.goto("/citizen");
+  await expect(page.getByText(/Loading your reports and tickets/)).toBeVisible();
+  await expect(page.getByText("No reports yet")).toHaveCount(0);
+  release.resolve();
+  const empty=page.getByText("No reports yet").locator("..");
+  await expect(empty.getByRole("link",{name:"Report a hazard"})).toHaveAttribute("href","/citizen/report");
 });

@@ -10,11 +10,13 @@ import { Alert } from "@/components/ui/alert";
 
 function AuthorityFrame({
   identity,
+  loading,
   onLogout,
   logoutError,
   children,
 }: {
   identity: Identity | null;
+  loading: boolean;
   onLogout: () => void;
   logoutError: string | null;
   children: ReactNode;
@@ -22,7 +24,7 @@ function AuthorityFrame({
   return (
     <div className="min-h-dvh bg-background">
       <div className="sticky top-0 z-30">
-        <Navigation identity={identity} onLogout={onLogout} authority />
+        <Navigation loading={loading} identity={identity} onLogout={onLogout} authority />
       </div>
       <main className="mx-auto w-full max-w-[1440px] px-4 py-5 [overflow-wrap:anywhere] sm:px-6 sm:py-7 xl:px-10">
         {logoutError && (
@@ -50,6 +52,7 @@ export function AuthorityWorkspace({
 
   return (
     <AuthorityFrame
+      loading={loading}
       identity={identity}
       onLogout={logout}
       logoutError={logoutError}
@@ -81,6 +84,7 @@ export function AuthorityPortalFrame({
     useSession();
   return (
     <AuthorityFrame
+      loading={loading}
       identity={identity}
       onLogout={logout}
       logoutError={logoutError}
