@@ -146,6 +146,15 @@ export function MediaPreviewButton({
     null
   );
 
+  React.useEffect(()=>{
+    if(!expiresAt) return;
+    const timer=setTimeout(()=>{
+      setUrl(null);
+      setExpiresAt(null);
+    },Math.max(0,Date.parse(expiresAt)-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[expiresAt]);
+
   if (!mediaId) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -216,6 +225,7 @@ export function MediaPreviewButton({
         <div className="space-y-1.5 rounded-md border border-border bg-surface p-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            referrerPolicy="no-referrer"
             src={url}
             alt={label}
             onError={() => setImgFailed(true)}

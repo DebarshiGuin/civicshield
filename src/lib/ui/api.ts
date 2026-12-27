@@ -84,9 +84,11 @@ export async function safeApi<T>(
   const method = (options.method ?? "GET").toUpperCase();
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
+  const deadline = AbortSignal.timeout(isFormData ? 45_000 : 25_000);
+  const signal = options.signal ? AbortSignal.any([deadline,options.signal]) : deadline;
   try {
     const res = await fetch("/api/" + path, {
-      ...options,
+      ...options, signal,
       credentials: "same-origin",
       cache: "no-store",
       headers: {
@@ -95,6 +97,7 @@ export async function safeApi<T>(
       },
     });
     const raw: unknown = await res.json().catch(() => null);
+    signal.throwIfAborted();
     const authFailure = res.status === 401 || res.status === 403;
     const cleanPath = path.split("?")[0];
     const schema = responseSchema(cleanPath, method);
@@ -135,17 +138,13 @@ export async function safeApi<T>(
       },
     };
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err;
-    }
-    const detail =
-      err instanceof Error && err.message
-        ? err.message
-        : "Network or server parse error.";
+    if (options.signal?.aborted) throw err;
     return {
       error: {
         code: "UNAVAILABLE",
-        message: `Request failed (${detail}). Please check your connection and try again.`,
+        message: deadline.aborted
+          ? "The request timed out. Check the result before retrying the same action."
+          : "Request failed. Check your connection and try again.",
       },
     };
   }

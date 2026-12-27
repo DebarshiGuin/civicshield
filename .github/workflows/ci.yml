@@ -43,6 +43,8 @@ jobs:
         run: |
           supabase db reset --local --no-seed --version 20261225000100
           supabase db push --local --dry-run
+          supabase db reset --local --no-seed --version 20261226000100
+          node tests/integration/upgrade-failure.mjs
           supabase db push --local --yes
       - name: Verify migrations and prepare isolated Auth fixtures
         run: |
@@ -68,6 +70,7 @@ jobs:
           done
           exit 1
       - run: node tests/integration/check-activation.mjs
+      - run: node tests/integration/plans.mjs
       - run: node tests/integration/backend.mjs
       - run: node tests/integration/recovery.mjs
       - run: node tests/integration/browser.mjs

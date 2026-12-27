@@ -1,3 +1,4 @@
+import { upstream } from "@/lib/server/transport";
 import "server-only";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
@@ -15,6 +16,7 @@ export async function authClient(writable = true) {
   const jar = await cookies();
   const c = config();
   return createServerClient(c.url, c.publishable, {
+    global: {fetch:upstream()},
     cookieOptions: { name: cookieName, ...cookieOptions() },
     cookies: {
       getAll: () => jar.getAll(),

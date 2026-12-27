@@ -15,12 +15,12 @@ export function PhotoReview({id,masks,change,confirm,confirmed}:{
     if(!masks)return;
     const ctrl=new AbortController();
     let url="";
-    fetch("/api/media/preview",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({id,masks}),cache:"no-store",signal:ctrl.signal})
+    const timer=setTimeout(()=>fetch("/api/media/preview",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id,masks}),cache:"no-store",signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(20_000)])})
       .then(r=>{if(!r.ok||r.headers.get("content-type")!=="image/webp")throw Error();return r.blob();})
       .then(b=>{if(!ctrl.signal.aborted){url=URL.createObjectURL(b);setPreview({source:masks,url});}})
-      .catch(()=>{if(!ctrl.signal.aborted)setPreview({source:masks,url:""});});
-    return ()=>{ctrl.abort();if(url)URL.revokeObjectURL(url);};
+      .catch(()=>{if(!ctrl.signal.aborted)setPreview({source:masks,url:""});}),250);
+    return ()=>{clearTimeout(timer);ctrl.abort();if(url)URL.revokeObjectURL(url);};
   },[id,masks,attempt]);
   function update(next:Redactions|null){confirm(false);setCorner(null);change(next);}
   const url=preview?.source===masks?preview?.url:undefined;

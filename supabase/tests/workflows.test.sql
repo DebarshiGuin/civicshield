@@ -86,6 +86,12 @@ with page as (select civic_queue(pg_temp.who('citizen'),'reports',null,null,null
 select is(jsonb_array_length(civic_queue(pg_temp.who('citizen'),'reports',null,
  (last_item->>'created_at')::timestamptz,(last_item->>'id')::uuid,100)),5,'remaining records with tied times') from page;
 select throws_ok($$select civic_queue(pg_temp.who('admin'),'tickets',null,null,null,101)$$,'P0001','BAD_REQUEST','bounded queue');
+select ok(not has_function_privilege('anon','public.civic_render_allow(text,boolean)','execute'),'image counter restricted');
+select ok(civic_render_allow(repeat('b',64),false),'first derivative');
+update civic_private.map_windows set hits=24 where client='photo:'||repeat('b',64);
+select ok(not civic_render_allow(repeat('b',64),false),'image quota enforced');
+select ok(civic_render_allow(repeat('b',64),true),'preview independent');
+select ok(civic_map_allow(repeat('b',64)),'browsing independent');
 select ok(civic_map_allow(repeat('a',64)),'first map request');
 update civic_private.map_windows set hits=60 where client=repeat('a',64);
 select ok(not civic_map_allow(repeat('a',64)),'client budget enforced');
@@ -110,6 +116,15 @@ insert into reopen_requests(ticket_id,citizen_id,reason,request_id)
  select id,pg_temp.who('citizen2'),'Please review',gen_random_uuid() from tickets where not legacy and status='closed' order by created_at limit 1;
 insert into reports(citizen_id,request_id,city,ward,category,description,latitude,longitude,source,created_at)
  values(pg_temp.who('citizen2'),gen_random_uuid(),'durgapur','unmapped','drain','Old issue',23.52,87.31,'manual',now()-interval '5 days');
+-- Exercise the current route's RPC as well as its compatibility predecessor.
+with p as (select civic_search(pg_temp.who('citizen'),'tickets',null,null,null,100,'{"sort":"updated"}') as rows)
+select is(jsonb_array_length(rows),101,'updated ticket search includes lookahead') from p;
+with p as (select civic_search(pg_temp.who('citizen'),'tickets',null,null,null,100,'{"sort":"updated"}')->99 as last_item)
+select is(jsonb_array_length(civic_search(pg_temp.who('citizen'),'tickets',null,
+ (last_item->>'sort_key')::numeric,(last_item#>>'{item,id}')::uuid,100,'{"sort":"updated"}')),5,'tied activity cursor') from p;
+select is(civic_search(pg_temp.who('citizen2'),'tickets',null,null,null,100,'{}'),'[]'::jsonb,'other citizen isolated');
+select is(civic_search(pg_temp.who('drainage'),'tickets',null,null,null,100,'{}'),'[]'::jsonb,'other department isolated');
+select is(jsonb_array_length(civic_search(pg_temp.who('verifier'),'tickets','reopen_pending',null,null,100,'{}')),1,'scoped reopen search');
 select is(civic_queue(pg_temp.who('verifier'),'reports','pending',null,null,100)->0->>'description','Old issue','old pending report survives 105 newer decisions');
 select is(civic_queue(pg_temp.who('admin'),'tickets','unassigned',null,null,100)->0->>'category','drain','old unassigned ticket has hazard context');
 select is(jsonb_array_length(civic_queue(pg_temp.who('verifier'),'tickets','proof_pending',null,null,100)),1,'old pending proof');

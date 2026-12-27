@@ -13,12 +13,12 @@ import { Button } from "../ui/button";
 
 export default function ProfilePage(){
   const {identity,logout,logoutError,error}=useSession();
-  const [user,setUser]=useState<Profile|null>(null);
+  const [user,setUser]=useState<{id:string;name:string}|null>(null);
 
-  return <AppShell identity={user && identity?{...identity,name:user.name}:identity} onLogout={logout}>
+  return <AppShell identity={identity && user?.id===identity.id?{...identity,name:user.name}:identity} onLogout={logout}>
     <div className="mx-auto max-w-xl space-y-6">
       <h1 className="text-2xl font-semibold tracking-tight">My profile</h1>
-      {identity && <Settings key={identity.id} saved={value=>{setUser(value);}} />}
+      {identity && <Settings key={identity.id} saved={value=>{setUser({id:identity.id,name:value.name});}} />}
 
       {(error || logoutError) && <p role="alert">{error?.message ?? logoutError}</p>}
     </div>

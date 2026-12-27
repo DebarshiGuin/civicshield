@@ -41,7 +41,7 @@ begin
         and has_function_privilege(role_name,oid,'EXECUTE')
     ) then raise exception 'Unexpected private access for %',role_name; end if;
   end loop;
-  if (select count(*) from pg_proc where pronamespace='public'::regnamespace and left(proname,6)='civic_') <> 17
+  if (select count(*) from pg_proc where pronamespace='public'::regnamespace and left(proname,6)='civic_') <> 18
     then raise exception 'Unexpected RPC set'; end if;
   if has_function_privilege('service_role','public.civic_login_allowed(text)','EXECUTE')
     then raise exception 'Legacy login must stay retired'; end if;
@@ -55,6 +55,7 @@ begin
     'public.civic_queue(uuid,text,text,timestamptz,uuid,int)'::regprocedure,
     'public.civic_profile(uuid,jsonb)'::regprocedure,
     'public.civic_publication(uuid,text)'::regprocedure,
+    'public.civic_render_allow(text,boolean)'::regprocedure,
     'public.civic_search(uuid,text,text,numeric,uuid,int,jsonb)'::regprocedure,
     'public.civic_workflow(uuid,text,uuid,jsonb)'::regprocedure,
     'public.civic_manage(uuid,text,jsonb)'::regprocedure] loop

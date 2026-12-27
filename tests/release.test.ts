@@ -52,3 +52,28 @@ it("rejects oversized originals and unsupported HEIC locally",async()=>{
   await expect(prepareImage(new File([new Uint8Array(25*1024*1024+1)],"photo.jpg",{type:"image/jpeg"}))).rejects.toThrow(/25 MiB/);
   await expect(prepareImage(new File([],"photo.heic",{type:"image/heic"}))).rejects.toThrow(/JPEG/);
 });
+
+it("refuses extreme claimed phone dimensions before allocating a browser bitmap", async()=>{
+  const png=await sharp({create:{width:2,height:2,channels:3,background:"white"}}).png().toBuffer();
+  png.writeUInt32BE(10000,16);
+  png.writeUInt32BE(10000,20);
+  await expect(prepareImage(new File([new Uint8Array(png)],"huge.png",{type:"image/png"}))).rejects.toThrow(/Crop/);
+});
+
+it("rejects animated input and removes uploaded location metadata before private storage",async()=>{
+  const {sanitizeImage}=await import("@/lib/server/image");
+  const photo=sharp({create:{width:80,height:40,channels:3,background:"white"}});
+  const bytes=await photo.withMetadata({orientation:6})
+    .withExifMerge({IFD0:{Make:"Test camera"},IFD3:{GPSLatitudeRef:"N"}}).jpeg().toBuffer();
+  const source=await sharp(bytes).metadata();
+  expect(source.exif).toBeDefined();
+  const sanitized=await sanitizeImage(bytes,"image/jpeg");
+  expect(sanitized).not.toBeNull();
+  const info=await sharp(sanitized!).metadata();
+  expect(info).toMatchObject({width:40,height:80});
+  for(const field of ["exif","iptc","xmp","icc","orientation"])expect(info).not.toHaveProperty(field);
+  const animation=await sharp(Buffer.concat([Buffer.alloc(16*8*3),Buffer.alloc(16*8*3,255)]),{raw:{width:16,height:16,channels:3,pageHeight:8}})
+    .webp({delay:[100,100]}).toBuffer();
+  expect((await sharp(animation).metadata()).pages).toBe(2);
+  expect(await sanitizeImage(animation,"image/webp")).toBeNull();
+});

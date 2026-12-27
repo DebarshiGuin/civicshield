@@ -308,6 +308,8 @@ try {
     return bytes;
   };
   await image(pub+"/repair");
+  assert.ok((await citizen(path)).proofs.every(proof=>!("uploader_id" in proof)));
+  assert.ok((await verifier(path)).proofs.every(proof=>proof.uploader_id));
   await other(path + "/complaints", 404, post(reason()));
   await citizen(path + "/complaints", 200, post(reason()));
   assert.equal((await supervisor(path)).ticket.escalated, false);
@@ -378,7 +380,10 @@ try {
   await guest(map+"&category=drain&cursor="+firstPage.next_cursor,400);
   // A concave, disposable polygon. The NE notch is inside the bounds but outside coverage.
   const city = "bardhaman";
-  const evidence = await newcomer("media",200,file());
+  const texture=Buffer.alloc(1920*1440);
+  for(let i=0;i<texture.length;i++) texture[i]=(i*31+(i>>7))&255;
+  const jpeg=await sharp(texture,{raw:{width:1920,height:1440,channels:1}}).jpeg({quality:78}).toBuffer();
+  const evidence = await newcomer("media",200,file("",jpeg,"image/jpeg"));
   const pin = { ...reportBody(evidence.id),city,
     location:{latitude:23.23,longitude:87.86,source:"manual",accuracy_m:null} };
   const burdwanMap = "public/hazards?city=bardhaman&bbox=87.7,23.1,88,23.4";
@@ -428,8 +433,30 @@ try {
   assert.ok((await sharp(masked).raw().toBuffer()).every(x=>x<5));
   assert.match(hazard,/^[0-9a-f-]{36}$/);
   assert.deepEqual((await guest(burdwanMap)).items.map(i=>i.id),[hazard]);
+  // Measure full responses on the loopback stack only. Never log payloads or credentials.
+  async function measure(label,ctx,endpoint,count,parallel){
+    const times=[];
+    for(let i=0;i<count;i+=parallel){
+      await Promise.all(Array.from({length:parallel},async()=>{
+        const start=performance.now();
+        const response=await ctx.get("/api/"+endpoint,{timeout:30000});
+        assert.equal(response.status(),200,label);
+        await response.body();
+        times.push(performance.now()-start);
+        await response.dispose();
+      }));
+    }
+    times.sort((a,b)=>a-b);
+    console.log("Latency",label,"n",times.length,"concurrency",parallel,"p50/p95/p99 ms",
+      [50,95,99].map(p=>times[Math.ceil(times.length*p/100)-1].toFixed(1)).join("/"));
+  }
+  await measure("areas",guest.ctx,"public/service-areas",100,4);
+  await measure("queue",citizen.ctx,"tickets?sort=updated",100,4);
+  await measure("masked-photo",guest.ctx,publication+"/photo",16,2);
   sql("update civic_private.areas set enabled=false where city='bardhaman';");
   assert.deepEqual((await guest(burdwanMap)).items,[]);
+  await guest(publication,404);
+  await guest(publication+"/photo",404);
   assert.deepEqual(await newcomer("reports",201,post(pin)),inside); // receipt, no new report
   sql("update civic_private.areas set enabled=true where city='bardhaman';");
   const withdraw = `select civic_private.withdraw_publication('${hazard}','Owner review');`;

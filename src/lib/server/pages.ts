@@ -76,7 +76,7 @@ export function queue(resource: "reports" | "tickets") {
     const matches=filters.q ? Category.options.filter(k=>CATEGORY_LABELS[k].toLowerCase().includes(filters.q!.toLowerCase())) : [];
     const p=page([resource,user.id,user.role,user.department_id,status,filters],cursor,limit,true);
     const rows = await rpc("civic_search", {subject_id:user.id,resource,state_filter:status ?? null,
-      before_key:p.args.before_time,before_id:p.args.before_id,page_size:limit,filters:{...filters,matches}});
+      before_key:p.args.before_time,before_id:p.args.before_id,page_size:limit,filters:{...filters,matches}},request.signal);
     const items=z.array(z.object({sort_key:z.string(),item:resource==="reports"?Report:Ticket})).parse(rows);
     const result=p.result(items.map(({sort_key,item})=>({id:item.id,created_at:sort_key,item})));
     const response = ok(result.items.map(({item})=>{
@@ -100,16 +100,19 @@ export function publicRead(resource: "areas" | "hazards") {
     const p = page(["map",city,bbox,category,status],cursor,limit);
     const rows = await rpc("civic_map",{
       area:city,bbox,kind:category ?? null,state_filter:status ?? null,...p.args,
-    });
+    },request.signal);
     return ok(p.result(PublicHazard.array().parse(rows)));
   });
 }
 
-export async function publicLimit(request:Request,resource:"areas"|"hazards") {
+export async function publicLimit(request:Request,resource:"areas"|"hazards"|"photo"|"preview",actorId?:string) {
     const forwarded = config().hosted && request.headers.get("x-forwarded-for");
     const address = forwarded && isIP(forwarded) ? forwarded : "shared";
-    const client_key = sign("ip-" + Math.floor(Date.now()/86400000),address);
-    if (await rpc(resource === "areas" ? "civic_area_allow" : "civic_map_allow",{client_key}) !== true) {
+    const client_key = sign("ip-" + Math.floor(Date.now()/86400000),actorId ?? address);
+    const permitted = resource === "photo" || resource === "preview"
+      ? await rpc("civic_render_allow",{client_key,preview:resource==="preview"})
+      : await rpc(resource === "areas" ? "civic_area_allow" : "civic_map_allow",{client_key});
+    if (permitted !== true) {
       const response = fail("RATE_LIMITED","Request limit reached. Retry in a minute.");
       response.headers.set("Retry-After","60");
       return response;

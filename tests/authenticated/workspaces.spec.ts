@@ -579,3 +579,16 @@ test("account menu restores focus and saves only the active citizen profile",asy
   await expect(page.locator("#report-category option")).toHaveCount(18);
   await expect(page.locator('#report-category option[value="other"]')).toHaveCount(0);
 });
+
+test("literal search words are independent from default sort and view", async({page})=>{
+  await signIn(page,"citizen");
+  await page.goto("/citizen");
+  for(const q of ["all","latest"]){
+    const query=page.waitForResponse(r=>{
+      const url=new URL(r.url());
+      return url.pathname==="/api/reports" && url.searchParams.get("q")===q;
+    });
+    await page.getByLabel("Search reports and tickets").fill(q);
+    expect((await query).status()).toBe(200);
+  }
+});

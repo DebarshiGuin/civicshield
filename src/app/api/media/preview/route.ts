@@ -11,11 +11,11 @@ export function POST(req:Request){
     requireOrigin(req);
     const user=await actor();
     if(user.role!=="verifier") return fail("FORBIDDEN","Review permission required");
-    const limited=await publicLimit(req,"hazards");
+    const limited=await publicLimit(req,"preview",user.id);
     if(limited) return limited;
     const input=z.strictObject({id:Id,masks:Redactions}).safeParse(await json(req));
     if(!input.success) return fail("BAD_REQUEST","Invalid preview");
     const path=await rpc("civic_media_key",{subject_id:user.id,media_id:input.data.id});
-    return renderPhoto(z.string().parse(path),input.data.masks);
+    return renderPhoto(z.string().parse(path),input.data.masks,req.signal);
   });
 }

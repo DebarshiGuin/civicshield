@@ -26,9 +26,10 @@ export function useSession() {
 
   useEffect(() => {
     let active = true;
-    safeApi<Identity>("me").then((result) => {
+    const controller=new AbortController();
+    safeApi<Identity>("me",{signal:controller.signal}).then((result) => {
       if (active) setSession(result);
-    });
+    }).catch(error=>{if (!controller.signal.aborted) throw error;});
     const expire = (event: Event) => {
       active = false;
       setSession({ error: (event as CustomEvent).detail });
@@ -45,6 +46,7 @@ export function useSession() {
     window.addEventListener("pageshow", restore);
     return () => {
       active = false;
+      controller.abort();
       channel?.close();
       window.removeEventListener(sessionExpired, expire);
       window.removeEventListener("pageshow", restore);

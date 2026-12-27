@@ -69,10 +69,13 @@ export async function signedLink(user: Identity, id: string) {
   return { url: data.signedUrl, expires_at };
 }
 
-export async function renderPhoto(path:string,masks:import("@/lib/contracts").Redactions) {
-  const result=await db().storage.from(bucket).download(path);
+export async function renderPhoto(path:string,masks:import("@/lib/contracts").Redactions,signal:AbortSignal) {
+  signal.throwIfAborted();
+  const result=await db(signal).storage.from(bucket).download(path);
   if (!result.data || result.data.size>3145728) throw new ApiError("UNAVAILABLE","Evidence unavailable");
+  signal.throwIfAborted();
   const photo=await derivative(new Uint8Array(await result.data.arrayBuffer()),masks);
+  signal.throwIfAborted();
   if(photo.length>MAX_IMAGE_BYTES) throw new ApiError("TOO_LARGE","Withhold this photograph");
   return new Response(new Uint8Array(photo),{headers:{"Content-Type":"image/webp",
     "Cache-Control":"private, no-store, max-age=0","Cross-Origin-Resource-Policy":"same-origin"}});

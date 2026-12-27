@@ -145,6 +145,19 @@ export function PublicMapApp() {
     window.addEventListener("keydown",escape);
     return ()=>window.removeEventListener("keydown",escape);
   },[expanded]);
+  // A restored document may contain an exact pin that has since been withdrawn.
+  useEffect(()=>{
+    function restore(event:PageTransitionEvent) {
+      if (!event.persisted) return;
+      setSelectedId(null);
+      setHazards([]);
+      setNextCursor(null);
+      setHazardsLoading(true);
+      setReloadTick(n=>n+1);
+    }
+    window.addEventListener("pageshow",restore);
+    return ()=>window.removeEventListener("pageshow",restore);
+  },[]);
   const savedCity=useRef(false);
   const restoredFilters = useRef(false);
   useEffect(() => {
@@ -375,6 +388,8 @@ export function PublicMapApp() {
     setLocationState({ status: "idle" });
     if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
     setCity(nextCity);
+    setHazards([]);
+    setNextCursor(null);
     writePreferredCity(nextCity);
     setSelectedId(null);
     setHazardsLoading(true);

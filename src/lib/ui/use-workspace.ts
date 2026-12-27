@@ -68,7 +68,7 @@ async function readQueue(role: Identity["role"], signal: AbortSignal, params:str
 
 export function useQueue({ identity }: WorkspaceProps, filters:Record<string,string>={}) {
   const {reviewState="",...rest}=filters;
-  const params=new URLSearchParams(Object.entries(rest).filter(([,value])=>value && value!=="all" && value!=="latest")).toString();
+  const params=new URLSearchParams(Object.entries(rest).filter(([name,value])=>value && !(name==="view" && value==="all") && !(name==="sort" && value==="latest"))).toString();
   const key=JSON.stringify([identity.id,identity.role,identity.department_id,params,reviewState]);
   const [received,setReceived]=useState("");
   const [notice,setNotice] = useState("");
@@ -157,13 +157,12 @@ export function useTicketDetail(
 
   useEffect(() => {
     if (!valid || !id) return;
-    let active = true;
-    safeApi<TicketDetail>(`tickets/${id}`).then((result) => {
-      if (active) setResponse({ key, result });
-    });
-    return () => {
-      active = false;
-    };
+    const controller=new AbortController();
+    const {signal}=controller;
+    safeApi<TicketDetail>(`tickets/${id}`,{signal}).then(result => {
+      if (!signal.aborted) setResponse({key,result});
+    }).catch(error => { if (!signal.aborted) throw error; });
+    return () => controller.abort();
   }, [id, key, valid]);
 
   const result = response?.key === key ? response.result : null;

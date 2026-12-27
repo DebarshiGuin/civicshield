@@ -254,7 +254,26 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,pu
  where h.id=hid and h.published_at is not null and not r.legacy and not t.legacy and r.status='approved'
 $$;
 
-create index event_latest on public.ticket_events(ticket_id,created_at desc);
+-- Bound expensive image work independently of cheap map reads. Separate
+-- namespaces prevent anonymous reads from exhausting reviewer capacity.
+create function public.civic_render_allow(client_key text, preview boolean)
+returns boolean language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
+declare tick timestamptz:=date_trunc('minute',clock_timestamp());
+ prefix text:=case when preview then 'preview:' else 'photo:' end; n integer;
+begin
+ if client_key is null or length(client_key)<>64 or preview is null then raise exception 'BAD_REQUEST'; end if;
+ delete from civic_private.map_windows where bucket<tick-interval '2 minutes';
+ insert into civic_private.map_windows as w values(tick,prefix||client_key,1)
+ on conflict(bucket,client) do update set hits=w.hits+1 returning hits into n;
+ if n>(case when preview then 60 else 24 end) then return false; end if;
+ insert into civic_private.map_windows as w values(tick,prefix||'global',1)
+ on conflict(bucket,client) do update set hits=w.hits+1 returning hits into n;
+ return n<=120;
+end $$;
+revoke all on function public.civic_render_allow(text,boolean) from public,anon,authenticated;
+grant execute on function public.civic_render_allow(text,boolean) to service_role;
+
+-- event_timeline already covers (ticket_id,created_at) in either direction.
 -- Filter before LIMIT. All orderings use descending numeric key, id as tiebreaker.
 create function public.civic_search(subject_id uuid, resource text, state_filter text,
  before_key numeric, before_id uuid, page_size int, filters jsonb)
@@ -273,10 +292,15 @@ begin
  left join tickets t on t.hazard_id=h.id and not t.legacy
  where not r.legacy and
  case resource when 'reports' then (a.role='verifier' or r.citizen_id=a.id)
- else t.id is not null and civic_private.visible(a,t) end
+ -- Equivalent to civic_private.visible using the already joined owner.
+ else t.id is not null and case a.role
+   when 'citizen' then r.citizen_id=a.id
+   when 'staff' then t.department_id=a.department_id
+   when 'supervisor' then t.escalated or t.id in (select ticket_id from complaints)
+   else a.role in ('verifier','admin') end end
  and (state_filter is null or case resource when 'reports' then r.status::text else t.status::text end=state_filter
-   or (resource='tickets' and state_filter='reopen_pending' and exists
-     (select from reopen_requests rr where rr.ticket_id=t.id and rr.status='pending')))
+   or (resource='tickets' and state_filter='reopen_pending' and t.id in
+     (select ticket_id from reopen_requests where status='pending')))
  and (not filters?'category' or coalesce(h.category,r.category)::text=filters->>'category')
  and (not filters?'day' or (r.created_at at time zone 'Asia/Kolkata')::date=(filters->>'day')::date)
  and (not filters?'stage' or filters->>'stage' in (r.status::text,t.status::text))
@@ -289,16 +313,18 @@ begin
    case when r.city='bardhaman' then 'Burdwan' end,r.description,r.status,
    replace(t.status::text,'_',' '),t.priority,replace(coalesce(h.category,r.category)::text,'_',' '))),
    lower(filters->>'q'))>0 or (filters->'matches')?coalesce(h.category,r.category)::text)
+ ), activity as (
+ select ticket_id,max(created_at) as last_event from ticket_events
+ where filters->>'sort'='updated' and a.role<>'staff' group by ticket_id
  ), ranked as (
- select *,case
+ select cases.*,case
  when a.role='staff' then (case when closed_at is not null then -2e11 when escalated then 1e11 else 0 end)
    -extract(epoch from coalesce(case when needs_ack then ack_due_at end,resolve_due_at,created))
  when filters->>'sort'='oldest' then -extract(epoch from created)
- when filters->>'sort'='updated' then extract(epoch from greatest(created,reviewed_at,
-    (select max(e.created_at) from ticket_events e where e.ticket_id=tid)))
+ when filters->>'sort'='updated' then extract(epoch from greatest(created,reviewed_at,last_event))
  when filters->>'sort'='status' then (case when status='closed' then 0 when report_state='pending' then 3
    when report_state='rejected' then 1 else 2 end)*1e11+extract(epoch from created)
- else extract(epoch from created) end k from cases
+ else extract(epoch from created) end k from cases left join activity on activity.ticket_id=cases.tid
  ), slice as (
  select * from ranked where before_key is null or (k,id)<(before_key,before_id)
  order by k desc,id desc limit page_size+1

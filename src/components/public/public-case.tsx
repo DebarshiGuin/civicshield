@@ -17,9 +17,25 @@ export function PublicCase({id,standalone=false}:{id:string;standalone?:boolean}
     const ctl=new AbortController();
     safeApi<PublicDetail>("public/hazards/"+id,{signal:ctl.signal})
       .then(r=>{if(!ctl.signal.aborted)setResult(r);}).catch(()=>{if(!ctl.signal.aborted)setResult({error:{code:"UNAVAILABLE",message:"Try again."}});});
-    const restore=(e:PageTransitionEvent)=>{if(e.persisted){setResult(undefined);retry(n=>n+1);}};
+    function invalidate(){
+      ctl.abort();
+      setResult(undefined);
+      setMessage("");
+    }
+    function restore(e:PageTransitionEvent){
+      if(e.persisted){invalidate();retry(n=>n+1);}
+    }
+    function visibility(){
+      if(document.hidden) invalidate();
+      else retry(n=>n+1);
+    }
     window.addEventListener("pageshow",restore);
-    return ()=>{ctl.abort();window.removeEventListener("pageshow",restore);};
+    document.addEventListener("visibilitychange",visibility);
+    return ()=>{
+      ctl.abort();
+      window.removeEventListener("pageshow",restore);
+      document.removeEventListener("visibilitychange",visibility);
+    };
   },[id,refresh]);
   if(!Id.safeParse(id).success || (result && ("error" in result||result.data.id!==id)))
     return <div role="status">Public details unavailable. <Button size="sm" variant="outline" onClick={()=>retry(n=>n+1)}>Retry</Button></div>;

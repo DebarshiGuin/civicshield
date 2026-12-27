@@ -1,9 +1,10 @@
+import { upstream } from "@/lib/server/transport";
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { Catalog, type Identity as Actor } from "@/lib/contracts";
 import { config } from "./config";
 import { ApiError } from "./http";
-export function db() { const c=config();return createClient(c.url,c.key,{auth:{persistSession:false,autoRefreshToken:false}}); }
+export function db(signal?:AbortSignal) { const c=config();return createClient(c.url,c.key,{global:{fetch:upstream(signal)},auth:{persistSession:false,autoRefreshToken:false}}); }
 const messages = {
   UNAUTHENTICATED: "Sign in required",
   FORBIDDEN: "Role cannot perform this action",
@@ -12,8 +13,8 @@ const messages = {
   BAD_REQUEST: "Invalid workflow input",
 } as const;
 
-export async function rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
-  const { data, error } = await db().rpc(name, args);
+export async function rpc(name: string, args: Record<string, unknown>, signal?:AbortSignal): Promise<unknown> {
+  const { data, error } = await db(signal).rpc(name, args);
   if (!error) return data;
   if (error.code === "P0001" && error.message === "WRITE_LIMIT")
     throw new ApiError("RATE_LIMITED","Hourly account limit reached. Retry in an hour.",3600);
