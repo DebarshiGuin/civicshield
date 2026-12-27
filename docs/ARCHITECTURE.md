@@ -44,7 +44,7 @@ The browser never receives the Supabase service credential. UI control visibilit
 
 - **Next.js and React:** shared application and API in one TypeScript repository, without operating a separate backend host.
 - **PostgreSQL:** relational integrity, foreign keys, transactions, row locks and unique constraints suit workflow and audit records.
-- **PostGIS:** Polygon coverage determines the city and ward. A GiST index supports queries on the generalized publication point.
+- **PostGIS:** Polygon coverage determines the city and ward. A GiST index supports queries on the approved publication point.
 - **Private object storage:** photographs are separated from relational metadata and delivered through short-lived authorized links.
 - **Database scheduler:** escalation does not depend on an active browser session. It records persistent runs and deduplicates effects.
 - **Public access** uses the rate-limited map projection. Private routes recheck Auth claims and current database scope. Every write requires the configured Origin.
@@ -55,10 +55,12 @@ GitHub Actions validates the application and an isolated database; Vercel's nati
 
 See [development](DEVELOPMENT.md), [deployment](DEPLOYMENT.md), [database](DATABASE.md) and [security](SECURITY.md).
 
-## Frontend conventions
+## Design system
 
 Use semantic surface, foreground and border tokens from `src/app/globals.css`. Space controls in 4 px increments, with 12–16 px field gaps and 20–24 px section gaps. Standard targets are 44 px and compact controls 40 px. Keep status text alongside color. Preserve the custom label size in the Tailwind merge configuration.
 
-The pre-paint script and ThemeProvider share the same preference. Desktop Appearance and the mobile navigation drawer use native radio inputs. The map renders generalized points and groups loaded records in 32 px projected cells at the current zoom. The list retains individual records. The server remains authoritative for coverage, publication, roles and workflow stages.
+The pre-paint script and ThemeProvider share the same preference. Desktop Appearance and the mobile navigation drawer use native radio inputs. The map renders approved points and groups loaded records in 32 px projected cells at the current zoom. The list retains individual records. The server remains authoritative for coverage, publication, roles and workflow stages.
 
-Only interface preferences persist in browser storage. Drafts stay in memory. The production worker handles network failure for a bare home navigation and leaves other requests alone. It writes no caches and does not force a running page to update.
+Keep primary actions near their scope. Use compact rows for queues, text labels for deadlines and native dialogs for mobile navigation and enlarged evidence. The map uses Leaflet and attributed OpenStreetMap tiles with a muted low-luminance treatment in dark mode. Keep map symbols and attribution outside the tile filter. Coordinate lookup stays on device. An external autocomplete service would need separate privacy and [usage policy](https://operations.osmfoundation.org/policies/nominatim/) review.
+
+Account defaults apply at Google sign-in. Per-device appearance and per-tab city, filters and coarse map region are convenience settings. The browser never saves the GPS fix as a preference. Drafts stay in memory. The production worker handles network failure for a bare home navigation and leaves other requests alone. It writes no caches and does not force a running page to update.

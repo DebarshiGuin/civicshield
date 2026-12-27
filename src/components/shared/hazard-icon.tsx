@@ -1,4 +1,4 @@
-import { CircleDot, Construction, TriangleAlert, Waves, Zap } from "lucide-react";
+import { CircleDot, Construction, TriangleAlert, Waves, Zap, Route, Footprints, TrafficCone, Signpost, Fence, Droplets, Pipette, WavesLadder, UtilityPole, Lightbulb, Trash2, TreeDeciduous, Building, Landmark } from "lucide-react";
 import type { PublicHazard } from "@/lib/contracts";
 
 const symbols = {
@@ -6,6 +6,9 @@ const symbols = {
   drain: Waves,
   manhole: CircleDot,
   wiring: Zap,
+  damaged_road: Route, footpath: Footprints, signal: TrafficCone, road_sign: Signpost, obstruction: Fence,
+  waterlogging: Droplets, pipe_leak: Pipette, sewage: WavesLadder, pole: UtilityPole, streetlight: Lightbulb,
+  garbage: Trash2, fallen_tree: TreeDeciduous, structure: Building, facility: Landmark,
   other: TriangleAlert,
 };
 

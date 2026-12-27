@@ -1,4 +1,4 @@
-# v0.2 verification
+# Release verification
 
 CI runs the app and database jobs on pushes to `main` and on pull requests targeting `main`. A topic branch with an open pull request triggers only the pull request run.
 
@@ -10,7 +10,7 @@ npm run check
 npx playwright install --with-deps --only-shell chromium
 npm run test:e2e
 supabase start --exclude studio,edge-runtime,logflare,vector,supavisor
-supabase db reset --local --no-seed --version 20261224000300
+supabase db reset --local --no-seed --version 20261225000100
 supabase db push --local --dry-run
 supabase db push --local --yes
 psql_local() {
@@ -42,3 +42,11 @@ Keep these results separate from hosted acceptance and [physical-device testing]
 ### Frontend checks
 
 Public Chromium cases cover keyboard appearance selection, cold reloads, mobile dialogs, loaded cluster counts, saved filters, manifest icon dimensions, offline home navigation, empty Cache Storage and failed offline private requests. Authenticated cases include draft cancellation, explicit pin resets and admin section changes. Use a production build on localhost or HTTPS to check service workers. Verify the platform install prompt, standalone launch, safe areas and camera on physical devices separately.
+
+The upgrade starts at the eighth version. The activation rehearsal also runs the route expansion twice against both disposable ward sets. HTTP tests check account isolation, filtered cursor replay, category correction, withheld locations, derivative access and withdrawal. The real browser workflow reviews an image preview before publication. Physical camera quality, redaction judgement, hosted sign-in and production recovery still require independent checks.
+
+### Operational checks for v0.3
+
+The disposable CI stack lists the two pending versions from ledger eight, stops at nine and injects an error before version ten commits. It checks that the new tables, column and RPC rolled back before applying the original migration through the CLI. Keep this test on the loopback stack.
+
+The database job also runs EXPLAIN ANALYZE on the queue query with 1,000 temporary cases and measures warmed HTTP responses at concurrency four (areas and authenticated tickets) and two (masked WebP). Timings include client overhead. Small sample percentiles describe the CI run only. Do not load-test the hosted pilot. The backup replay covers selected rows and linked object bytes, not full Auth or project recovery.

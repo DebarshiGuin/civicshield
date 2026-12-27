@@ -40,6 +40,8 @@ export function mutation(op: keyof typeof routes) {
     const target = op === "reportCreate" ? null : (await context.params).id;
     if (op !== "reportCreate" && !Id.safeParse(target).success) return fail("BAD_REQUEST", "Invalid record ID");
     const data = await rpc("civic_workflow", { ...args, target });
-    return ok(output.parse(data), op === "reportCreate" ? 201 : 200);
+    const result=output.parse(data);
+    if ("report" in result) delete result.report.citizen_id;
+    return ok(result, op === "reportCreate" ? 201 : 200);
   });
 }

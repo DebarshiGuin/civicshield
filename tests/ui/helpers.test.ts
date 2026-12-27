@@ -57,7 +57,7 @@ describe("UI format & validation helpers", () => {
     expect(isOverdue(null, null)).toBe(false);
   });
 
-  it("validates image MIME types and 3 MiB limit", () => {
+  it("validates image MIME types and 2 MiB limit", () => {
     const valid = new File([new Uint8Array(100)], "ok.png", { type: "image/png" });
     expect(validateImageFile(valid)).toBeNull();
 
@@ -70,7 +70,7 @@ describe("UI format & validation helpers", () => {
     const tooLarge = new File([new Uint8Array(MAX_IMAGE_BYTES + 1)], "big.webp", {
       type: "image/webp",
     });
-    expect(validateImageFile(tooLarge)).toContain("3.00 MiB");
+    expect(validateImageFile(tooLarge)).toContain("2.00 MiB");
   });
 });
 

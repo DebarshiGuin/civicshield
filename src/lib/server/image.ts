@@ -26,7 +26,28 @@ export async function sanitizeImage(bytes: Uint8Array, mime: string) {
   try {
     const input = sharp(bytes, {limitInputPixels: 24000000, failOn:"warning"});
     const info = await input.metadata();
+    if (info.format==="png") {
+      const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      for(let i=8;i+12<=bytes.length;i+=view.getUint32(i)+12)
+        if(view.getUint32(i+4)===0x6163544c)return null;
+    }
     if ("image/" + info.format !== mime || (info.pages ?? 1) > 1) return null;
-    return await input.autoOrient().toBuffer();
+    const result=await input.autoOrient().resize({width:2400,height:2400,fit:"inside",withoutEnlargement:true}).toBuffer();
+    return result.length<=MAX_IMAGE_BYTES ? result : null;
   } catch { return null; }
+}
+
+// Paint opaque pixels before the final encode. Never send a source or overlay.
+export async function derivative(bytes: Uint8Array, masks: import("@/lib/contracts").Redactions) {
+  const {data,info:{width,height}}=await sharp(bytes,{limitInputPixels:24000000,failOn:"warning"})
+    .autoOrient().flatten({background:"#fff"}).toColourspace("srgb")
+    .resize({width:1440,height:1440,fit:"inside",withoutEnlargement:true})
+    .raw().toBuffer({resolveWithObject:true});
+  for(const m of masks){
+    const left=Math.floor(width*m.x/1000), right=Math.ceil(width*(m.x+m.width)/1000);
+    const bottom=Math.ceil(height*(m.y+m.height)/1000);
+    for(let y=Math.floor(height*m.y/1000);y<bottom;y++)
+      data.fill(0,(y*width+left)*3,(y*width+right)*3);
+  }
+  return sharp(data,{raw:{width,height,channels:3}}).webp({quality:80}).toBuffer();
 }

@@ -39,11 +39,19 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { fetchServiceAreas } from "@/lib/ui/api";
+import type { ServiceArea } from "@/lib/contracts";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
 
 function AdminContent(props: WorkspaceProps) {
   const queue = useQueue(props);
+  const [areas,setAreas]=useState<ServiceArea[]|null>(null);
+  React.useEffect(()=>{
+    const ctrl=new AbortController();
+    fetchServiceAreas(ctrl.signal).then(r=>{if(!ctrl.signal.aborted)setAreas("data" in r?r.data:[]);}).catch(()=>{if(!ctrl.signal.aborted)setAreas([]);});
+    return ()=>ctrl.abort();
+  },[queue.revision]);
   const {
     tickets: allTickets,
     catalog,
@@ -71,7 +79,7 @@ function AdminContent(props: WorkspaceProps) {
   );
   const [ruleWard, setRuleWard] = useState("");
   const [ruleCategory, setRuleCategory] = useState<
-    "pothole" | "manhole" | "drain" | "wiring" | "other"
+    keyof typeof CATEGORY_LABELS
   >("pothole");
   const [chosenDept, setRuleDeptId] = useState("");
   const activeDepartments = catalog?.departments.filter((d) => d.active) ?? [];
@@ -253,6 +261,7 @@ function AdminContent(props: WorkspaceProps) {
         refreshLabel="Refresh catalog"
       />
 
+      <p className="text-sm text-muted-foreground">Reporting · {areas ? areas.map(a=>cityLabel(a.slug)+(a.reporting_enabled?" enabled":" paused")).join(" · ")||"Status unavailable":"Checking cities…"}</p>
       {error && (
         <ApiErrorBanner
           error={error}
@@ -595,12 +604,7 @@ function AdminContent(props: WorkspaceProps) {
                       value={ruleCategory}
                       onChange={(e) =>
                         setRuleCategory(
-                          e.target.value as
-                            | "pothole"
-                            | "manhole"
-                            | "drain"
-                            | "wiring"
-                            | "other"
+                          e.target.value as keyof typeof CATEGORY_LABELS
                         )
                       }
                     >

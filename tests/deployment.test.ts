@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
+import { cookieOptions } from "@/lib/server/session";
 import { config } from "@/lib/server/config";
 
 vi.mock("server-only", () => ({}));
@@ -18,6 +19,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 it("enables secure cookies on the canonical production origin", () => {
   expect(config().secure).toBe(true);
+  expect(cookieOptions()).toEqual({httpOnly:true, secure:true, sameSite:"lax", path:"/"});
 });
 
 it.each([

@@ -15,7 +15,7 @@ Reporting a public infrastructure hazard does not guarantee that it will be exam
 
 ## Scope and actors
 
-CivicShield v0.2 supports Durgapur and Burdwan with owner-approved service boundaries. Supported categories are pothole, manhole, drain, wiring and other. Public visitors see generalized approved markers. The server determines report coverage and routing from the submitted pin.
+CivicShield supports Durgapur and Burdwan with owner-approved service boundaries. The [catalogue](../src/lib/categories.ts) groups 18 choices by roads, water, electrical and other public infrastructure. The old Other category remains readable on historical records. Visitors see reviewed public content only. The server determines report coverage and routing from the submitted pin.
 
 | Actor | Responsibilities |
 | --- | --- |

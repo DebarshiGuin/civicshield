@@ -46,7 +46,7 @@ async function signIn(page: Page, role: Role) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route("https://*.tile.openstreetmap.org/**", (r) => r.abort());
+  await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
   await page.route("**/api/public/service-areas", (r) =>
     r.fulfill({ json: { data: sampleServiceAreas } })
   );
@@ -72,7 +72,8 @@ test("report defaults ward to unmapped, blocks outside service area, and retries
   });
 
   await page.goto("/citizen/report");
-  await expect(page.getByLabel("Ward reference")).toHaveValue("unmapped");
+  await expect(page.getByText(/server checks the pin against verified wards/i)).toBeVisible();
+  await expect(page.getByLabel("Ward reference")).toHaveCount(0);
 
   // Out-of-area pin disables submit
   await page.getByLabel("Latitude").fill("22.57");
@@ -128,6 +129,7 @@ test("verifier sends publish_public on approval and forces false on rejection", 
     .getByLabel("Review reason (required)")
     .fill("Verified hazard location");
   await page.getByLabel(/Publish to public map/).check();
+  await page.getByLabel("Public summary").fill("Road surface needs repair");
   await page.getByRole("button", { name: /Approve/ }).click();
   await expect(page.getByText("Backend unavailable")).toBeVisible();
   expect(Review.parse(payloads[0]).publish_public).toBe(true);
@@ -137,7 +139,8 @@ test("verifier sends publish_public on approval and forces false on rejection", 
   expect(Review.parse(payloads[1]).publish_public).toBe(false);
 });
 
-test("verifier ignores late detail responses and submits explicit proof IDs", async ({
+for (const cancellable of [true, false]) {
+test(`verifier ${cancellable ? "cancels obsolete reads" : "ignores late detail responses"} and submits explicit proof IDs`, async ({
   page,
 }) => {
   await signIn(page, "verifier");
@@ -149,6 +152,20 @@ test("verifier ignores late detail responses and submits explicit proof IDs", as
   await page.route(/\/api\/reports(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [] } })
   );
+  // Also exercise a transport that delivers a response despite the abort.
+  await page.addInitScript(({cancellable, path}) => {
+    const send = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname === path && init?.signal) {
+        init.signal.addEventListener("abort", () => {
+          document.documentElement.dataset.detailCancelled = "true";
+        }, {once:true});
+        if (!cancellable) return send(input, {...init, signal:null});
+      }
+      return send(input, init);
+    };
+  }, {cancellable, path:"/api/tickets/" + closed.id});
   const delayed = Promise.withResolvers<void>();
   await page.route("**/api/tickets/" + closed.id, async (r) => {
     await delayed.promise;
@@ -169,9 +186,11 @@ test("verifier ignores late detail responses and submits explicit proof IDs", as
   await page.getByRole("button", { name: /Proof pending/ }).click();
   const reason = page.getByLabel("Independent proof review reason (required)");
   await expect(reason).toBeVisible();
-  const response = page.waitForResponse("**/api/tickets/" + closed.id);
+  await expect(page.locator("html")).toHaveAttribute("data-detail-cancelled", "true");
+  const response = cancellable ? null : page.waitForResponse("**/api/tickets/" + closed.id);
   delayed.resolve();
-  await response;
+  if (response) expect((await response).status()).toBe(200);
+  await expect(reason).toBeVisible();
   await reason.fill("Verified repair");
   const request = page.waitForRequest(
     "**/api/tickets/" + proof.id + "/proof-review"
@@ -181,6 +200,8 @@ test("verifier ignores late detail responses and submits explicit proof IDs", as
     uiTicketDetails[proof.id].proofs[0].id
   );
 });
+
+}
 
 test("staff proof upload validates length, binds ticket, and leaves closure to verifier", async ({
   page,
@@ -398,7 +419,7 @@ test("report form shows coverage warning, preserves manual pin on denied GPS, an
     .getByRole("radio", { name: "Dark" })
     .check({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /invert/);
+  await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /saturate.*contrast.*brightness/);
   await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(28, 28, 31)");
   await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
   await expect(page.locator(".leaflet-control-zoom-in")).toHaveCSS("filter", "none");
@@ -479,7 +500,7 @@ test("large phone JPEG rotates and fits, bad photos clear previous evidence",asy
   const preview=page.getByAltText("Selected photo preview");
   await expect(preview).toHaveJSProperty("naturalHeight",1800);
   await expect(preview).toHaveJSProperty("naturalWidth",1200);
-  expect(await preview.evaluate(async el=>(await fetch((el as HTMLImageElement).src)).blob().then(blob=>blob.size))).toBeLessThan(3145728);
+  expect(await preview.evaluate(async el=>(await fetch((el as HTMLImageElement).src)).blob().then(blob=>blob.size))).toBeLessThan(2097152);
   await input.setInputFiles({buffer:buffer.subarray(0,100),mimeType:"image/jpeg",name:"bad.jpg"});
   await expect(page.getByText(/Cannot read this photo/)).toBeVisible();
   await expect(preview).toHaveCount(0);
@@ -525,7 +546,7 @@ test("verifier pagination keeps status cursors independent and merges closed reo
   });
   await page.goto("/authority/verifier");
   await page.getByRole("button",{name:"Load older records"}).click();
-  await expect(page.getByText(/Counts and searches cover loaded records/)).toHaveCount(0);
+  await expect(page.getByText(/Counts show loaded matches/)).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Load older records"})).toHaveCount(0);
   for(const status of ["pending","proof_pending","closed","reopen_pending"]) {
     expect(seen).toContain(status+":null");
@@ -551,4 +572,42 @@ test("report review reflects the pin and preserves a draft when navigation is ca
   await page.locator("#report-city").selectOption("bardhaman");
   await expect(page.getByText(/Pin selected ·/)).toHaveCount(0);
   await expect(page.getByRole("button", {name:"Submit report"})).toBeDisabled();
+});
+
+test("account menu restores focus and saves only the active citizen profile",async({page})=>{
+  await signIn(page,"citizen");
+  await page.goto("/citizen");
+  const account=page.getByRole("button",{name:/Account,/});
+  await account.click();
+  const profile=page.getByRole("menuitem",{name:"My profile"});
+  await expect(profile).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(account).toBeFocused();
+  await account.click();
+  await profile.click();
+  await page.getByLabel("Display name").fill("Local pilot");
+  await page.getByLabel("Preferred city").selectOption("bardhaman");
+  await page.getByLabel("Sign-in appearance").selectOption("dark");
+  await page.getByRole("button",{name:"Save changes"}).click();
+  await expect(page.getByText("Preferences saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Display name")).toHaveValue("Local pilot");
+  await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
+  await expect(page.getByText(/Verified email/)).toBeVisible();
+  await page.goto("/citizen/report");
+  await expect(page.locator("#report-category option")).toHaveCount(18);
+  await expect(page.locator('#report-category option[value="other"]')).toHaveCount(0);
+});
+
+test("literal search words are independent from default sort and view", async({page})=>{
+  await signIn(page,"citizen");
+  await page.goto("/citizen");
+  for(const q of ["all","latest"]){
+    const query=page.waitForResponse(r=>{
+      const url=new URL(r.url());
+      return url.pathname==="/api/reports" && url.searchParams.get("q")===q;
+    });
+    await page.getByLabel("Search reports and tickets").fill(q);
+    expect((await query).status()).toBe(200);
+  }
 });

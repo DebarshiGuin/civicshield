@@ -21,7 +21,7 @@ it("correlates server failures without logging request details or client errors"
       const res=await guard("reports",async()=>{throw e;});
       expect(res.status).toBe(503);
       expect(JSON.parse(log.mock.lastCall![0])).toEqual({
-        ref:res.headers.get("X-Request-Id"),route:"reports",
+        ref:res.headers.get("X-Request-Id"),route:"reports",elapsedMs:expect.any(Number),
         classification:e instanceof ApiError ? "UNAVAILABLE" : "Unexpected",
         ...(e instanceof ApiError ? {db:"PGRST120"} : {}),
       });
@@ -35,4 +35,26 @@ it("rejects invalid UTF-8 before workflow validation",async()=>{
     method:"POST",headers:{"content-type":"application/json"},body:new Uint8Array([34,255,34])
   });
   await expect(json(request)).rejects.toMatchObject({code:"BAD_REQUEST"});
+});
+
+it("keeps network details private and passes cancellation through to upstream requests",async()=>{
+  const {safeApi}=await import("@/lib/ui/api");
+  const {upstream}=await import("@/lib/server/transport");
+  const ctrl=new AbortController();
+  const stub=vi.fn(async (_url:unknown,init?:RequestInit)=>{
+    expect(init?.cache).toBe("no-store");
+    init?.signal?.throwIfAborted();
+    throw new Error("sensitive provider details");
+  });
+  vi.stubGlobal("fetch",stub);
+  try {
+    const result=await safeApi("profile");
+    expect(result).toMatchObject({error:{code:"UNAVAILABLE"}});
+    expect(JSON.stringify(result)).not.toContain("sensitive");
+    const before=stub.mock.calls[0][1]?.signal;
+    expect(before).toBeInstanceOf(AbortSignal);
+    ctrl.abort();
+    await expect(upstream(ctrl.signal)("https://example.invalid")).rejects.toMatchObject({name:"AbortError"});
+    await expect(safeApi("profile",{signal:ctrl.signal})).rejects.toMatchObject({name:"AbortError"});
+  } finally { vi.unstubAllGlobals(); }
 });

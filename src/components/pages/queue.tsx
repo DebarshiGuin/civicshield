@@ -38,7 +38,7 @@ export function QueueHeader({
           {title}
         </h1>
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p>
-        {queue.hasMore && <p className="text-sm">Counts and searches cover loaded records. Load more for older work.</p>}
+        {queue.hasMore && <p className="text-sm">Counts show loaded matches. More results are available.</p>}
         {queue.notice && <p role="status">{queue.notice}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -89,7 +89,7 @@ export function QueueSearch({
         <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           className="pl-10"
-          type="search"
+          type="search" maxLength={100}
           aria-label={label}
           placeholder={placeholder}
           value={value}
@@ -99,12 +99,6 @@ export function QueueSearch({
       {children}
     </div>
   );
-}
-
-export function matchesTicket(ticket: Ticket, query: string) {
-  return [ticket.id, ticket.category && CATEGORY_LABELS[ticket.category],
-    ticket.city && cityLabel(ticket.city), ticket.ward, ticket.priority]
-    .join(" ").toLowerCase().includes(query);
 }
 
 export function TicketQueue({

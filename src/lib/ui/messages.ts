@@ -60,7 +60,7 @@ export const messages = {
     reportingUnconfigured: (cityName: string) =>
       `No active reporting area is configured for ${cityName}.`,
     publicPrivacyNote:
-      "Only approved hazards appear here. Locations are approximate and photos stay private.",
+      "Only reviewed details appear here. A pin may show the exact location or an approximate area.",
   },
   report: {
     outsideServiceArea: (cityName: string) =>

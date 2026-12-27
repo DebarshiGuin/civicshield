@@ -1,3 +1,4 @@
+import { CATEGORY_LABELS } from "@/lib/categories";
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
@@ -36,8 +37,9 @@ function sign(scope: string, value: string) {
   return createHmac("sha256", config().secret).update(scope + ":" + value).digest("hex");
 }
 
-const position = z.tuple([Timestamp, Id]);
-export function page(scope: unknown[], cursor: string | undefined, limit: number) {
+
+export function page(scope: unknown[], cursor: string | undefined, limit: number, ranked=false) {
+  const position=z.tuple([ranked ? z.string().regex(/^-?\d+(\.\d+)?$/) : Timestamp, Id]);
   const key = JSON.stringify(scope);
   function read() {
     if (cursor === undefined) return [null, null] as const;
@@ -65,11 +67,22 @@ export function queue(resource: "reports" | "tickets") {
   return (request: Request) => guard(resource, async () => {
     const user = await actor();
     const states = resource === "reports" ? ReportStatus : TicketStatus.or(z.literal("reopen_pending"));
-    const {limit, cursor, status} = query(request,z.strictObject({...paging, status:states.optional()}));
-    const p = page([resource,user.id,user.role,user.department_id,status],cursor,limit);
-    const rows = await rpc("civic_queue", {subject_id:user.id,resource,state_filter:status ?? null,...p.args});
-    const result = resource === "reports" ? p.result(Report.array().parse(rows)) : p.result(Ticket.array().parse(rows));
-    const response = ok(result.items);
+    const {limit,cursor,status,...filters} = query(request,z.strictObject({
+      ...paging, status:states.optional(), q:z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cs}]+$/u).optional(),
+      day:z.iso.date().optional(), category:Category.optional(), stage:TicketStatus.or(ReportStatus).optional(),
+      view:z.enum(["escalated","reassignable","overdue"]).optional(),
+      sort:z.enum(["oldest","latest","status","updated"]).optional(),
+    }));
+    const matches=filters.q ? Category.options.filter(k=>CATEGORY_LABELS[k].toLowerCase().includes(filters.q!.toLowerCase())) : [];
+    const p=page([resource,user.id,user.role,user.department_id,status,filters],cursor,limit,true);
+    const rows = await rpc("civic_search", {subject_id:user.id,resource,state_filter:status ?? null,
+      before_key:p.args.before_time,before_id:p.args.before_id,page_size:limit,filters:{...filters,matches}},request.signal);
+    const items=z.array(z.object({sort_key:z.string(),item:resource==="reports"?Report:Ticket})).parse(rows);
+    const result=p.result(items.map(({sort_key,item})=>({id:item.id,created_at:sort_key,item})));
+    const response = ok(result.items.map(({item})=>{
+      if(user.role!=="citizen" && "citizen_id" in item) delete item.citizen_id;
+      return item;
+    }));
     if (result.next_cursor) response.headers.set("X-Next-Cursor",result.next_cursor);
     return response;
   });
@@ -77,14 +90,8 @@ export function queue(resource: "reports" | "tickets") {
 
 export function publicRead(resource: "areas" | "hazards") {
   return (request:Request) => guard(resource, async () => {
-    const forwarded = config().hosted && request.headers.get("x-forwarded-for");
-    const address = forwarded && isIP(forwarded) ? forwarded : "shared";
-    const client_key = sign("ip-" + Math.floor(Date.now()/86400000),address);
-    if (await rpc(resource === "areas" ? "civic_area_allow" : "civic_map_allow",{client_key}) !== true) {
-      const response = fail("RATE_LIMITED","Request limit reached. Retry in a minute.");
-      response.headers.set("Retry-After","60");
-      return response;
-    }
+    const limited=await publicLimit(request,resource);
+    if(limited) return limited;
     if (resource === "areas") {
       query(request,z.strictObject({}));
       return ok(ServiceArea.array().length(2).parse(await rpc("civic_areas",{})));
@@ -93,7 +100,21 @@ export function publicRead(resource: "areas" | "hazards") {
     const p = page(["map",city,bbox,category,status],cursor,limit);
     const rows = await rpc("civic_map",{
       area:city,bbox,kind:category ?? null,state_filter:status ?? null,...p.args,
-    });
+    },request.signal);
     return ok(p.result(PublicHazard.array().parse(rows)));
   });
+}
+
+export async function publicLimit(request:Request,resource:"areas"|"hazards"|"photo"|"preview",actorId?:string) {
+    const forwarded = config().hosted && request.headers.get("x-forwarded-for");
+    const address = forwarded && isIP(forwarded) ? forwarded : "shared";
+    const client_key = sign("ip-" + Math.floor(Date.now()/86400000),actorId ?? address);
+    const permitted = resource === "photo" || resource === "preview"
+      ? await rpc("civic_render_allow",{client_key,preview:resource==="preview"})
+      : await rpc(resource === "areas" ? "civic_area_allow" : "civic_map_allow",{client_key});
+    if (permitted !== true) {
+      const response = fail("RATE_LIMITED","Request limit reached. Retry in a minute.");
+      response.headers.set("Retry-After","60");
+      return response;
+    }
 }

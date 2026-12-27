@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  Catalog,
+  Catalog, Profile, PublicDetail,
   Deadline,
   Department,
   ErrorCode,
@@ -24,7 +24,7 @@ import {
 export const sessionExpired = "civicshield:session-expired";
 
 const successSchemas: Record<string, z.ZodType> = {
-  me: Identity,
+  me: Identity, profile: Profile,
   reports: Report.array(),
   tickets: Ticket.array(),
   catalog: Catalog,
@@ -41,6 +41,7 @@ function responseSchema(path: string, method: string): z.ZodType | undefined {
   if (cleanPath === "session" && method === "DELETE") {
     return z.object({ signedOut: z.literal(true) });
   }
+  if (cleanPath.startsWith("public/hazards/")) return PublicDetail;
   if (cleanPath === "public/hazards") return PublicHazardsPage;
   if (cleanPath === "public/service-areas") return ServiceArea.array();
   if (cleanPath === "reports" && method === "POST") return Report;
@@ -83,9 +84,11 @@ export async function safeApi<T>(
   const method = (options.method ?? "GET").toUpperCase();
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
+  const deadline = AbortSignal.timeout(isFormData ? 45_000 : 25_000);
+  const signal = options.signal ? AbortSignal.any([deadline,options.signal]) : deadline;
   try {
     const res = await fetch("/api/" + path, {
-      ...options,
+      ...options, signal,
       credentials: "same-origin",
       cache: "no-store",
       headers: {
@@ -94,6 +97,7 @@ export async function safeApi<T>(
       },
     });
     const raw: unknown = await res.json().catch(() => null);
+    signal.throwIfAborted();
     const authFailure = res.status === 401 || res.status === 403;
     const cleanPath = path.split("?")[0];
     const schema = responseSchema(cleanPath, method);
@@ -134,17 +138,13 @@ export async function safeApi<T>(
       },
     };
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw err;
-    }
-    const detail =
-      err instanceof Error && err.message
-        ? err.message
-        : "Network or server parse error.";
+    if (options.signal?.aborted) throw err;
     return {
       error: {
         code: "UNAVAILABLE",
-        message: `Request failed (${detail}). Please check your connection and try again.`,
+        message: deadline.aborted
+          ? "The request timed out. Check the result before retrying the same action."
+          : "Request failed. Check your connection and try again.",
       },
     };
   }

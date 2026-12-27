@@ -1,3 +1,4 @@
+import { upstream } from "@/lib/server/transport";
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { config as settings } from "@/lib/server/config";
@@ -37,6 +38,7 @@ async function protect(request: NextRequest) {
   const c = settings();
   let response = NextResponse.next({request});
   const client = createServerClient(c.url, c.publishable, {
+    global: {fetch:upstream()},
     cookieOptions: {name: cookieName, ...cookieOptions()},
     cookies: {
       getAll: () => request.cookies.getAll(),

@@ -116,7 +116,7 @@ export function StaffTicketWorkbench({
     setProofError(null);
     if (!proofFile) {
       setProofFileError(
-        "Upload an after-repair photo (JPEG, PNG, or WebP, up to 25 MiB before resizing)."
+        "Upload an after-repair photo (JPEG, PNG, or WebP)."
       );
       return;
     }

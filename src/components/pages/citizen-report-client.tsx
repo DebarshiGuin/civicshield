@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowLeft, Send } from "lucide-react";
 import {
-  Category,
+  SubmissionCategory,
   City,
   CreateReport,
   Location,
@@ -16,6 +16,7 @@ import {
   type Report,
   type ServiceArea,
 } from "@/lib/contracts";
+import { categoryGroups } from "@/lib/categories";
 import { isPointInBounds } from "@/lib/ui/map";
 import {
   CATEGORY_LABELS,
@@ -43,7 +44,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input, Label, Select, Textarea } from "@/components/ui/form-controls";
+import { Label, Select, Textarea } from "@/components/ui/form-controls";
 import { Alert } from "@/components/ui/alert";
 
 function Step({ number }: { number: number }) {
@@ -53,7 +54,7 @@ function Step({ number }: { number: number }) {
 const FormSchema = z.object({
   city: City,
   ward: z.string().trim().min(1, "Ward is required").max(40),
-  category: Category,
+  category: SubmissionCategory,
   description: Reason,
   location: Location,
 });
@@ -388,7 +389,7 @@ function ReportFormContent() {
           Report a hazard
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Photos and descriptions stay private. A verifier can publish an approximate location after review.
+          Mark the hazard itself. A verifier will check the location, description and photo before routing.
         </p>
       </div>
 
@@ -476,11 +477,9 @@ function ReportFormContent() {
               <div className="space-y-1.5">
                 <Label htmlFor="report-category">Category</Label>
                 <Select id="report-category" {...register("category")}>
-                  {Object.entries(CATEGORY_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
+                  {Object.entries(categoryGroups).map(([group,keys])=>
+                    <optgroup key={group} label={group}>{keys.map(k=>
+                      <option key={k} value={k}>{CATEGORY_LABELS[k]}</option>)}</optgroup>)}
                 </Select>
               </div>
             </div>
@@ -560,29 +559,7 @@ function ReportFormContent() {
               )}
             />
 
-            <div className="grid gap-2 border-t border-border pt-4 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center">
-              <Label className="sm:col-span-2" htmlFor="report-ward">Ward reference</Label>
-              <Input
-                id="report-ward"
-                className="bg-surface-muted text-muted-foreground"
-                readOnly
-                maxLength={40}
-                placeholder="unmapped"
-                aria-invalid={Boolean(errors.ward)}
-                aria-describedby={
-                  errors.ward ? "ward-error ward-help" : "ward-help"
-                }
-                {...register("ward")}
-              />
-              <p id="ward-help" className="text-xs text-muted-foreground">
-                {messages.report.wardNote}
-              </p>
-              {errors.ward && (
-                <p id="ward-error" role="alert" className="text-xs text-danger">
-                  {errors.ward.message}
-                </p>
-              )}
-            </div>
+            <p className="border-t pt-3 text-sm text-muted-foreground">{messages.report.wardNote}</p>
           </CardContent>
         </Card>
 
@@ -618,6 +595,9 @@ function ReportFormContent() {
             <p className="text-muted-foreground" role="status">
               {pinSelected ? "Pin selected · " + location.latitude.toFixed(5) + ", " + location.longitude.toFixed(5)
                 : "Select a pin, enter coordinates or use GPS."}
+            </p>
+            <p className="col-span-full border-t pt-3 text-sm leading-6">
+              This pilot is not an emergency service. A verifier may publish a summary, the exact or approximate hazard location and reviewed photos. Your account and original files stay private. Avoid personal details in the description.
             </p>
             <p>{preparing ? "Preparing image…" : photo ? "Photo ready for upload" : "Attach a photo of the hazard."}</p>
           </CardContent>

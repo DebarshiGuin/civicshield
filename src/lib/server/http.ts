@@ -8,23 +8,24 @@ const headers={"Cache-Control":"no-store"};
 export function ok<T>(data:T,status=200){return NextResponse.json({data},{status,headers});}
 export function fail(code:ErrorCode,message:string){return NextResponse.json({error:{code,message}},{status:statuses[code],headers});}
 // Route labels are static operation names, never a URL, path parameter or payload.
-export function diagnostic(route: string, error: unknown) {
+export function diagnostic(route: string, error: unknown, elapsedMs?:number) {
   const ref = crypto.randomUUID();
   const db = error instanceof ApiError ? error.dbCode : undefined;
   const classification = error instanceof ApiError ? error.code
     : error instanceof TypeError ? "TypeError" : "Unexpected";
-  console.error(JSON.stringify({route,ref,classification,
+  console.error(JSON.stringify({route,ref,classification,elapsedMs,
     db: db && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(db) ? db : undefined}));
   return ref;
 }
 
 export async function guard(route:string, handler:()=>Promise<Response>) {
+  const started = performance.now();
   try { return await handler(); }
   catch (error) {
     const e = error instanceof ApiError ? error : new ApiError("UNAVAILABLE","Service unavailable");
     const response = fail(e.code,e.message);
     if (response.status >= 500)
-      response.headers.set("X-Request-Id",diagnostic(route,error));
+      response.headers.set("X-Request-Id",diagnostic(route,error,Math.round(performance.now()-started)));
     if (e.retryAfter) response.headers.set("Retry-After",String(e.retryAfter));
     return response;
   }
