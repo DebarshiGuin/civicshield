@@ -673,4 +673,11 @@ test("public map remembers zoom in this tab and exposes tile retry", async ({pag
   await page.getByRole("button",{name:"Full screen map"}).click();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button",{name:"Full screen map"})).toHaveAttribute("aria-pressed","false");
+  await page.route("https://tile.openstreetmap.org/**", route => route.fulfill({
+    contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'
+  }));
+  const retry = page.getByRole("button",{name:"Reload map tiles"});
+  await retry.click();
+  await expect(page.locator(".leaflet-tile-loaded").first()).toBeVisible();
+  await expect(retry).toBeHidden();
 });

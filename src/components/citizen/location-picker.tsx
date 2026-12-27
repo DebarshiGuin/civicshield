@@ -193,8 +193,7 @@ export function LocationPicker({
         </div>
         </div>
       </details>
-      <div>
-        <div
+      <div
           id="loc-source" role="status"
           className="flex items-center gap-1.5 text-xs text-muted-foreground"
         >
@@ -205,7 +204,6 @@ export function LocationPicker({
           {value.source === "gps"
             ? `GPS (±${value.accuracy_m ?? "?"} m)`
             : position ? "Manual pin" : "No pin selected"}
-        </div>
       </div>
 
       {error && (

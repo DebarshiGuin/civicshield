@@ -562,7 +562,7 @@ function ReportFormContent() {
               )}
             />
 
-            <p className="border-t pt-3 text-sm text-muted-foreground">{messages.report.wardNote}</p>
+            <p className="border-t border-border pt-3 text-sm text-muted-foreground">{messages.report.wardNote}</p>
           </CardContent>
         </Card>
 
@@ -599,7 +599,7 @@ function ReportFormContent() {
               {pinSelected ? "Pin selected · " + location.latitude.toFixed(5) + ", " + location.longitude.toFixed(5)
                 : "Select a pin, enter coordinates or use GPS."}
             </p>
-            <p className="col-span-full border-t pt-3 text-sm leading-6">
+            <p className="col-span-full border-t border-border pt-3 text-sm leading-6">
               This pilot is not an emergency service. A verifier may publish a summary, the exact or approximate hazard location and reviewed photos. Your account and original files stay private. Avoid personal details in the description.
             </p>
             <p role="status">{submitting ? submitLabel : preparing ? "Preparing image…" : photo ? "Photo ready for upload" : "Attach a photo of the hazard."}</p>

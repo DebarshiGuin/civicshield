@@ -138,7 +138,6 @@ export function PublicMapApp() {
 
   const [tilesFailed, setTilesFailed] = useState(false);
   const [tileAttempt, setTileAttempt] = useState(0);
-  const onTileError = useCallback(() => setTilesFailed(true), []);
   const [expanded,setExpanded]=useState(false);
   const [placeError,setPlaceError]=useState("");
   const [mapRevision,searchHere]=useState(0);
@@ -726,7 +725,7 @@ export function PublicMapApp() {
 
         <section aria-label="Civic hazard map" className="relative isolate min-h-0 min-w-0 flex-1 bg-map-bg">
           <DynamicPublicMap
-            onTileError={onTileError}
+            onTileFailureChange={setTilesFailed}
             tileAttempt={tileAttempt}
             center={center}
             zoom={zoom}
@@ -763,7 +762,7 @@ export function PublicMapApp() {
                 cancelLocation();setPlaceError("");setCenter({lat,lng});setZoom(16);setViewKey(k=>k+1);
                 e.currentTarget.closest("details")!.open=false;
               }}>
-                <label className="grid gap-1">Find coordinates<input className="min-w-0 rounded border bg-surface p-2" name="point" autoComplete="off" placeholder="Latitude, longitude"/></label>
+                <label className="grid gap-1">Find coordinates<input className="min-w-0 rounded border border-border-strong bg-surface p-2" name="point" autoComplete="off" placeholder="Latitude, longitude"/></label>
                 <Button type="submit" size="sm" variant="outline">Go to pin</Button>
                 {placeError&&<span role="alert">{placeError}</span>}
               </form>
@@ -796,13 +795,13 @@ export function PublicMapApp() {
             >
               <MapPinned className="size-[18px]" aria-hidden="true" />
             </Button>
+            {tilesFailed && (
+              <Button variant="outline" size="icon" title="Reload map tiles" aria-label="Reload map tiles"
+                onClick={() => {setTilesFailed(false); setTileAttempt(n => n + 1);}}>
+                <RefreshCw className="size-[18px]" aria-hidden />
+              </Button>
+            )}
           </div>
-          {tilesFailed && (
-            <Button variant="outline" size="sm" className="absolute right-3 top-[248px] text-xs"
-              onClick={() => {setTilesFailed(false); setTileAttempt(n => n + 1);}}>
-              Reload map tiles
-            </Button>
-          )}
           {locationMessage && (
             <div className="absolute bottom-8 left-3 flex max-w-[min(22rem,calc(100%-5rem))] items-center gap-2 rounded-md border border-border bg-surface py-1 pl-3 pr-1 text-xs leading-4 shadow-sm">
               <Crosshair aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

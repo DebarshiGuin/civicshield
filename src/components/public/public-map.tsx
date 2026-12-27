@@ -26,7 +26,7 @@ interface PublicMapProps {
   center: { lat: number; lng: number };
   zoom: number;
   hazards: PublicHazard[];
-  onTileError: () => void;
+  onTileFailureChange: (failed: boolean) => void;
   tileAttempt: number;
   selectedId: string | null;
   userPosition: { lat: number; lng: number } | null;
@@ -87,7 +87,7 @@ export default function PublicMap({
   center,
   zoom,
   hazards,
-  onTileError,
+  onTileFailureChange,
   tileAttempt,
   selectedId,
   userPosition,
@@ -95,6 +95,7 @@ export default function PublicMap({
   onSelect,
   onBoundsChange,
 }: PublicMapProps) {
+  const failedTiles = useRef(new Set<HTMLImageElement>());
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
   const ringColor = isDark ? "#fafafa" : "#18181b";
@@ -112,7 +113,21 @@ export default function PublicMap({
       <ZoomControl position="topright" />
       <TileLayer
         key={tileAttempt}
-        eventHandlers={{tileerror: onTileError}}
+        eventHandlers={{
+          loading: () => {
+            for (const tile of failedTiles.current) {
+              if (!tile.isConnected) failedTiles.current.delete(tile);
+            }
+            if (!failedTiles.current.size) onTileFailureChange(false);
+          },
+          tileerror: ({tile}) => {
+            failedTiles.current.add(tile);
+            onTileFailureChange(true);
+          },
+          tileunload: ({tile}) => {
+            if (failedTiles.current.delete(tile) && !failedTiles.current.size) onTileFailureChange(false);
+          },
+        }}
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         maxZoom={18}
