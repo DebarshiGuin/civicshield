@@ -139,7 +139,8 @@ test("verifier sends publish_public on approval and forces false on rejection", 
   expect(Review.parse(payloads[1]).publish_public).toBe(false);
 });
 
-test("verifier ignores late detail responses and submits explicit proof IDs", async ({
+for (const cancellable of [true, false]) {
+test(`verifier ${cancellable ? "cancels obsolete reads" : "ignores late detail responses"} and submits explicit proof IDs`, async ({
   page,
 }) => {
   await signIn(page, "verifier");
@@ -151,6 +152,20 @@ test("verifier ignores late detail responses and submits explicit proof IDs", as
   await page.route(/\/api\/reports(?:\?.*)?$/, (r) =>
     r.fulfill({ json: { data: [] } })
   );
+  // Also exercise a transport that delivers a response despite the abort.
+  await page.addInitScript(({cancellable, path}) => {
+    const send = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname === path && init?.signal) {
+        init.signal.addEventListener("abort", () => {
+          document.documentElement.dataset.detailCancelled = "true";
+        }, {once:true});
+        if (!cancellable) return send(input, {...init, signal:null});
+      }
+      return send(input, init);
+    };
+  }, {cancellable, path:"/api/tickets/" + closed.id});
   const delayed = Promise.withResolvers<void>();
   await page.route("**/api/tickets/" + closed.id, async (r) => {
     await delayed.promise;
@@ -171,9 +186,11 @@ test("verifier ignores late detail responses and submits explicit proof IDs", as
   await page.getByRole("button", { name: /Proof pending/ }).click();
   const reason = page.getByLabel("Independent proof review reason (required)");
   await expect(reason).toBeVisible();
-  const response = page.waitForResponse("**/api/tickets/" + closed.id);
+  await expect(page.locator("html")).toHaveAttribute("data-detail-cancelled", "true");
+  const response = cancellable ? null : page.waitForResponse("**/api/tickets/" + closed.id);
   delayed.resolve();
-  await response;
+  if (response) expect((await response).status()).toBe(200);
+  await expect(reason).toBeVisible();
   await reason.fill("Verified repair");
   const request = page.waitForRequest(
     "**/api/tickets/" + proof.id + "/proof-review"
@@ -183,6 +200,8 @@ test("verifier ignores late detail responses and submits explicit proof IDs", as
     uiTicketDetails[proof.id].proofs[0].id
   );
 });
+
+}
 
 test("staff proof upload validates length, binds ticket, and leaves closure to verifier", async ({
   page,
