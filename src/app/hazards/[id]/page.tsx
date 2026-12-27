@@ -2,6 +2,8 @@ import Link from "next/link";
 import { PublicCase } from "@/components/public/public-case";
 import { BrandMark } from "@/components/shared/brand-mark";
 
+export const metadata = { title: "Public hazard" };
+
 export default async function Page({params}:{params:Promise<{id:string}>}){
   const {id}=await params;
   return <main className="mx-auto max-w-2xl space-y-6 px-4 py-8">

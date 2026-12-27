@@ -77,3 +77,11 @@ it("rejects animated input and removes uploaded location metadata before private
   expect((await sharp(animation).metadata()).pages).toBe(2);
   expect(await sanitizeImage(animation,"image/webp")).toBeNull();
 });
+
+it("restricts account destinations to their role and rejects path suffixes",()=>{
+  expect(loginDestination("citizen","/citizen/preferences")).toBe("/citizen/preferences");
+  expect(loginDestination("citizen","/authority/preferences")).toBe("/");
+  expect(loginDestination("staff","/authority/preferences")).toBe("/authority/preferences");
+  expect(loginDestination("staff","/citizen/preferences")).toBe("/authority/staff");
+  expect(loginDestination("citizen","/citizen/preferences//example.org")).toBe("/");
+});

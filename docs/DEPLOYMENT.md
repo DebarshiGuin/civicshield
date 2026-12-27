@@ -6,7 +6,7 @@ For cutover, verify Vercel Settings → Environments → Production → Branch T
 
 ### Existing pilot
 
-The v0.3.0 candidate requires ten migrations. For a v0.2.2 pilot with eight entries, follow the maintenance steps below. Do not run the [activation transaction](../scripts/activate-pilot.sql) on enabled cities. Do not reseed or reimport coverage. Confirm both [public flags](https://civicshield-pwa.vercel.app/api/public/service-areas) before and after cutover.
+The v0.3.1 frontend uses the same ten migrations as v0.3.0. A configured v0.3.0 installation needs only the normal Git deployment. Verify the production SHA, both city flags, map tiles and protected redirects. The previous v0.3.0 build remains compatible with this schema. For a v0.2.2 pilot with eight entries, follow the maintenance steps below. Do not run the [activation transaction](../scripts/activate-pilot.sql) on enabled cities. Do not reseed or reimport coverage. Confirm both [public flags](https://civicshield-pwa.vercel.app/api/public/service-areas) before and after cutover.
 
 ### New installations and recovery
 

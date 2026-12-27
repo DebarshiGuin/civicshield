@@ -16,17 +16,19 @@ import { buttonVariants } from "@/components/ui/button";
 
 export function AppShell({
   identity,
+  loading,
   onLogout,
   children,
 }: {
   identity: Identity | null;
+  loading: boolean;
   onLogout?: () => void;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex min-h-screen flex-col">
       <div className="sticky top-0 z-30">
-        <Navigation identity={identity} onLogout={onLogout} />
+        <Navigation loading={loading} identity={identity} onLogout={onLogout} />
       </div>
       <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {children}
@@ -151,7 +153,7 @@ export function Workspace({ role, content: Content }: WorkspaceOptions) {
   const { identity, loading, error, refresh, logout, logoutError } =
     useSession();
   return (
-    <AppShell identity={identity} onLogout={logout}>
+    <AppShell loading={loading} identity={identity} onLogout={logout}>
       {logoutError && (
         <div className="mb-4">
           <Alert variant="error" title="Sign-out failed">

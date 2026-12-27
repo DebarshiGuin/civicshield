@@ -26,11 +26,13 @@ interface PublicMapProps {
   center: { lat: number; lng: number };
   zoom: number;
   hazards: PublicHazard[];
+  onTileError: () => void;
+  tileAttempt: number;
   selectedId: string | null;
   userPosition: { lat: number; lng: number } | null;
   viewKey: number;
   onSelect: (id: string) => void;
-  onBoundsChange: (bounds: MapBounds) => void;
+  onBoundsChange: (bounds: MapBounds, level: number) => void;
 }
 
 function getBbox(map: ReturnType<typeof useMap>): MapBounds {
@@ -47,7 +49,7 @@ function MapController({
   center: { lat: number; lng: number };
   zoom: number;
   viewKey: number;
-  onBoundsChange: (bounds: MapBounds) => void;
+  onBoundsChange: (bounds: MapBounds, level: number) => void;
 }) {
   const map = useMap();
   useEffect(()=>{
@@ -61,7 +63,7 @@ function MapController({
   useEffect(() => {
     if (!initialized.current) {
       initialized.current = true;
-      onBoundsChange(getBbox(map));
+      onBoundsChange(getBbox(map), map.getZoom());
     }
   }, [map, onBoundsChange]);
 
@@ -69,12 +71,12 @@ function MapController({
     if (lastViewKey.current === viewKey) return;
     lastViewKey.current = viewKey;
     map.setView([center.lat, center.lng], zoom, { animate: false });
-    onBoundsChange(getBbox(map));
+    onBoundsChange(getBbox(map), map.getZoom());
   }, [center.lat, center.lng, zoom, viewKey, map, onBoundsChange]);
 
   useMapEvents({
     moveend() {
-      onBoundsChange(getBbox(map));
+      onBoundsChange(getBbox(map), map.getZoom());
     },
   });
 
@@ -85,6 +87,8 @@ export default function PublicMap({
   center,
   zoom,
   hazards,
+  onTileError,
+  tileAttempt,
   selectedId,
   userPosition,
   viewKey,
@@ -107,6 +111,8 @@ export default function PublicMap({
     >
       <ZoomControl position="topright" />
       <TileLayer
+        key={tileAttempt}
+        eventHandlers={{tileerror: onTileError}}
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         maxZoom={18}

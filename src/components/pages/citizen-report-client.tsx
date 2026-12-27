@@ -54,7 +54,7 @@ function Step({ number }: { number: number }) {
 const FormSchema = z.object({
   city: City,
   ward: z.string().trim().min(1, "Ward is required").max(40),
-  category: SubmissionCategory,
+  category: z.union([SubmissionCategory, z.literal("")]).pipe(SubmissionCategory),
   description: Reason,
   location: Location,
 });
@@ -124,12 +124,12 @@ function ReportFormContent() {
     handleSubmit,
     setValue,
     formState: { errors },
-  } = useForm<ReportFormValues>({
+  } = useForm<z.input<typeof FormSchema>, unknown, ReportFormValues>({
     resolver: zodResolver(FormSchema),
     defaultValues: {
       city: "durgapur",
       ward: "unmapped",
-      category: "pothole",
+      category: "",
       description: "",
       location: {
         latitude: Number.NaN,
@@ -227,7 +227,7 @@ function ReportFormContent() {
   }
 
   const pinSelected = Location.safeParse(location).success;
-  const hasDraft = Boolean(description || photo || pinSelected || preparing);
+  const hasDraft = Boolean(category || description || photo || pinSelected || preparing);
   useEffect(() => {
     if (!hasDraft) return;
     const unload = (event: BeforeUnloadEvent) => {
@@ -361,6 +361,7 @@ function ReportFormContent() {
       setUploadedPhotoId(null);
       setPhoto(null);
       setValue("location", {latitude:Number.NaN,longitude:Number.NaN,source:"manual",accuracy_m:null});
+      setValue("category", "");
       setValue("description", "", { shouldValidate: false });
     } finally {
       setSubmitting(false);
@@ -368,9 +369,9 @@ function ReportFormContent() {
   }
 
   const submitDisabled =
-    preparing || submitting || locating || !Location.safeParse(location).success || !reporting.canReport || outsideArea;
+    !category || preparing || submitting || locating || !Location.safeParse(location).success || !reporting.canReport || outsideArea;
   const submitLabel = submitting
-    ? "Submitting…"
+    ? uploadedPhotoId ? "Submitting…" : "Uploading photo…"
     : reporting.canReport
       ? "Submit report"
       : reporting.label;
@@ -476,11 +477,13 @@ function ReportFormContent() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="report-category">Category</Label>
-                <Select id="report-category" {...register("category")}>
+                <Select id="report-category" required aria-invalid={!!errors.category} {...register("category")}>
+                  <option value="" disabled>Choose a category</option>
                   {Object.entries(categoryGroups).map(([group,keys])=>
                     <optgroup key={group} label={group}>{keys.map(k=>
                       <option key={k} value={k}>{CATEGORY_LABELS[k]}</option>)}</optgroup>)}
                 </Select>
+                {errors.category && <p role="alert" className="text-sm text-danger">Choose the type of hazard.</p>}
               </div>
             </div>
 
@@ -587,7 +590,7 @@ function ReportFormContent() {
           <CardHeader><CardTitle><Step number={4} />Review before submitting</CardTitle></CardHeader>
           <CardContent className="grid gap-x-6 gap-y-2 text-sm lg:grid-cols-2">
             <p className="flex items-center gap-2 font-semibold">
-              <HazardIcon category={category} />{CATEGORY_LABELS[category]} · {cityLabel(city)}
+              {category ? <><HazardIcon category={category} />{CATEGORY_LABELS[category]}</> : "Choose a category"} · {cityLabel(city)}
             </p>
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
               {description.trim() || "Describe the hazard in at least 3 characters."}
@@ -599,7 +602,7 @@ function ReportFormContent() {
             <p className="col-span-full border-t pt-3 text-sm leading-6">
               This pilot is not an emergency service. A verifier may publish a summary, the exact or approximate hazard location and reviewed photos. Your account and original files stay private. Avoid personal details in the description.
             </p>
-            <p>{preparing ? "Preparing image…" : photo ? "Photo ready for upload" : "Attach a photo of the hazard."}</p>
+            <p role="status">{submitting ? submitLabel : preparing ? "Preparing image…" : photo ? "Photo ready for upload" : "Attach a photo of the hazard."}</p>
           </CardContent>
         </Card>
 

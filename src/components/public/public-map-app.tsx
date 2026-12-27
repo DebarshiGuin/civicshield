@@ -92,7 +92,7 @@ function CitySelect({
 }
 
 export function PublicMapApp() {
-  const { identity, logout, logoutError } = useSession();
+  const { identity, loading: sessionLoading, logout, logoutError } = useSession();
 
   const [serviceAreas, setServiceAreas] = useState<ServiceArea[]>([]);
   const [areasLoading, setAreasLoading] = useState(true);
@@ -136,6 +136,9 @@ export function PublicMapApp() {
   const [showFilters, setShowFilters] = useState(true);
   const [reloadTick, setReloadTick] = useState(0);
 
+  const [tilesFailed, setTilesFailed] = useState(false);
+  const [tileAttempt, setTileAttempt] = useState(0);
+  const onTileError = useCallback(() => setTilesFailed(true), []);
   const [expanded,setExpanded]=useState(false);
   const [placeError,setPlaceError]=useState("");
   const [mapRevision,searchHere]=useState(0);
@@ -223,6 +226,7 @@ export function PublicMapApp() {
             res.data.find((a) => a.slug === readPreferredCity()) ?? res.data[0];
           if (defaultArea && !autoLocated.current) {
             setCity(defaultArea.slug);
+            setZoom(savedZoom(defaultArea.slug));
             let restored={lat:defaultArea.center.latitude,lng:defaultArea.center.longitude};
             try {
               const [lat,lng]=JSON.parse(sessionStorage.getItem("civicshield.region."+defaultArea.slug)??"[]");
@@ -304,7 +308,7 @@ export function PublicMapApp() {
     // A default city envelope can exceed the actual viewport. Query only
     // when Leaflet has supplied the bounds for the current view.
     if (areasLoading) return;
-    if (reporting.status === "disabled" || (viewport && !bbox)) {
+    if (viewport && !bbox) {
       const timer = window.setTimeout(() => {
         setHazards([]);
         setSelectedId(null);
@@ -363,15 +367,19 @@ export function PublicMapApp() {
     catch { /* The map also works without storage. */ }
   },[viewport,activeArea,areasLoading,city,userPosition]);
 
-  const handleBoundsChange = useCallback((next: MapBounds) => {
+  const handleBoundsChange = useCallback((next: MapBounds, level: number) => {
     if (debounceRef.current !== null) {
       window.clearTimeout(debounceRef.current);
     }
     debounceRef.current = window.setTimeout(() => {
       setHazardsLoading(true);
       setBbox(next);
+      if (activeArea && !areasLoading) {
+        try { sessionStorage.setItem("civicshield.zoom."+city, String(level)); }
+        catch { /* Map interaction does not require storage. */ }
+      }
     }, 350);
-  }, []);
+  }, [city,activeArea,areasLoading]);
 
   useEffect(() => {
     return () => {
@@ -388,6 +396,7 @@ export function PublicMapApp() {
     setLocationState({ status: "idle" });
     if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
     setCity(nextCity);
+    setUserPosition(null);
     setHazards([]);
     setNextCursor(null);
     writePreferredCity(nextCity);
@@ -401,7 +410,7 @@ export function PublicMapApp() {
       const fallback = DEFAULT_CITY_CENTERS[nextCity];
       setCenter({ lat: fallback.lat, lng: fallback.lng });
     }
-    setZoom(13);
+    setZoom(nextCity === city ? 13 : savedZoom(nextCity));
     setViewKey((k) => k + 1);
   }
 
@@ -521,7 +530,7 @@ export function PublicMapApp() {
     setStatus("");
   }
 
-  const reportAction = canShowReportCta && (
+  const reportAction = sessionLoading ? <span className="block h-11 rounded-md bg-muted" /> : canShowReportCta && (
     reporting.canReport ? (
       <Link
         href={reportHref}
@@ -628,7 +637,7 @@ export function PublicMapApp() {
           {areasError && (
             <ApiErrorBanner error={areasError} context={messages.map.serviceAreasError} onRetry={refresh} />
           )}
-          {reporting.status === "unavailable" && (
+          {(reporting.status === "unavailable" || reporting.status === "disabled") && (
             <Alert variant="warning" className="text-xs">{reporting.reason}</Alert>
           )}
         </div>
@@ -654,7 +663,7 @@ export function PublicMapApp() {
             selectedId={selectedId}
             loading={hazardsLoading}
             filtered={hasFilters}
-            pausedReason={reporting.status === "disabled" ? reporting.reason : null}
+            pausedReason={areasError || !activeArea ? "Check service availability or select another city." : null}
             onReset={() => handleCityChange(city)}
             onSelect={(item) => {
               setSelectedId(item.id);
@@ -687,6 +696,7 @@ export function PublicMapApp() {
   return (
     <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background">
       {!expanded&&<Navigation
+        loading={sessionLoading}
         identity={identity}
         onLogout={logout}
         reportState={canShowReportCta ? reporting : undefined}
@@ -716,6 +726,8 @@ export function PublicMapApp() {
 
         <section aria-label="Civic hazard map" className="relative isolate min-h-0 min-w-0 flex-1 bg-map-bg">
           <DynamicPublicMap
+            onTileError={onTileError}
+            tileAttempt={tileAttempt}
             center={center}
             zoom={zoom}
             hazards={hazardsLoading || hazardsError ? [] : hazards}
@@ -742,7 +754,7 @@ export function PublicMapApp() {
                 </span>
               ))}
               <p className="max-w-44 text-muted-foreground">Numbers count loaded hazards only. Select to zoom or cycle through pins.</p>
-              <form className="grid min-w-0 gap-2 border-t pt-2" onSubmit={e=>{
+              <form className="grid min-w-0 gap-2 border-t border-border pt-2" onSubmit={e=>{
                 e.preventDefault();
                 const parts=String(new FormData(e.currentTarget).get("point")).split(",").map(s=>s.trim());
                 const [lat,lng]=parts.map(Number);
@@ -758,7 +770,7 @@ export function PublicMapApp() {
             </div>
           </details>
           <div className="absolute right-3 top-[104px] grid gap-2">
-            <Button variant="outline" size="icon" className="size-10" aria-label={expanded?"Exit full screen":"Full screen map"} aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}>
+            <Button variant="outline" size="icon" className="size-10" title={expanded?"Exit full screen (Esc)":"Full screen map"} aria-label={expanded?"Exit full screen":"Full screen map"} aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}>
               {expanded?<Minimize aria-hidden/>:<Maximize aria-hidden/>}
             </Button>
             <Button
@@ -785,6 +797,12 @@ export function PublicMapApp() {
               <MapPinned className="size-[18px]" aria-hidden="true" />
             </Button>
           </div>
+          {tilesFailed && (
+            <Button variant="outline" size="sm" className="absolute right-3 top-[248px] text-xs"
+              onClick={() => {setTilesFailed(false); setTileAttempt(n => n + 1);}}>
+              Reload map tiles
+            </Button>
+          )}
           {locationMessage && (
             <div className="absolute bottom-8 left-3 flex max-w-[min(22rem,calc(100%-5rem))] items-center gap-2 rounded-md border border-border bg-surface py-1 pl-3 pr-1 text-xs leading-4 shadow-sm">
               <Crosshair aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -822,4 +840,13 @@ export function PublicMapApp() {
       </main>
     </div>
   );
+}
+
+function savedZoom(city: ServiceArea["slug"]) {
+  try {
+    const raw = sessionStorage.getItem("civicshield.zoom." + city);
+    const level = Number(raw);
+    if (raw && Number.isInteger(level) && level >= 0 && level <= 18) return level;
+  } catch { /* Private browsing may block device storage. */ }
+  return 13;
 }

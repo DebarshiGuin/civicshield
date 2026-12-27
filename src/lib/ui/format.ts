@@ -107,9 +107,9 @@ export function formatTimestamp(utcIso: string | null | undefined): string {
   if (!utcIso) return "—";
   const date = new Date(utcIso);
   if (Number.isNaN(date.getTime())) return utcIso;
-  return date.toLocaleString(undefined, {
+  return date.toLocaleString("en-GB", {
     year: "numeric",
-    month: "short",
+    month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
@@ -154,4 +154,12 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  const letters = words.length > 1
+    ? [Array.from(words[0])[0], Array.from(words[words.length - 1])[0]]
+    : Array.from(words[0]).slice(0, 2);
+  return Array.from(letters.join("").toUpperCase()).slice(0, 2).join("");
 }

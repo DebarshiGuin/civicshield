@@ -17,7 +17,9 @@ A pothole report is only useful if someone can find it, take responsibility and 
 
 Visitors can browse explicitly published hazards without signing in. Verifiers write public summaries and decide whether to show an exact pin, approximate area or no location. Public photos require separate review. Private originals stay in restricted Storage. Map clusters describe loaded results only.
 
-The v0.3.0 candidate adds account preferences, 18 reporting categories, searchable queues and public case links. Saved preferences never confer authority. Existing installations require the [two-step upgrade](docs/DEPLOYMENT.md) before using this build.
+Choose one of 18 categories, confirm the hazard pin and attach evidence. **Take photo** requests the rear camera on supported phones. **Choose image** opens the gallery or file browser. Device and browser settings determine which picker opens. Both paths use the same local preparation and server-side sanitisation.
+
+In the account menu, **My profile** shows verified details and lets citizens edit their display name. **Preferences** saves the city and sign-in appearance. The header appearance control changes this device immediately. Neither screen changes permissions.
 
 ```mermaid
 flowchart LR

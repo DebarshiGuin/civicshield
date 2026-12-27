@@ -25,6 +25,9 @@ async function mockPublicApis(
     const category = url.searchParams.get("category");
     const status = url.searchParams.get("status");
     const cursor = url.searchParams.get("cursor");
+    if (areas.some(area => area.slug === city && !area.reporting_enabled)) {
+      return r.fulfill({json:{data:{items:[],next_cursor:null}}});
+    }
     const items = samplePublicHazards.filter(
       (h) =>
         (!city || h.city === city) &&
@@ -359,8 +362,8 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
     const tileFilter = await page
       .locator(".leaflet-tile-pane")
       .evaluate((el) => getComputedStyle(el).filter);
-    expect(tileFilter).toMatch(/saturate.*contrast.*brightness/);
-    expect(tileFilter).not.toContain("invert");
+    expect(tileFilter).toBe("invert(1) hue-rotate(180deg) brightness(1.12) contrast(0.88) saturate(0.44)");
+    await expect(page.locator(".leaflet-control-zoom")).toHaveCSS("filter", "none");
     await expect(page.locator(".leaflet-container")).toHaveCSS("background-color", "rgb(28, 28, 31)");
     await expect(page.locator(".leaflet-control-attribution")).toContainText("OpenStreetMap");
     await expect(page.locator(".leaflet-overlay-pane")).toHaveCSS("filter", "none");
@@ -475,7 +478,7 @@ test.describe("v0.2 public map, Google login, and responsiveness", () => {
         animations: "disabled",
       });
       await page.emulateMedia({ colorScheme: "dark" });
-      await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", /saturate.*contrast.*brightness/);
+      await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", "invert(1) hue-rotate(180deg) brightness(1.12) contrast(0.88) saturate(0.44)");
       await page.screenshot({path:test.info().outputPath(vp.name + "-dark.png"),animations:"disabled"});
       await page.emulateMedia({ colorScheme: "light" });
       await expect(page.locator(".leaflet-tile-pane")).toHaveCSS("filter", "none");
@@ -639,4 +642,35 @@ test("expanded map restores the panel on Escape and supports local coordinate se
   await page.getByLabel("Find coordinates").fill("23.52,87.31");
   await page.getByRole("button",{name:"Go to pin"}).click();
   await expect(page.getByLabel("Find coordinates")).toBeHidden();
+});
+
+test("account checks reserve space without flashing a guest sign-in link",async({page})=>{
+  await mockPublicApis(page);
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/me", async route => {
+    await release.promise;
+    await route.fulfill(unauth);
+  });
+  await page.goto("/");
+  await expect(page.getByText("Checking account…").first()).toBeAttached();
+  await expect(page.getByRole("link",{name:"Sign in"})).toHaveCount(0);
+  release.resolve();
+  await expect(page.getByRole("link",{name:"Sign in"})).toBeVisible();
+});
+
+test("public map remembers zoom in this tab and exposes tile retry", async ({page})=>{
+  await mockPublicApis(page);
+  await page.route("**/api/me",r=>r.fulfill(unauth));
+  await page.goto("/");
+  await expect(page.getByRole("list",{name:"Visible hazards"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Reload map tiles"})).toBeVisible();
+  await page.locator(".leaflet-control-zoom-in").click();
+  const key="civicshield.zoom.durgapur";
+  await expect.poll(()=>page.evaluate(k=>sessionStorage.getItem(k),key)).toBe("14");
+  const restored=page.waitForRequest(r=>r.url().includes("tile.openstreetmap.org/14/"));
+  await page.reload();
+  await restored;
+  await page.getByRole("button",{name:"Full screen map"}).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button",{name:"Full screen map"})).toHaveAttribute("aria-pressed","false");
 });

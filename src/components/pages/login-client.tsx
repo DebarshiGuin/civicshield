@@ -30,7 +30,7 @@ function LoginContent() {
         : null;
 
   return (
-    <AppShell identity={identity} onLogout={logout}>
+    <AppShell loading={loading} identity={identity} onLogout={logout}>
       <section className="mx-auto my-4 max-w-md overflow-hidden rounded-lg border border-border bg-surface shadow-panel sm:my-[8vh]">
         <div className="space-y-5 p-6 sm:p-8">
           <div className="space-y-2">
