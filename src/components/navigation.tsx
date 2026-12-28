@@ -270,7 +270,7 @@ function AccountMenu({identity,loggingOut,logout,mobile=false,dismiss}:{
   const style="flex items-center gap-3 rounded-md px-3 py-3 text-sm aria-[current=page]:bg-selected-bg hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
   useEffect(()=>{
     if(!expanded)return;
-    container.current?.querySelector("a")?.focus();
+    container.current?.querySelector("a")?.focus({preventScroll:true});
     function close(e:PointerEvent){if(!container.current?.contains(e.target as Node))setExpanded(false);}
     document.addEventListener("pointerdown",close);
     return ()=>document.removeEventListener("pointerdown",close);
@@ -294,13 +294,13 @@ function AccountMenu({identity,loggingOut,logout,mobile=false,dismiss}:{
       aria-label={"Account, "+identity.name} onClick={()=>setExpanded(!expanded)}
       onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();setExpanded(true);}}}>
       {avatar}<ChevronDown className="size-4" aria-hidden/></Button>}
-    {(mobile||expanded)&&<div role={mobile?"group":"menu"} aria-label="Account options"
-      className={mobile?"grid":"absolute right-0 top-full mt-2 grid w-56 rounded-lg border border-border bg-surface p-1 shadow-lg"}>
+    <div hidden={!mobile&&!expanded} inert={!mobile&&!expanded} role={mobile?"group":"menu"} aria-label="Account options"
+      className={mobile?"grid":"menu-surface absolute right-0 top-full mt-2 grid w-56 rounded-lg border border-border bg-surface p-1 shadow-lg"}>
       <Link href={path+"/profile"} aria-current={pathname===path+"/profile"?"page":undefined} role={mobile?undefined:"menuitem"} onClick={finish} className={style}><UserRound className="size-4" aria-hidden/>My profile</Link>
       {!mobile&&<Link href={ROLE_ROUTES[identity.role]} role="menuitem" onClick={finish} className={style}>{citizen?<ClipboardList className="size-4" aria-hidden/>:<LayoutDashboard className="size-4" aria-hidden/>}{citizen?"My reports":ROLE_LABELS[identity.role]+" workspace"}</Link>}
       <Link href={path+"/preferences"} aria-current={pathname===path+"/preferences"?"page":undefined} role={mobile?undefined:"menuitem"} onClick={finish} className={style}><Settings className="size-4" aria-hidden/>Preferences</Link>
       <button type="button" disabled={loggingOut} role={mobile?undefined:"menuitem"} className={style+" border-t border-border"} onClick={()=>{finish();logout();}}>
         <LogOut className="size-4" aria-hidden/>{loggingOut?"Signing out…":"Sign out"}</button>
-    </div>}
+    </div>
   </div>;
 }

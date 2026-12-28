@@ -1,6 +1,6 @@
-import { PublicCase } from "./public-case";
+import { PublicCase, type MapSelection } from "./public-case";
 import { HazardIcon } from "@/components/shared/hazard-icon";
-import { LoaderCircle, MapPin, X } from "lucide-react";
+import { LoaderCircle, MapPin } from "lucide-react";
 import type { PublicHazard } from "@/lib/contracts";
 import {
   CATEGORY_LABELS,
@@ -12,23 +12,10 @@ import { messages } from "@/lib/ui/messages";
 import { TicketStatusBadge, TimestampText } from "@/components/shared/status";
 import { Button } from "@/components/ui/button";
 
-export function HazardDetail({
-  hazard,
-  onClose,
-}: {
-  hazard: PublicHazard;
-  onClose: () => void;
-}) {
+export function HazardDetail(selection: MapSelection) {
   return (
-    <section aria-label="Hazard detail" className="border-b border-border bg-selected-bg px-5 py-4">
-      <div className="flex items-center gap-2">
-        <h2 className="font-semibold text-heading">{CATEGORY_LABELS[hazard.category]}</h2>
-        <TicketStatusBadge status={hazard.status} />
-        <Button variant="ghost" size="icon" className="ml-auto" aria-label="Close hazard detail" onClick={onClose}>
-          <X className="size-4" aria-hidden="true" />
-        </Button>
-      </div>
-      <PublicCase key={hazard.id} id={hazard.id}/>
+    <section aria-label="Hazard detail" className="map-reveal border-b border-border bg-selected-bg px-5 py-4">
+      <PublicCase {...selection} />
     </section>
   );
 }

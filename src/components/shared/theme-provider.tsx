@@ -52,6 +52,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     // Sync state asynchronously to satisfy React Compiler lint rule.
     const id = window.setTimeout(() => {
+      document.documentElement.dataset.interactive = "";
       setModeState(initialMode);
       setSystemDark(initialDark);
     }, 0);
@@ -84,6 +85,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("storage", onStorageChange);
 
     return () => {
+      delete document.documentElement.dataset.interactive;
       window.clearTimeout(id);
       media?.removeEventListener("change", onMediaChange);
       window.removeEventListener("storage", onStorageChange);

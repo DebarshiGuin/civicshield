@@ -23,7 +23,7 @@ export function TicketStatusBadge({ status }: { status: TicketStatus }) {
         : status === "in_progress" || status === "acknowledged" || status === "assigned"
             ? "info"
             : "warning";
-  return <Badge variant={variant}>{STATUS_LABELS[status]}</Badge>;
+  return <Badge key={status} className="motion-status" variant={variant}>{STATUS_LABELS[status]}</Badge>;
 }
 
 export function ReportStatusBadge({
@@ -37,7 +37,7 @@ export function ReportStatusBadge({
       : status === "rejected"
         ? "danger"
         : "warning";
-  return <Badge variant={variant}>{REPORT_STATUS_LABELS[status]}</Badge>;
+  return <Badge key={status} className="motion-status" variant={variant}>{REPORT_STATUS_LABELS[status]}</Badge>;
 }
 
 export function EscalationBadge({ escalated }: { escalated: boolean }) {
@@ -125,13 +125,23 @@ export function LoadingState({ label = "Loading…" }: { label?: string }) {
     <div
       role="status"
       aria-live="polite"
-      className="flex items-center gap-2.5 px-4 py-6 text-sm text-muted-foreground"
+      className="px-4 py-6 text-sm text-muted-foreground"
     >
+      <div className="flex items-center gap-2">
       <Loader2
         className="h-4 w-4 animate-spin text-primary shrink-0"
         aria-hidden="true"
       />
       <span>{label}</span>
+      </div>
+      {/report|ticket|queue|assignment|department/i.test(label) && (
+        <div aria-hidden="true" className="mt-4 grid gap-3">
+          {[0,1].map(i => <div key={i} className="space-y-3 rounded-md border border-border p-4">
+            <div className="h-4 w-2/5 rounded bg-muted" />
+            <div className="h-3 w-3/4 rounded bg-muted" />
+          </div>)}
+        </div>
+      )}
     </div>
   );
 }
@@ -146,7 +156,7 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="px-5 py-10 text-center">
+    <div className="motion-enter px-5 py-10 text-center">
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <p className="mx-auto mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
         {description}

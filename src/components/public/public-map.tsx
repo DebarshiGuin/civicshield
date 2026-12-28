@@ -1,6 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
+import type { CircleMarker as LeafletCircle, Tooltip as LeafletTooltip } from "leaflet";
 import { HazardIcon } from "@/components/shared/hazard-icon";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -26,6 +27,7 @@ interface PublicMapProps {
   center: { lat: number; lng: number };
   zoom: number;
   hazards: PublicHazard[];
+  searchPin: { lat: number; lng: number } | null;
   onTileFailureChange: (failed: boolean) => void;
   tileAttempt: number;
   selectedId: string | null;
@@ -38,6 +40,16 @@ interface PublicMapProps {
 function getBbox(map: ReturnType<typeof useMap>): MapBounds {
   const b = map.getBounds();
   return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+}
+
+function reducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+// Let Leaflet jump directly for distant moves. A forced pan across two
+// cities can otherwise request many tiles that never become useful.
+function moveOptions() {
+  return reducedMotion() ? { animate: false } : { pan: { duration: 0.3 } };
 }
 
 function MapController({
@@ -57,6 +69,12 @@ function MapController({
     resize.observe(map.getContainer());
     return ()=>resize.disconnect();
   },[map]);
+  useMapEvents({
+    moveend() {
+      onBoundsChange(getBbox(map), map.getZoom());
+    },
+  });
+
   const initialized = useRef(false);
   const lastViewKey = useRef(viewKey);
 
@@ -70,15 +88,9 @@ function MapController({
   useEffect(() => {
     if (lastViewKey.current === viewKey) return;
     lastViewKey.current = viewKey;
-    map.setView([center.lat, center.lng], zoom, { animate: false });
-    onBoundsChange(getBbox(map), map.getZoom());
+    // moveend reports the final bounds, including when the offset is zero.
+    map.setView([center.lat, center.lng], zoom, moveOptions());
   }, [center.lat, center.lng, zoom, viewKey, map, onBoundsChange]);
-
-  useMapEvents({
-    moveend() {
-      onBoundsChange(getBbox(map), map.getZoom());
-    },
-  });
 
   return null;
 }
@@ -91,6 +103,7 @@ export default function PublicMap({
   tileAttempt,
   selectedId,
   userPosition,
+  searchPin,
   viewKey,
   onSelect,
   onBoundsChange,
@@ -105,6 +118,9 @@ export default function PublicMap({
       center={[center.lat, center.lng]}
       zoom={zoom}
       zoomControl={false}
+      zoomAnimation={!reducedMotion()}
+      fadeAnimation={!reducedMotion()}
+      inertia={!reducedMotion()}
       worldCopyJump
       scrollWheelZoom
       className="h-full w-full"
@@ -139,12 +155,23 @@ export default function PublicMap({
         onBoundsChange={onBoundsChange}
       />
 
+      {searchPin && (
+        <CircleMarker
+          center={searchPin}
+          radius={22}
+          interactive={false}
+          pathOptions={{color: ringColor, weight: 3, dashArray: "5 4", fill: false}}
+        >
+          <Tooltip permanent direction="bottom" offset={[0, 23]}>Searched coordinates</Tooltip>
+        </CircleMarker>
+      )}
       {userPosition && (
         <CircleMarker
           center={[userPosition.lat, userPosition.lng]}
           radius={7}
           pathOptions={{
             color: "#fff",
+            className: "location-indicator",
             fillColor: "#2563eb",
             fillOpacity: 1,
             weight: 3,
@@ -177,62 +204,74 @@ function Markers({hazards, selectedId, onSelect, ringColor}:
     }
     return Array.from(cells.values());
   }, [hazards, map, zoom]);
+  return groups.map(group => (
+    <HazardMarker key={group[0].id} {...{group, zoom, selectedId, onSelect, ringColor}} />
+  ));
+}
+
+function HazardMarker({group, zoom, selectedId, onSelect, ringColor}:
+  Pick<PublicMapProps, "selectedId" | "onSelect"> & {
+    group: PublicHazard[];
+    zoom: number;
+    ringColor: string;
+  }) {
+  const map = useMap();
+  const marker = useRef<LeafletCircle>(null);
+  const symbol = useRef<LeafletTooltip>(null);
+  const index = group.findIndex(item => item.id === selectedId);
+  const hazard = group[Math.max(index, 0)];
+  const clustered = group.length > 1;
+  const selected = index !== -1;
+  const label = clustered
+    ? group.length + " loaded hazards. " + (zoom < 18 ? "Zoom in" : "Select next hazard")
+    : `${CATEGORY_LABELS[hazard.category]} — ${STATUS_LABELS[hazard.status]}`;
+
+  useEffect(() => {
+    const node = marker.current?.getElement();
+    if (!node) return;
+    node.setAttribute("role", "button");
+    node.setAttribute("title", label);
+    node.setAttribute("aria-label", label);
+    node.setAttribute("aria-pressed", String(selected));
+    node.setAttribute("tabindex", "0");
+    symbol.current?.getElement()?.setAttribute("aria-label", label);
+  }, [label, selected]);
+
+  function activate() {
+    if (clustered && zoom < 18) {
+      map.setView([hazard.latitude, hazard.longitude], Math.min(zoom + 2, 18), moveOptions());
+    } else {
+      onSelect(group[(index + 1) % group.length].id);
+    }
+  }
+
   return (
-    <>
-      {groups.map(group => {
-        const hazard = group.find(item => item.id === selectedId) ?? group[0];
-        const clustered = group.length > 1;
-        function activate() {
-          if (clustered && zoom < 18) {
-            map.setView([hazard.latitude, hazard.longitude], Math.min(zoom + 2, 18), {animate: false});
-          } else {
-            const index = group.findIndex(item => item.id === selectedId);
-            onSelect(group[(index + 1) % group.length].id);
+    <CircleMarker
+      ref={marker}
+      center={[hazard.latitude, hazard.longitude]}
+      radius={selected ? 19 : 16}
+      pathOptions={{
+        color: selected ? ringColor : "#fff",
+        fillColor: clustered ? "#27272a" : STATUS_MARKER_COLORS[hazard.status].stroke,
+        fillOpacity: 1,
+        weight: selected ? 4 : 2,
+        className: "hazard-marker drop-shadow-sm",
+      }}
+      eventHandlers={{
+        // React Leaflet replaces both listeners as the selection changes.
+        keydown: ({ originalEvent }) => {
+          if (originalEvent.key === "Enter" || originalEvent.key === " ") {
+            originalEvent.preventDefault();
+            originalEvent.stopPropagation();
+            activate();
           }
-        }
-        const colors = STATUS_MARKER_COLORS[hazard.status];
-        const isSelected = hazard.id === selectedId;
-        const label = clustered
-          ? group.length + " loaded hazards. " + (zoom < 18 ? "Zoom in" : "Select next hazard")
-          : `${CATEGORY_LABELS[hazard.category]} — ${STATUS_LABELS[hazard.status]}`;
-        return (
-          <CircleMarker
-            key={hazard.id + label}
-            center={[hazard.latitude, hazard.longitude]}
-            radius={isSelected ? 19 : 16}
-            pathOptions={{
-              color: isSelected ? ringColor : "#fff",
-              fillColor: clustered ? "#27272a" : colors.stroke,
-              fillOpacity: 1,
-              weight: isSelected ? 4 : 2,
-              className: "drop-shadow-sm",
-            }}
-            eventHandlers={{
-              add: (event) => {
-                const node = event.target.getElement() as SVGElement | undefined;
-                if (!node) return;
-                node.setAttribute("role", "button");
-                node.setAttribute("title", label);
-                node.setAttribute("aria-label", label);
-                node.setAttribute("tabindex", "0");
-                node.onkeydown = (e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    activate();
-                  }
-                };
-              },
-              click: () => activate(),
-            }}
-          >
-            <Tooltip permanent direction="center" className="hazard-symbol"
-              eventHandlers={{add: e => e.target.getElement()?.setAttribute("aria-label",label)}}>
-              {clustered ? group.length : <HazardIcon category={hazard.category} />}
-            </Tooltip>
-          </CircleMarker>
-        );
-      })}
-    </>
+        },
+        click: activate,
+      }}
+    >
+      <Tooltip ref={symbol} permanent direction="center" className="hazard-symbol">
+        {clustered ? group.length : <HazardIcon category={hazard.category} />}
+      </Tooltip>
+    </CircleMarker>
   );
 }

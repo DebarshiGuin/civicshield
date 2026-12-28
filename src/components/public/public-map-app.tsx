@@ -34,6 +34,7 @@ import { readPreferredCity, writePreferredCity } from "@/lib/ui/theme";
 import { useSession } from "@/lib/ui/use-session";
 import { Navigation } from "@/components/navigation";
 import { ApiErrorBanner } from "@/components/shared/status";
+import { usePublicationVisibility } from "./use-publication-visibility";
 import { HazardDetail, HazardList } from "@/components/public/hazard-list";
 import { Alert } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -131,6 +132,9 @@ export function PublicMapApp() {
     code: string;
     message: string;
   } | null>(null);
+  const [moreError, setMoreError] = useState<typeof hazardsError>(null);
+  const [searchPin, setSearchPin] = useState<typeof userPosition>(null);
+  const [suspended, setSuspended] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [showFilters, setShowFilters] = useState(true);
@@ -147,19 +151,6 @@ export function PublicMapApp() {
     window.addEventListener("keydown",escape);
     return ()=>window.removeEventListener("keydown",escape);
   },[expanded]);
-  // A restored document may contain an exact pin that has since been withdrawn.
-  useEffect(()=>{
-    function restore(event:PageTransitionEvent) {
-      if (!event.persisted) return;
-      setSelectedId(null);
-      setHazards([]);
-      setNextCursor(null);
-      setHazardsLoading(true);
-      setReloadTick(n=>n+1);
-    }
-    window.addEventListener("pageshow",restore);
-    return ()=>window.removeEventListener("pageshow",restore);
-  },[]);
   const savedCity=useRef(false);
   const restoredFilters = useRef(false);
   useEffect(() => {
@@ -176,6 +167,25 @@ export function PublicMapApp() {
 
   const debounceRef = useRef<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const clearResults = useCallback(() => {
+    abortRef.current?.abort();
+    setHazards([]);
+    setNextCursor(null);
+    setHazardsError(null);
+    setMoreError(null);
+    setLoadingMore(false);
+    setHazardsLoading(true);
+  }, []);
+
+  usePublicationVisibility((hidden) => {
+    clearResults();
+    setSuspended(hidden);
+    if (!hidden) {
+      setAreasLoading(true);
+      setReloadTick((n) => n + 1);
+    }
+  });
 
   const activeArea = useMemo(
     () => serviceAreas.find((a) => a.slug === city) ?? null,
@@ -198,13 +208,9 @@ export function PublicMapApp() {
     [city, activeArea, areasLoading, areasError]
   );
 
-  // Persist selected city for smooth transition into report form / Google login.
-  useEffect(() => {
-    if(!areasLoading) writePreferredCity(city);
-  }, [city, areasLoading]);
-
   // Load configured public service areas once (and on manual retry).
   useEffect(() => {
+    if (suspended) return;
     const controller = new AbortController();
     fetchServiceAreas(controller.signal)
       .then((res) => {
@@ -241,10 +247,12 @@ export function PublicMapApp() {
         setAreasLoading(false);
       })
       .catch(() => {
-        // Request aborted on unmount.
+        if (controller.signal.aborted) return;
+        setAreasError({code:"UNAVAILABLE", message:"Could not check service areas."});
+        setAreasLoading(false);
       });
     return () => controller.abort();
-  }, [reloadTick]);
+  }, [reloadTick, suspended]);
 
   const requestLocation = useCallback((areas: ServiceArea[]) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -264,8 +272,10 @@ export function PublicMapApp() {
           if (matched) {
             if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
             setBbox(null);
-            setHazardsLoading(true);
+            clearResults();
             setSelectedId(null);
+            setSearchPin(null);
+            writePreferredCity(matched.slug);
             setCity(matched.slug);
             setCenter({ lat, lng });
             setZoom(14);
@@ -293,7 +303,7 @@ export function PublicMapApp() {
     } catch {
       setLocationState({ status: "unavailable" });
     }
-  }, []);
+  }, [clearResults]);
 
   // Request browser location once on arrival after service areas settle.
   useEffect(() => {
@@ -306,13 +316,11 @@ export function PublicMapApp() {
   useEffect(() => {
     // A default city envelope can exceed the actual viewport. Query only
     // when Leaflet has supplied the bounds for the current view.
-    if (areasLoading) return;
+    if (areasLoading || suspended) return;
     if (viewport && !bbox) {
       const timer = window.setTimeout(() => {
-        setHazards([]);
+        clearResults();
         setSelectedId(null);
-        setHazardsError(null);
-        setNextCursor(null);
         setHazardsLoading(false);
       }, 0);
       return () => window.clearTimeout(timer);
@@ -336,8 +344,9 @@ export function PublicMapApp() {
           setHazards(res.data.items);
           setNextCursor(res.data.next_cursor);
           setHazardsError(null);
+          // A selection beyond page one needs its own scope and publication check.
           setSelectedId((prev) =>
-            prev && res.data.items.some((i) => i.id === prev) ? prev : null
+            prev && (res.data.next_cursor || res.data.items.some((i) => i.id === prev)) ? prev : null
           );
         } else {
           setHazardsError(res.error);
@@ -345,16 +354,22 @@ export function PublicMapApp() {
           setHazards([]);
           setNextCursor(null);
         }
+        setMoreError(null);
+        setLoadingMore(false);
         setHazardsLoading(false);
       })
       .catch(() => {
-        // Aborted stale request.
+        if (controller.signal.aborted) return;
+        clearResults();
+        setSelectedId(null);
+        setHazardsError({code:"UNAVAILABLE", message:"Could not load this area."});
+        setHazardsLoading(false);
       });
 
     return () => {
       controller.abort();
     };
-  }, [city, bbox, viewport, areasLoading, reporting.status, category, status, reloadTick,mapRevision]);
+  }, [city, bbox, viewport, areasLoading, reporting.status, category, status, reloadTick, mapRevision, suspended, clearResults]);
 
   // Only save a coarse area (roughly a kilometre), never device coordinates.
   useEffect(()=>{
@@ -370,6 +385,7 @@ export function PublicMapApp() {
     if (debounceRef.current !== null) {
       window.clearTimeout(debounceRef.current);
     }
+    setZoom(level);
     debounceRef.current = window.setTimeout(() => {
       setHazardsLoading(true);
       setBbox(next);
@@ -394,13 +410,15 @@ export function PublicMapApp() {
     autoLocated.current = true;
     setLocationState({ status: "idle" });
     if (debounceRef.current !== null) window.clearTimeout(debounceRef.current);
+    clearResults();
     setCity(nextCity);
     setUserPosition(null);
-    setHazards([]);
-    setNextCursor(null);
-    writePreferredCity(nextCity);
-    setSelectedId(null);
-    setHazardsLoading(true);
+    setSearchPin(null);
+    setPlaceError("");
+    if (city !== nextCity) {
+      writePreferredCity(nextCity);
+      setSelectedId(null);
+    }
     setBbox(null);
     const area = serviceAreas.find((a) => a.slug === nextCity);
     if (area) {
@@ -426,6 +444,7 @@ export function PublicMapApp() {
       return;
     }
     setLoadingMore(true);
+    setMoreError(null);
     try {
       const res = await fetchPublicHazards(
         {
@@ -441,24 +460,25 @@ export function PublicMapApp() {
       if (signal.aborted) return;
       if ("data" in res) {
         setHazards((prev) => {
-          const seen = new Set(prev.map((h) => h.id));
-          return [...prev, ...res.data.items.filter((h) => !seen.has(h.id))];
+          const merged = new Map(prev.map((item) => [item.id, item]));
+          for (const item of res.data.items) merged.set(item.id, item);
+          return Array.from(merged.values());
         });
         setNextCursor(res.data.next_cursor);
-      } else {
+      } else if (["FORBIDDEN", "UNAUTHENTICATED"].includes(res.error.code)) {
+        clearResults();
+        setSelectedId(null);
         setHazardsError(res.error);
+        setHazardsLoading(false);
+      } else {
+        setMoreError(res.error);
       }
     } catch {
-      // ignore abort
+      if (!signal.aborted) setMoreError({code:"UNAVAILABLE", message:"Try this page again."});
     } finally {
-      setLoadingMore(false);
+      if (!signal.aborted) setLoadingMore(false);
     }
   }
-
-  const selectedHazard = useMemo(
-    () => hazards.find((h) => h.id === selectedId) ?? null,
-    [hazards, selectedId]
-  );
 
   const canShowReportCta = !identity || identity.role === "citizen";
   const reportHref =
@@ -515,15 +535,13 @@ export function PublicMapApp() {
   }, [mobilePanelOpen]);
 
   function refresh() {
+    clearResults();
     setAreasLoading(true);
-    setSelectedId(null);
-    setHazardsLoading(true);
-    setHazardsError(null);
     setReloadTick((t) => t + 1);
   }
 
   function resetFilters() {
-    setHazardsLoading(true);
+    clearResults();
     setSelectedId(null);
     setCategory("");
     setStatus("");
@@ -588,12 +606,26 @@ export function PublicMapApp() {
         )}
       </div>
       <div ref={scrollRegion} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [&>*]:shrink-0">
-        {selectedHazard && (
-          <HazardDetail key={selectedHazard.id} hazard={selectedHazard} onClose={() => setSelectedId(null)} />
+        {selectedId && !hazardsLoading && !hazardsError && bbox && (
+          <HazardDetail
+            key={selectedId}
+            id={selectedId}
+            inScope={(record) =>
+              record.city === city && (!category || category === record.category) &&
+              (!status || status === record.status) &&
+              record.latitude !== null && record.longitude !== null &&
+              isPointInBounds(record.latitude, record.longitude, bbox)
+            }
+            onClose={() => setSelectedId(null)}
+            onWithdrawn={() => {
+              setHazards((items) => items.filter((item) => item.id !== selectedId));
+              setSelectedId(null);
+            }}
+          />
         )}
         <div className="space-y-4 border-b border-border p-4 lg:p-5">
           <CitySelect city={city} onChange={handleCityChange} />
-          <div id="hazard-filters" hidden={!showFilters}>
+          <div id="hazard-filters" className="map-reveal" hidden={!showFilters}>
             <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-3">
               <div className="min-w-0 space-y-2">
                 <label htmlFor="filter-category" className="block text-xs font-medium text-muted-foreground">Category</label>
@@ -602,7 +634,7 @@ export function PublicMapApp() {
                   value={category}
                   className="text-[13px]"
                   onChange={(event) => {
-                    setHazardsLoading(true);
+                    clearResults();
                     setSelectedId(null);
                     setCategory(event.target.value as "" | HazardCategory);
                   }}
@@ -620,7 +652,7 @@ export function PublicMapApp() {
                   value={status}
                   className="text-[13px]"
                   onChange={(event) => {
-                    setHazardsLoading(true);
+                    clearResults();
                     setSelectedId(null);
                     setStatus(event.target.value as "" | TicketStatus);
                   }}
@@ -674,9 +706,13 @@ export function PublicMapApp() {
         )}
         {nextCursor && !hazardsError && !hazardsLoading && (
           <div className="p-4">
-            <Button variant="outline" className="w-full" onClick={handleLoadMore} disabled={loadingMore}>
-              {loadingMore ? "Loading…" : messages.map.loadMore}
-            </Button>
+            {moreError ? (
+              <ApiErrorBanner error={moreError} context="Could not load more hazards" onRetry={handleLoadMore} />
+            ) : (
+              <Button variant="outline" className="w-full" onClick={handleLoadMore} disabled={loadingMore}>
+                {loadingMore ? "Loading…" : messages.map.loadMore}
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -729,7 +765,8 @@ export function PublicMapApp() {
             tileAttempt={tileAttempt}
             center={center}
             zoom={zoom}
-            hazards={hazardsLoading || hazardsError ? [] : hazards}
+            hazards={hazards}
+            searchPin={searchPin}
             selectedId={selectedId}
             userPosition={userPosition}
             viewKey={viewKey}
@@ -759,7 +796,13 @@ export function PublicMapApp() {
                 const [lat,lng]=parts.map(Number);
                 if(parts.length!==2 || !parts.every(Boolean)||!activeArea||!isPointInBounds(lat,lng,activeArea.bounds))
                   return setPlaceError("Enter latitude, longitude within this city view.");
-                cancelLocation();setPlaceError("");setCenter({lat,lng});setZoom(16);setViewKey(k=>k+1);
+                cancelLocation();
+                setLocationState({status:"idle"});
+                setPlaceError("");
+                setSearchPin({lat,lng});
+                setCenter({lat,lng});
+                setZoom(16);
+                setViewKey(k=>k+1);
                 e.currentTarget.closest("details")!.open=false;
               }}>
                 <label className="grid gap-1">Find coordinates<input className="min-w-0 rounded border border-border-strong bg-surface p-2" name="point" autoComplete="off" placeholder="Latitude, longitude"/></label>
