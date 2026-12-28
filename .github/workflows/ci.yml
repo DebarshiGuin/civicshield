@@ -39,12 +39,18 @@ jobs:
           version: 2.75.0
       # Keep room for Chromium on the free runner. The app uses PostgREST and Storage.
       - run: supabase start --exclude studio,edge-runtime,logflare,vector,supavisor >/dev/null
+      - name: Verify a clean installation
+        run: docker exec -i supabase_db_civicshield psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/check-deployment.sql
       - name: Rehearse the pilot upgrade on a disposable database
         run: |
           supabase db reset --local --no-seed --version 20261225000100
           supabase db push --local --dry-run
           supabase db reset --local --no-seed --version 20261226000100
           node tests/integration/upgrade-failure.mjs
+          supabase db reset --local --no-seed --version 20261226000200
+          docker exec -i supabase_db_civicshield psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < tests/integration/test-seed.sql
+          node tests/integration/upgrade-failure.mjs stability
+          supabase db push --local --dry-run
           supabase db push --local --yes
       - name: Verify migrations and prepare isolated Auth fixtures
         run: |
