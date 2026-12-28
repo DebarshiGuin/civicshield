@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Id,
   type Catalog,
+  type ErrorCode,
   type Identity,
   type Report,
   type Result,
@@ -49,7 +50,7 @@ async function readQueue(role: Identity["role"], signal: AbortSignal, params:str
     role === "citizen" || role === "verifier"
       ? readPage<Report>(url(review ? "reports?status=pending" : "reports"),signal,previous?.reports,previous?.reportCursor)
       : Promise.resolve({ data: [] as Report[], nextCursor: undefined }),
-    previous || role === "verifier" || role === "staff"
+    previous || role === "citizen" || role === "verifier" || role === "staff"
       ? Promise.resolve({ data: previous?.catalog ?? null })
       : safeApi<Catalog>("catalog",{signal}),
   ]);
@@ -75,6 +76,7 @@ export function useQueue({ identity }: WorkspaceProps, filters:Record<string,str
   const [revision, setRevision] = useState(0);
   const [response, setResponse] = useState<Result<Queue> | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<{code:ErrorCode; message:string} | null>(null);
   const request = useRef<AbortController | null>(null);
   const { role } = identity;
 
@@ -82,7 +84,7 @@ export function useQueue({ identity }: WorkspaceProps, filters:Record<string,str
     const controller = new AbortController();
     request.current = controller;
     const timer=setTimeout(()=>readQueue(role,controller.signal,params,reviewState).then((result) => {
-      if (!controller.signal.aborted) {setReceived(key);setResponse(result);setLoadingMore(false);}
+      if (!controller.signal.aborted) {setReceived(key);setResponse(result);setMoreError(null);setLoadingMore(false);}
     }).catch(error => { if (!controller.signal.aborted) throw error; }),params.includes("q=")?300:0);
     return () => {clearTimeout(timer);controller.abort();};
   }, [role,key,params,reviewState,revision]);
@@ -99,9 +101,16 @@ export function useQueue({ identity }: WorkspaceProps, filters:Record<string,str
     const signal = request.current?.signal;
     if (loadingMore || !queue || !signal || signal.aborted) return;
     setLoadingMore(true);
+    setMoreError(null);
     try {
       const result = await readQueue(role,signal,params,reviewState,queue);
-      if (!signal.aborted) setResponse(result);
+      if (signal.aborted) return;
+      if ("error" in result && ["UNAVAILABLE", "INTERNAL", "RATE_LIMITED"].includes(result.error.code)) {
+        // Retry the same cursors. Never retain results for a denied or invalid scope.
+        setMoreError(result.error);
+      } else {
+        setResponse(result);
+      }
     } catch (error) {
       if (!signal.aborted) throw error;
     } finally {
@@ -132,6 +141,7 @@ export function useQueue({ identity }: WorkspaceProps, filters:Record<string,str
     error: key===received && response && "error" in response ? response.error : null,
     loading: key!==received || !response,
     hasMore: Boolean(queue?.reopenCursor || queue?.proofCursor || queue?.ticketCursor || queue?.reportCursor),
+    moreError: queue ? moreError : null,
     loadingMore, loadMore,
     reload,
     revision,
@@ -152,7 +162,7 @@ export function useTicketDetail(
     key: string;
     result: Result<TicketDetail>;
   } | null>(null);
-  const key = `${identity.id}:${id}:${revision}:${retry}`;
+  const key = [identity.id, identity.role, identity.department_id, id, revision, retry].join(":");
   const valid = Id.safeParse(id).success;
 
   useEffect(() => {

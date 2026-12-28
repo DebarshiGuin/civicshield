@@ -16,7 +16,7 @@ import {
   EmptyState,
   LoadingState,
 } from "@/components/shared/status";
-import { StaffTicketWorkbench } from "@/components/staff/ticket-workbench";
+import { StaffTicketWorkbench, type RepairDraft } from "@/components/staff/ticket-workbench";
 import {
   Card,
   CardDescription,
@@ -29,6 +29,33 @@ function StaffContent(props: WorkspaceProps) {
   const [choice, setChoice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | TicketStatus>("");
+
+  // The account workspace, unlike a detail card, survives a queue refresh.
+  // Evidence stays in memory only, scoped to the assignment that received it.
+  const [drafts, setDrafts] = useState<Record<string, RepairDraft>>({});
+  const [busy, setBusy] = useState(false);
+  const hasDrafts = Object.keys(drafts).length > 0;
+
+  React.useEffect(() => {
+    if (!hasDrafts && !busy) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    const leave = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || event.defaultPrevented ||
+          event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+          link.getAttribute("href")?.startsWith("#")) return;
+      if (!window.confirm("Leave this queue? Unsubmitted drafts will be lost.")) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("click", leave, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", leave, true);
+    };
+  }, [busy, hasDrafts]);
 
   const queue = useQueue(props,{q:search.trim(),status:statusFilter});
   const {
@@ -48,8 +75,21 @@ function StaffContent(props: WorkspaceProps) {
   } = useTicketDetail(selectedId, props, revision);
   const selectedTicket = detail?.ticket ?? selected;
 
+  const draftKey = [props.identity.id, props.identity.department_id, selectedId, selected?.assigned_at].join(":");
+  function editDraft(patch: Partial<RepairDraft>) {
+    setDrafts(previous => {
+      const next = { ...previous };
+      const draft = { ...previous[draftKey], ...patch };
+      if (!draft.file && !draft.description && !draft.note) delete next[draftKey];
+      else next[draftKey] = draft;
+      return next;
+    });
+  }
+
   return (
     <div className="space-y-5">
+      <fieldset className="min-w-0 space-y-5" disabled={busy}>
+      <legend className="sr-only">Department queue controls</legend>
       <QueueHeader
         title="Department queue"
         description="Track assigned work and send completed repairs for independent review."
@@ -76,6 +116,10 @@ function StaffContent(props: WorkspaceProps) {
             ))}
         </Select>
       </QueueSearch>
+      </fieldset>
+      {hasDrafts && <p className="text-sm text-muted-foreground">
+        Drafts stay with their tickets until you leave this workspace.
+      </p>}
 
       {error && (
         <ApiErrorBanner
@@ -87,7 +131,7 @@ function StaffContent(props: WorkspaceProps) {
 
       {error ? null : loading ? (
         <LoadingState label="Loading department queue…" />
-      ) : tickets.length === 0 ? (
+      ) : !search.trim() && !statusFilter && tickets.length === 0 ? (
         <EmptyState
           title="No assigned tickets"
           description="Approved reports routed to your department will appear here."
@@ -110,6 +154,7 @@ function StaffContent(props: WorkspaceProps) {
               </CardDescription>
             </CardHeader>
             <TicketQueue
+              disabled={busy}
               label="Visible tickets"
               tickets={filtered}
               selected={selectedId}
@@ -120,7 +165,10 @@ function StaffContent(props: WorkspaceProps) {
           <div className="min-w-0">
             {selectedTicket ? (
               <StaffTicketWorkbench
-                key={selectedTicket.id}
+                key={draftKey}
+                draft={drafts[draftKey]}
+                editDraft={editDraft}
+                setBusy={setBusy}
                 ticket={selectedTicket}
                 detail={detail}
                 detailLoading={detailLoading}
