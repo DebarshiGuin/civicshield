@@ -63,6 +63,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
 
   async function submitComplaint(e: React.FormEvent) {
     e.preventDefault();
+    if (submittingComplaint) return;
     setComplaintError(null);
     setComplaintMsg(null);
     const parsed = CitizenAction.safeParse({
@@ -96,6 +97,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
 
   async function submitReopen(e: React.FormEvent) {
     e.preventDefault();
+    if (submittingReopen) return;
     setReopenError(null);
     setReopenMsg(null);
     const parsed = CitizenAction.safeParse({
@@ -171,9 +173,11 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                   <PriorityBadge priority={detail.ticket.priority} />
                 </div>
                 <CardTitle className="mt-1 text-base sm:text-lg">
-                  {CATEGORY_LABELS[detail.report.category]} ·{" "}
+                  {CATEGORY_LABELS[detail.ticket.category ?? detail.report.approved_category ?? detail.report.category]} ·{" "}
                   {cityLabel(detail.report.city)} / ward {detail.report.ward}
                 </CardTitle>
+                {(detail.ticket.category ?? detail.report.approved_category ?? detail.report.category) !== detail.report.category &&
+                  <p className="text-sm text-muted-foreground">Submitted as {CATEGORY_LABELS[detail.report.category]}</p>}
                 <CardDescription className="text-sm leading-6 text-foreground">{detail.report.description}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
@@ -207,7 +211,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                       {isOverdue(
                         detail.ticket.ack_due_at,
                         detail.ticket.acknowledged_at
-                      ) && <Badge variant="danger">Overdue</Badge>}
+                      ) && <Badge variant="danger">{detail.ticket.acknowledged_at ? "Acknowledged late" : "Overdue"}</Badge>}
                     </dd>
                   </div>
                   <div>
@@ -219,7 +223,7 @@ function CitizenTicketDetailContent(props: WorkspaceProps) {
                       {isOverdue(
                         detail.ticket.resolve_due_at,
                         detail.ticket.closed_at
-                      ) && <Badge variant="danger">Overdue</Badge>}
+                      ) && <Badge variant="danger">{detail.ticket.closed_at ? "Closed late" : "Overdue"}</Badge>}
                     </dd>
                   </div>
                 </dl>

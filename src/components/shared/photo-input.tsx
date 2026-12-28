@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { Camera, Image as ImageIcon, Upload, X } from "lucide-react";
 
 import { prepareImage } from "@/lib/ui/prepare-image";
@@ -29,14 +29,22 @@ export function PhotoInput({
   const large=useRef<HTMLDialogElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!previewUrl) return;
-    return () => {
-      URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
+  // Keep object URLs bound to the accepted File, even when a draft remounts.
+  const preview = useRef<HTMLImageElement>(null);
+  const enlarged = useRef<HTMLImageElement>(null);
+  useLayoutEffect(() => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    if (preview.current) {
+      preview.current.src = url;
+      for (const animation of preview.current.getAnimations?.() ?? []) {
+        animation.cancel();
+        animation.play();
+      }
+    }
+    if (enlarged.current) enlarged.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   const [processing, setProcessing] = useState(false);
 
@@ -46,18 +54,16 @@ export function PhotoInput({
     if (!selected || processing || disabled) return;
     const source = input === cameraRef.current ? cameraRef : inputRef;
     input.value = "";
-    setPreviewUrl(null);
-    onChange(null,null);
     setProcessing(true);
     onProcessing(true);
     try {
       const prepared = await prepareImage(selected);
       if (source.current !== input) return;
-      setPreviewUrl(URL.createObjectURL(prepared));
       onChange(prepared,null);
     } catch (error) {
       if (source.current === input)
-        onChange(null,error instanceof Error ? error.message : "Cannot prepare this photo.");
+        onChange(file, (error instanceof Error ? error.message : "Cannot prepare this photo.") +
+          (file ? " Your previous photo is still attached." : ""));
     } finally {
       if (source.current === input) { setProcessing(false); onProcessing(false); }
     }
@@ -65,7 +71,6 @@ export function PhotoInput({
 
   function clear() {
     if (inputRef.current) inputRef.current.value = "";
-    setPreviewUrl(null);
     onChange(null, null);
   }
 
@@ -110,14 +115,14 @@ export function PhotoInput({
         />
 
         {processing && <p role="status">Preparing photo… Keep this page open.</p>}
-        {file && previewUrl ? (
+        {file ? (
           <div className="flex flex-wrap gap-4 sm:items-start">
             <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-md border border-border bg-surface sm:h-36 sm:w-40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={previewUrl}
+                ref={preview}
                 alt="Selected photo preview"
-                className="h-full w-full object-contain"
+                className="photo-preview h-full w-full object-contain"
               />
             </div>
             <div className="min-w-0 flex-auto basis-44 space-y-2">
@@ -126,7 +131,7 @@ export function PhotoInput({
                 <dialog aria-label="Inspect selected photo" className="m-auto max-w-[95vw] rounded-lg bg-surface p-3 backdrop:bg-black/60" ref={large}>
                   <Button type="button" onClick={()=>large.current?.close()}>Close photo</Button>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={previewUrl} className="mt-2 max-h-[78dvh] max-w-full object-contain" alt="Evidence at full size"/>
+                  <img ref={enlarged} className="mt-2 max-h-[78dvh] max-w-full object-contain" alt="Evidence at full size"/>
                 </dialog>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -154,7 +159,7 @@ export function PhotoInput({
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-2 py-2 text-center">
+          <div className="motion-enter flex flex-col items-center gap-2 py-2 text-center">
             <ImageIcon
               className="h-5 w-5 text-muted-foreground"
               aria-hidden="true"

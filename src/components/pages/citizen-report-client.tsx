@@ -110,6 +110,8 @@ function ReportFormContent() {
   const [submittedReport, setSubmittedReport] = useState<Report | null>(null);
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
+  const [draft, setDraft] = useState(0);
   const feedback = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -174,7 +176,10 @@ function ReportFormContent() {
         setAreasLoading(false);
       })
       .catch(() => {
-        // aborted
+        if (!controller.signal.aborted) {
+          setAreasLoading(false);
+          setAreasError({code:"UNAVAILABLE",message:messages.report.areasLoadFailed});
+        }
       });
     return () => controller.abort();
   }, [areasTick]);
@@ -252,7 +257,7 @@ function ReportFormContent() {
   }, [hasDraft]);
 
   async function onSubmit(values: ReportFormValues) {
-    if (preparing || locating || submitting) return;
+    if (preparing || locating || inFlight.current) return;
     if (!navigator.onLine) {
       setSubmitError({ code: "OFFLINE", message: "Keep this page open and retry when connected." });
       return;
@@ -291,6 +296,7 @@ function ReportFormContent() {
       return;
     }
 
+    inFlight.current = true;
     setSubmitting(true);
     try {
       let photoId = uploadedPhotoId;
@@ -299,7 +305,7 @@ function ReportFormContent() {
         formData.append("purpose", "report");
         formData.append("ticket_id", "");
         formData.append("file", photo);
-        const uploadRes = await postForm<{ id: string }>("media", formData);
+        const uploadRes = await postForm("media", formData);
         if ("error" in uploadRes) {
           const target = mapServerErrorToField(uploadRes.error.message);
           if (target === "photo") {
@@ -357,6 +363,9 @@ function ReportFormContent() {
       }
 
       setSubmittedReport(res.data);
+      setDraft(n => n+1);
+      setLocating(false);
+      setPhotoError(null);
       resetRequestId();
       setUploadedPhotoId(null);
       setPhoto(null);
@@ -364,6 +373,7 @@ function ReportFormContent() {
       setValue("category", "");
       setValue("description", "", { shouldValidate: false });
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   }
@@ -439,9 +449,10 @@ function ReportFormContent() {
 
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
+        aria-busy={submitting}
         noValidate
       >
+        <fieldset disabled={submitting} inert={submitting} className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <Card>
           <CardHeader>
             <CardTitle><Step number={1} />Hazard details</CardTitle>
@@ -534,12 +545,13 @@ function ReportFormContent() {
               name="location"
               render={({ field }) => (
                 <LocationPicker
-                  key={city}
+                  key={city + draft}
                   locating={locating}
                   setLocating={setLocating}
                   city={city}
                   value={field.value}
                   onChange={(next) => {
+                    if (inFlight.current) return;
                     if (fieldErrors.location) {
                       setFieldErrors((prev) => ({
                         ...prev,
@@ -570,7 +582,6 @@ function ReportFormContent() {
           <CardHeader><CardTitle><Step number={3} />Photo evidence</CardTitle></CardHeader>
           <CardContent>
             <PhotoInput
-              key={submittedReport?.id ?? "draft"}
               id="report-photo"
               label="Hazard photo (required)"
               file={photo}
@@ -578,8 +589,10 @@ function ReportFormContent() {
               error={photoError}
               disabled={submitting}
               onChange={(file, err) => {
-                setPhoto(file);
+                if (inFlight.current) return;
                 setPhotoError(err);
+                if (err) return;
+                setPhoto(file);
                 setUploadedPhotoId(null);
                 resetRequestId();
               }}
@@ -628,6 +641,8 @@ function ReportFormContent() {
             {submitLabel}
           </Button>
         </div>
+        </fieldset>
+        <span role="status" className="sr-only">{submitting ? submitLabel : ""}</span>
       </form>
     </div>
   );
