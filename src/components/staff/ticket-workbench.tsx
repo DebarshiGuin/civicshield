@@ -34,13 +34,26 @@ import {
 } from "@/components/ui/card";
 import { Label, Textarea } from "@/components/ui/form-controls";
 
+export type RepairDraft = {
+  note?: string;
+  file?: File | null;
+  description?: string;
+  mediaId?: string | null;
+};
+
 export function StaffTicketWorkbench({
+  draft = {},
+  editDraft,
+  setBusy,
   ticket,
   detail,
   detailLoading = false,
   detailError,
   onUpdated,
 }: {
+  draft?: RepairDraft;
+  editDraft: (patch: Partial<RepairDraft>) => void;
+  setBusy: (value: boolean) => void;
   ticket: Ticket;
   detail: TicketDetail | null;
   detailLoading?: boolean;
@@ -50,7 +63,12 @@ export function StaffTicketWorkbench({
   const { getRequestId: getWorkReqId, reset: resetWorkReqId } = useRequestId();
   const { getRequestId: getProofReqId, reset: resetProofReqId } = useRequestId();
 
-  const [workNote, setWorkNote] = useState("");
+  const {
+    note: workNote = "",
+    description: proofDescription = "",
+    file: proofFile = null,
+    mediaId: uploadedProofMediaId = null,
+  } = draft;
   const [workError, setWorkError] = useState<{
     code: string;
     message: string;
@@ -58,12 +76,7 @@ export function StaffTicketWorkbench({
   const [submittingWork, setSubmittingWork] = useState(false);
 
   const [preparing, setPreparing] = useState(false);
-  const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofFileError, setProofFileError] = useState<string | null>(null);
-  const [uploadedProofMediaId, setUploadedProofMediaId] = useState<
-    string | null
-  >(null);
-  const [proofDescription, setProofDescription] = useState("");
   const [proofError, setProofError] = useState<{
     code: string;
     message: string;
@@ -84,6 +97,7 @@ export function StaffTicketWorkbench({
   ).includes(ticket.status);
 
   async function handleWorkAction(action: "acknowledge" | "start" | "update") {
+    if (submittingWork || submittingProof || preparing) return;
     setWorkError(null);
     const sig = `work:${ticket.id}:${action}:${workNote.trim()}`;
     const parsed = Work.safeParse({
@@ -98,21 +112,23 @@ export function StaffTicketWorkbench({
       });
       return;
     }
+    setBusy(true);
     setSubmittingWork(true);
     const res = await postJson<Ticket>(`tickets/${ticket.id}/work`, parsed.data);
+    setBusy(false);
     setSubmittingWork(false);
     if ("error" in res) {
       setWorkError(res.error);
       return;
     }
     resetWorkReqId();
-    setWorkNote("");
+    editDraft({note:""});
     onUpdated(`Updated ticket status to ${res.data.status.replaceAll("_", " ")}.`);
   }
 
   async function handleProofSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (preparing || submittingProof) return;
+    if (preparing || submittingProof || submittingWork) return;
     setProofError(null);
     if (!proofFile) {
       setProofFileError(
@@ -127,6 +143,7 @@ export function StaffTicketWorkbench({
       });
       return;
     }
+    setBusy(true);
     setSubmittingProof(true);
     try {
       let mediaId = uploadedProofMediaId;
@@ -135,13 +152,13 @@ export function StaffTicketWorkbench({
         fd.append("purpose", "proof");
         fd.append("ticket_id", ticket.id);
         fd.append("file", proofFile);
-        const up = await postForm<{ id: string }>("media", fd);
+        const up = await postForm("media", fd);
         if ("error" in up) {
           setProofError(up.error);
           return;
         }
         mediaId = up.data.id;
-        setUploadedProofMediaId(mediaId);
+        editDraft({mediaId});
       }
 
       const sig = `proof:${ticket.id}:${mediaId}:${proofDescription.trim()}`;
@@ -167,19 +184,18 @@ export function StaffTicketWorkbench({
         return;
       }
       resetProofReqId();
-      setProofFile(null);
-      setUploadedProofMediaId(null);
-      setProofDescription("");
+      editDraft({file:null,mediaId:null,description:""});
       onUpdated(
         "Repair proof submitted. Awaiting independent verifier review."
       );
     } finally {
+      setBusy(false);
       setSubmittingProof(false);
     }
   }
 
   return (
-    <Card>
+    <Card className="motion-enter">
       <CardHeader>
         <div className="flex flex-wrap items-center gap-2">
           <TicketStatusBadge status={ticket.status} />
@@ -203,7 +219,7 @@ export function StaffTicketWorkbench({
             <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
               <TimestampText value={ticket.ack_due_at} />
               {isOverdue(ticket.ack_due_at, ticket.acknowledged_at) && (
-                <Badge variant="danger">Overdue</Badge>
+                <Badge variant="danger">{ticket.acknowledged_at ? "Acknowledged late" : "Overdue"}</Badge>
               )}
             </dd>
           </div>
@@ -214,7 +230,7 @@ export function StaffTicketWorkbench({
             <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
               <TimestampText value={ticket.resolve_due_at} />
               {isOverdue(ticket.resolve_due_at, ticket.closed_at) && (
-                <Badge variant="danger">Overdue</Badge>
+                <Badge variant="danger">{ticket.closed_at ? "Closed late" : "Overdue"}</Badge>
               )}
             </dd>
           </div>
@@ -244,7 +260,7 @@ export function StaffTicketWorkbench({
               id={`work-note-${ticket.id}`}
               placeholder="Document acknowledgement, start, or progress…"
               value={workNote}
-              onChange={(e) => setWorkNote(e.target.value)}
+              onChange={(e) => editDraft({note:e.target.value})}
               disabled={
                 submittingWork ||
                 submittingProof ||
@@ -256,7 +272,7 @@ export function StaffTicketWorkbench({
             <Button
               size="sm"
               variant={canAck ? "default" : "outline"}
-              disabled={!canAck || submittingWork || submittingProof}
+              disabled={!canAck || preparing || submittingWork || submittingProof}
               onClick={() => handleWorkAction("acknowledge")}
             >
               <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -265,7 +281,7 @@ export function StaffTicketWorkbench({
             <Button
               size="sm"
               variant={canStart ? "default" : "outline"}
-              disabled={!canStart || submittingWork || submittingProof}
+              disabled={!canStart || preparing || submittingWork || submittingProof}
               onClick={() => handleWorkAction("start")}
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
@@ -274,7 +290,7 @@ export function StaffTicketWorkbench({
             <Button
               size="sm"
               variant={canUpdate ? "default" : "outline"}
-              disabled={!canUpdate || submittingWork || submittingProof}
+              disabled={!canUpdate || preparing || submittingWork || submittingProof}
               onClick={() => handleWorkAction("update")}
             >
               <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -304,13 +320,14 @@ export function StaffTicketWorkbench({
                 id={`proof-photo-${ticket.id}`}
                 label="After-repair photo (required)"
                 file={proofFile}
-                onProcessing={setPreparing}
+                onProcessing={busy => {setPreparing(busy); setBusy(busy);}}
                 error={proofFileError}
                 disabled={submittingProof || submittingWork}
                 onChange={(file, err) => {
-                  setProofFile(file);
                   setProofFileError(err);
-                  setUploadedProofMediaId(null);
+                  if (err) return;
+                  editDraft({file, mediaId:null});
+                  setProofError(null);
                   resetProofReqId();
                 }}
               />
@@ -322,7 +339,7 @@ export function StaffTicketWorkbench({
                   id={`proof-desc-${ticket.id}`}
                   placeholder="Describe the completed repair work…"
                   value={proofDescription}
-                  onChange={(e) => setProofDescription(e.target.value)}
+                  onChange={(e) => editDraft({description:e.target.value})}
                   disabled={submittingProof || submittingWork}
                 />
               </div>
@@ -333,7 +350,7 @@ export function StaffTicketWorkbench({
               >
                 <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
                 {submittingProof
-                  ? "Uploading proof…"
+                  ? uploadedProofMediaId ? "Submitting proof…" : "Uploading proof…"
                   : "Upload & submit proof"}
               </Button>
             </form>

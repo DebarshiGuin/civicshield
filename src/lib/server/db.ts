@@ -20,6 +20,8 @@ export async function rpc(name: string, args: Record<string, unknown>, signal?:A
     throw new ApiError("RATE_LIMITED","Hourly account limit reached. Retry in an hour.",3600);
   if (error.code === "P0001" && error.message === "RESERVATION_LIMIT")
     throw new ApiError("RATE_LIMITED","Too many unused photos. Finish an existing submission or retry after 24 hours.",86400);
+  if (error.code === "P0001" && error.message === "UNKNOWN_WARD")
+    throw new ApiError("BAD_REQUEST","Choose a configured ward for this city.");
   if (error.code === "P0001" && error.message === "OUTSIDE_AREA")
     throw new ApiError("BAD_REQUEST", "Location outside an enabled service area");
   if (error.code === "P0001" && error.message === "DEPARTMENT_HAS_WORK")

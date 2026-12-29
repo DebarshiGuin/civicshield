@@ -6,7 +6,8 @@ import {
   SchedulerResult, Ticket, UploadResult, Work,
 } from "@/lib/contracts";
 import { allowed, type Permission } from "@/lib/contracts/permissions";
-import { actor } from "./session";
+import { requestActor } from "./session";
+import { cleanup } from "./media";
 import { rpc } from "./db";
 import { fail, guard, json, ok, requireOrigin } from "./http";
 
@@ -31,12 +32,16 @@ export function mutation(op: keyof typeof routes) {
   const admin = permission === "catalogEdit" || permission === "scheduler";
   return (req: Request, context: { params: Promise<{ id?: string }> }) => guard(op, async () => {
     requireOrigin(req);
-    const user = await actor();
+    const user = await requestActor(req);
     if (!allowed(user.role, permission)) return fail("FORBIDDEN", "Role cannot perform this action");
     const parsed = input.safeParse(await json(req));
     if (!parsed.success) return fail("BAD_REQUEST", "Invalid fields for " + op);
     const args = { subject_id: user.id, op, body: parsed.data };
-    if (admin) return ok(output.parse(await rpc("civic_manage", args)));
+    if (admin) {
+      const result = output.parse(await rpc("civic_manage", args));
+      if (op === "scheduler") await cleanup(null, null);
+      return ok(result);
+    }
     const target = op === "reportCreate" ? null : (await context.params).id;
     if (op !== "reportCreate" && !Id.safeParse(target).success) return fail("BAD_REQUEST", "Invalid record ID");
     const data = await rpc("civic_workflow", { ...args, target });

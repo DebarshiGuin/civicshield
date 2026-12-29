@@ -62,7 +62,7 @@ export function TicketTimeline({
         return (
           <li
             key={ev.id}
-            className="relative min-w-0 pb-6 last:pb-0"
+            className="motion-enter relative min-w-0 pb-6 last:pb-0"
           >
             <span
               className={`absolute -left-[26px] top-1 size-3 rounded-full border-2 border-surface ${dotClass}`}
@@ -106,7 +106,9 @@ export function ReportSummary({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-foreground">
-            {CATEGORY_LABELS[report.category]}
+            {CATEGORY_LABELS[report.approved_category ?? report.category]}
+            {report.approved_category && report.approved_category !== report.category &&
+              <span className="ml-2 text-xs font-normal">Submitted as {CATEGORY_LABELS[report.category]}</span>}
           </span>
           <span className="text-xs text-muted-foreground">
             {cityLabel(report.city)} · ward {report.ward}
@@ -138,6 +140,12 @@ export function MediaPreviewButton({
   mediaId: string | null;
   label: string;
 }) {
+  return <ScopedMedia key={mediaId} mediaId={mediaId} label={label}/>;
+}
+
+// Remount on a new attachment so the previous link cannot flash on a different ticket.
+function ScopedMedia({mediaId,label}:{mediaId:string|null;label:string}) {
+  const [expired, setExpired] = useState(false);
   const [loading, setLoading] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
@@ -149,6 +157,8 @@ export function MediaPreviewButton({
   React.useEffect(()=>{
     if(!expiresAt) return;
     const timer=setTimeout(()=>{
+      setExpired(true);
+      setImgFailed(false);
       setUrl(null);
       setExpiresAt(null);
     },Math.max(0,Date.parse(expiresAt)-Date.now()));
@@ -165,6 +175,7 @@ export function MediaPreviewButton({
   }
 
   async function loadMedia() {
+    setExpired(false);
     setError(null);
     setImgFailed(false);
     setLoading(true);
@@ -191,12 +202,12 @@ export function MediaPreviewButton({
           onClick={loadMedia}
           disabled={loading}
         >
-          {url ? (
+          {url || expired ? (
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           ) : (
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          {loading ? "Requesting link…" : url ? "Refresh link" : label}
+          {loading ? "Requesting link…" : url || expired ? "Refresh link" : label}
         </Button>
         {url && (
           <Button
@@ -216,6 +227,11 @@ export function MediaPreviewButton({
       </div>
       {error && <ApiErrorBanner error={error} context="Media lookup" />}
       {imgFailed && (
+        <Alert variant="warning" title="Photo could not load">
+          Check your connection and select Refresh link to try again.
+        </Alert>
+      )}
+      {expired && (
         <Alert variant="warning" title="Photo link expired">
           Click <strong>Refresh link</strong> to request a new 60-second signed
           URL.
@@ -225,6 +241,7 @@ export function MediaPreviewButton({
         <div className="space-y-1.5 rounded-md border border-border bg-surface p-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
+            key={url}
             referrerPolicy="no-referrer"
             src={url}
             alt={label}

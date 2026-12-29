@@ -61,9 +61,9 @@ export function ThemeSelector({ inline = false }: { inline?: boolean }) {
           <ChevronDown className="size-4" aria-hidden="true" />
         </Button>
       )}
-      <fieldset id={group} hidden={!inline && !open}
+      <fieldset id={group} hidden={!inline && !open} inert={!inline && !open}
         className={inline ? "border-t border-border pt-2" :
-          "absolute right-0 top-full mt-2 w-48 rounded-lg border border-border bg-surface p-1 shadow-lg"}>
+          "menu-surface absolute right-0 top-full mt-2 w-48 rounded-lg border border-border bg-surface p-1 shadow-lg"}>
         <legend className={inline ? "px-2 text-sm text-muted-foreground" : "sr-only"}>Appearance</legend>
         {OPTIONS.map(({ value, label, icon: Icon }) => (
           <label key={value}

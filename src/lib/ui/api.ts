@@ -1,3 +1,5 @@
+import { requestDeadline } from "./deadline";
+import { attemptKey, finishAttempt, lookupAttempt, rememberAttempt } from "./attempts";
 import { z } from "zod";
 import {
   Catalog, Profile, PublicDetail,
@@ -20,6 +22,14 @@ import {
   type PublicHazardsPage as PublicHazardsPageType,
   type ServiceArea as ServiceAreaType,
 } from "@/lib/contracts";
+
+// An optimistic precondition only. Authentication always comes from the server.
+let activeActor: string | null = null;
+export function setActiveActor(id: string | null) { activeActor = id; }
+
+export function actorHeaders(): Record<string, string> {
+  return activeActor ? {"X-Civic-Actor":activeActor} : {};
+}
 
 export const sessionExpired = "civicshield:session-expired";
 
@@ -84,20 +94,23 @@ export async function safeApi<T>(
   const method = (options.method ?? "GET").toUpperCase();
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
-  const deadline = AbortSignal.timeout(isFormData ? 45_000 : 25_000);
-  const signal = options.signal ? AbortSignal.any([deadline,options.signal]) : deadline;
+  let deadline: ReturnType<typeof requestDeadline> | undefined;
   try {
+    deadline = requestDeadline(isFormData ? 45_000 : 25_000, options.signal);
+    const {signal} = deadline;
+    if (signal.aborted) throw new DOMException("Cancelled","AbortError");
     const res = await fetch("/api/" + path, {
       ...options, signal,
       credentials: "same-origin",
       cache: "no-store",
       headers: {
         ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+        ...(path === "me" || path === "session" || path.startsWith("public/") ? {} : actorHeaders()),
         ...options.headers,
       },
     });
     const raw: unknown = await res.json().catch(() => null);
-    signal.throwIfAborted();
+    if (signal.aborted) throw new DOMException("Cancelled","AbortError");
     const authFailure = res.status === 401 || res.status === 403;
     const cleanPath = path.split("?")[0];
     const schema = responseSchema(cleanPath, method);
@@ -142,32 +155,54 @@ export async function safeApi<T>(
     return {
       error: {
         code: "UNAVAILABLE",
-        message: deadline.aborted
+        message: deadline?.signal.aborted
           ? "The request timed out. Check the result before retrying the same action."
           : "Request failed. Check your connection and try again.",
       },
     };
+  } finally {
+    deadline?.dispose();
   }
 }
 
-export function postJson<T>(
-  path: string,
-  body: unknown
-): Promise<Result<T>> {
-  return safeApi<T>(path, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+function accountChanged() {
+  return {error:{code:"FORBIDDEN" as const, message:"Account changed. Reload before continuing."}};
 }
 
-export function postForm<T>(
-  path: string,
-  formData: FormData
-): Promise<Result<T>> {
-  return safeApi<T>(path, {
-    method: "POST",
-    body: formData,
+export async function postJson<T>(path: string, body: unknown): Promise<Result<T>> {
+  const actor = activeActor;
+  if (!actor || !body || typeof body !== "object" || !("request_id" in body) ||
+      typeof body.request_id !== "string") {
+    return safeApi<T>(path, {method:"POST",body:JSON.stringify(body)});
+  }
+  const {request_id, ...fields} = body;
+  const key = await attemptKey(actor, path, fields);
+  if (actor !== activeActor) return accountChanged();
+  const id = lookupAttempt(key) ?? request_id;
+  rememberAttempt(key, id);
+  // Reconciliation uses the server's locked actor + request_id receipt lookup.
+  const result = await safeApi<T>(path, {
+    method:"POST",body:JSON.stringify({...fields,request_id:id}),
   });
+  if ("data" in result) finishAttempt(id, "photo_id" in fields ? fields.photo_id : null);
+  return result;
+}
+
+export async function postForm(
+  path: "media", formData: FormData
+): Promise<Result<{id:string}>> {
+  const actor = activeActor;
+  const file = formData.get("file");
+  const key = actor && file instanceof Blob
+    ? await attemptKey(actor,path,[formData.get("purpose"),formData.get("ticket_id")],file)
+    : null;
+  if (actor !== activeActor) return accountChanged();
+  const uploaded = lookupAttempt(key);
+  if (uploaded) return {data:{id:uploaded}};
+  const result = await safeApi<{id:string}>(path, {method:"POST",body:formData});
+  if (actor !== activeActor) return accountChanged();
+  if ("data" in result) rememberAttempt(key,result.data.id);
+  return result;
 }
 
 export function fetchServiceAreas(

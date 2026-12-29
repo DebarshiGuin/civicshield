@@ -66,7 +66,7 @@ select ok(not has_function_privilege('service_role','public.civic_login_allowed(
 select ok(not has_function_privilege('authenticated','public.civic_areas()','execute'),'area reads require server');
 -- Strict HTTP routing schemas must be able to reuse the returned rule unchanged.
 with saved as (
- select civic_manage(pg_temp.who('admin'),'rules',jsonb_build_object('city','durgapur','ward','test',
+ select civic_manage(pg_temp.who('admin'),'rules',jsonb_build_object('city','durgapur','ward','demo-1',
    'category','other','department_id',(select department_id from demo_identities where handle='roads'))) as rule
 )
 select is((select array_agg(k order by k) from jsonb_object_keys(rule) k),

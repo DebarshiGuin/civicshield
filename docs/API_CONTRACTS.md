@@ -75,8 +75,15 @@ Consult [Security](SECURITY.md) for role and ownership restrictions. Retrying a 
 
 ## Account and moderation changes in 0.3
 
-- GET /api/profile returns the current name, verified email, role, preferred city, appearance and configured flag. PATCH accepts exactly name, city and appearance. Authority names are read-only. Neither method accepts an ID. Ordinary citizen sign-in goes to the map. A safe report destination survives the redirect.
+- GET /api/profile returns the current name, verified email, role, preferred city, appearance and configured flag. PATCH accepts name alone or city and appearance together. The full three-field request remains valid for existing clients. Authority names are read-only. Neither method accepts an ID. Ordinary citizen sign-in goes to the map. A safe report destination survives the redirect.
 - GET reports and tickets accept optional q (100 characters), category, day (submission date in India), stage (report or ticket status), view (overdue, escalated or reassignable) and sort (latest, oldest, status or updated). Staff use escalation and next-deadline order. Search is scoped before pagination. A changed filter invalidates its cursor. Use the current category catalogue for new reports. Historical other remains readable.
 - Report approval can add correction with category and reason. The immutable report keeps the submitted value. With publish_public true, optional publication contains precision (exact, generalised or withheld), a moderator-written summary and photo. Without publication the existing generalized marker contract applies. No summary or original media is copied. Rejections cannot publish or correct.
 - A null photo withholds it. An empty array explicitly approves an unmasked derivative. Each of up to 24 opaque rectangles has integer x, y, width and height in thousandths of the upright frame. POST /api/media/preview accepts id and masks for verifier review and returns WebP. Approving a pending proof may include repair_photo masks only on an active reviewed publication.
 - GET /api/public/hazards/[id] returns the strict PublicDetail projection. Append /photo or /repair for approved WebP bytes. Details use the map quota. Public derivatives use a separate fixed minute budget of 24 per client and 120 globally. Verifier previews have a separate 60 per account and 120 globally. Unavailable publications or withheld images return 404. All responses are no-store. Use /hazards/[id] for sharing. No exact location or photograph is inferred from historical approval.
+
+### Stability and retry contracts
+
+- Private requests may send `X-Civic-Actor` with the identity last observed on this tab. A mismatch returns 403. The server always resolves the authenticated actor independently.
+- Admin catalog responses include configured wards. A ward route must match its city. A corrected category determines routing and search, while the original submission and correction reason remain available to authorized viewers.
+- Approval of a reopen request with a retired destination moves the case to unassigned for audited administrator assignment. A fresh deadline cycle starts at assignment.
+- GET `/api/cron/media` accepts only the scheduler bearer secret. See [retention and retry behavior](V02_BACKEND.md#abandoned-uploads).

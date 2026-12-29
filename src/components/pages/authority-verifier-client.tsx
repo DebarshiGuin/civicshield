@@ -62,6 +62,7 @@ function VerifierContent(props: WorkspaceProps) {
     reload: retryDetail,
   } = useTicketDetail(selectedTicketId, props, revision);
 
+  const published = !!reviewableTickets.find(t=>t.id===detail?.ticket.id)?.publication_reviewed;
   return (
     <div className="space-y-5">
       <QueueHeader
@@ -131,7 +132,7 @@ function VerifierContent(props: WorkspaceProps) {
               ) : (
                 pendingReports.map((report) => (
                   <ReportReviewItem
-                    key={report.id}
+                    key={report.id + ":" + report.photo_id}
                     report={report}
                     onReviewed={queue.completed}
                   />
@@ -174,7 +175,7 @@ function VerifierContent(props: WorkspaceProps) {
             </Card>
 
             {selectedTicketId && (
-              <Card>
+              <Card key={selectedTicketId} className="motion-enter">
                 <CardHeader>
                   <CardTitle>Selected ticket</CardTitle>
                   <CardDescription>
@@ -204,8 +205,8 @@ function VerifierContent(props: WorkspaceProps) {
                           </p>
                         ) : (
                           detail.proofs.map((p) => (
-                            <ProofReviewForm published={!!reviewableTickets.find(t=>t.id===detail.ticket.id)?.publication_reviewed}
-                              key={p.id}
+                            <ProofReviewForm published={published}
+                              key={[p.id,p.media_id,published].join(":")}
                               ticketId={detail.ticket.id}
                               canReview={
                                 detail.ticket.status ===

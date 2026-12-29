@@ -17,4 +17,5 @@ export const transitions = {
   acceptProof:{from:["proof_pending"],to:"closed"},
   rejectProof:{from:["proof_pending"],to:"in_progress"},
   approveReopen:{from:["closed"],to:"in_progress"},
+  approveReopenInactive:{from:["closed"],to:"unassigned"},
 } as const satisfies Record<string,{from:readonly TicketStatus[];to:TicketStatus}>;

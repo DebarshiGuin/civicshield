@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { randomBytes } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   sampleServiceAreas,
   uiCatalog,
@@ -13,9 +13,9 @@ import {
   Proof,
   ProofReview,
   Review,
-  type Role,
 } from "../../src/lib/contracts";
-import { session, sql } from "../integration/test-auth.mjs";
+import { signIn } from "./sign-in";
+import { sql } from "../integration/test-auth.mjs";
 
 const photo = {
   name: "demo.png",
@@ -34,16 +34,6 @@ const unavailable = {
   status: 503,
   json: { error: { code: "UNAVAILABLE", message: "Backend unavailable" } },
 };
-
-async function signIn(page: Page, role: Role) {
-  const auth = await session(role === "staff" ? "roads" : role);
-  auth.simulateGoogle();
-  await page.context().addCookies(auth.state.cookies.map(cookie => ({ ...cookie, sameSite:"Lax" as const })));
-  const me = await page.request.get("/api/me");
-  expect(me.status()).toBe(200);
-  expect((await me.json()).data.role).toBe(role);
-  return auth.uid;
-}
 
 test.beforeEach(async ({ page }) => {
   await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
@@ -378,7 +368,7 @@ test("workspace follows independent cursors and clears sensitive records on revo
     return r.fulfill({headers:{"X-Next-Cursor":"older"},json:{data:[uiReports[0]]}});
   });
   await page.goto("/citizen");
-  const older = page.getByRole("button",{name:"Load older records"});
+  const older = page.getByRole("button",{name:"Load more"});
   await older.click();
   await expect(page.getByText(uiReports[1].description)).toBeVisible();
   await expect(older).toHaveCount(0);
@@ -495,7 +485,7 @@ test("a server coverage rejection refreshes availability without discarding the 
   await expect(page.getByLabel("Description",{exact:true})).toHaveValue("Damaged crossing");
 });
 
-test("large phone JPEG rotates and fits, bad photos clear previous evidence",async({page})=>{
+test("large phone JPEG rotates and fits, bad retakes preserve the accepted evidence",async({page})=>{
   await signIn(page,"citizen");
   await page.goto("/citizen/report");
   const input=page.getByLabel("Hazard photo (required)");
@@ -507,9 +497,11 @@ test("large phone JPEG rotates and fits, bad photos clear previous evidence",asy
   await expect(preview).toHaveJSProperty("naturalHeight",1800);
   await expect(preview).toHaveJSProperty("naturalWidth",1200);
   expect(await preview.evaluate(async el=>(await fetch((el as HTMLImageElement).src)).blob().then(blob=>blob.size))).toBeLessThan(2097152);
+  const accepted = await preview.getAttribute("src");
   await input.setInputFiles({buffer:buffer.subarray(0,100),mimeType:"image/jpeg",name:"bad.jpg"});
   await expect(page.getByText(/Cannot read this photo/)).toBeVisible();
-  await expect(preview).toHaveCount(0);
+  await expect(preview).toHaveAttribute("src", accepted!);
+  await expect(preview).toHaveJSProperty("naturalHeight",1800);
 });
 
 test("manual changes and city changes supersede GPS, inaccurate fixes warn",async({page})=>{
@@ -552,9 +544,9 @@ test("verifier pagination keeps status cursors independent and merges closed reo
     return r.fulfill({headers:cursor?{}:{"X-Next-Cursor":"next-"+status},json:{data}});
   });
   await page.goto("/authority/verifier");
-  await page.getByRole("button",{name:"Load older records"}).click();
+  await page.getByRole("button",{name:"Load more"}).click();
   await expect(page.getByText(/Counts show loaded matches/)).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Load older records"})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Load more"})).toHaveCount(0);
   for(const status of ["pending","proof_pending","closed","reopen_pending"]) {
     expect(seen).toContain(status+":null");
     expect(seen).toContain(status+":next-"+status);

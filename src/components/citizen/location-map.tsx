@@ -42,11 +42,15 @@ function ClickHandler({
 }
 
 export default function LocationMap({ center, position, onPick }: MapProps) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   return (
     <div className="overflow-hidden rounded-md border border-border bg-map-bg">
       <MapContainer
         center={[center.lat, center.lng]}
         zoom={14}
+        zoomAnimation={!reduce}
+        fadeAnimation={!reduce}
+        inertia={!reduce}
         zoomControl={false}
         scrollWheelZoom={false}
         className="h-64 w-full"
@@ -68,7 +72,7 @@ export default function LocationMap({ center, position, onPick }: MapProps) {
             color: "#fff",
             fillColor: "#2563eb",
             fillOpacity: 1,
-            className: "drop-shadow-sm",
+            className: "location-indicator drop-shadow-sm",
             weight: 3,
           }}
         />}

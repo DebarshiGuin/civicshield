@@ -24,7 +24,9 @@ import {
   TicketStatusBadge,
   TimestampText,
 } from "@/components/shared/status";
-import { buttonVariants } from "@/components/ui/button";
+import { safeApi } from "@/lib/ui/api";
+import type { Catalog, Result } from "@/lib/contracts";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -43,18 +45,32 @@ function CitizenDashboardContent(props: WorkspaceProps) {
   const {
     reports,
     tickets,
-    catalog,
     loading,
     error,
     reload,
   } = queue;
+
+  // Department names are optional. A slow catalog must not delay scoped results
+  // or run on every search keystroke. Auth errors still expire the session.
+  const [retryCatalog, setRetryCatalog] = React.useState(0);
+  const [lookup, setLookup] = React.useState<{key:string; response:Result<Catalog>} | null>(null);
+  const lookupKey = [props.identity.id,queue.revision,retryCatalog].join(":");
+  React.useEffect(() => {
+    const controller = new AbortController();
+    safeApi<Catalog>("catalog", {signal:controller.signal}).then(response => {
+      if (!controller.signal.aborted) setLookup({key:lookupKey,response});
+    }).catch(error => { if (!controller.signal.aborted) throw error; });
+    return () => controller.abort();
+  }, [lookupKey]);
+  const result = lookup?.key === lookupKey ? lookup.response : null;
+  const catalog = result && "data" in result ? result.data : null;
 
   const query=search.trim()||day||category||stage;
   const deptName = (deptId: string | null) => {
     if (!deptId) return "Unassigned";
     return (
       catalog?.departments.find((d) => d.id === deptId)?.name ??
-      deptId.slice(0, 8)
+      (result ? "Department unavailable" : "Checking department…")
     );
   };
 
@@ -74,7 +90,7 @@ function CitizenDashboardContent(props: WorkspaceProps) {
         </Link>}
       </QueueHeader>
 
-      <QueueSearch label="Search reports and tickets" placeholder="Reference or description"
+      <QueueSearch label="Search reports and tickets" placeholder="Reference, category or description"
         value={search} onChange={setSearch}>
         <Select aria-label="Order records" value={order} onChange={event => setOrder(event.target.value)}>
           <option value="latest">Newest first</option>
@@ -94,6 +110,13 @@ function CitizenDashboardContent(props: WorkspaceProps) {
         </Select>
         <label className="flex min-w-0 items-center gap-2 text-sm whitespace-nowrap">Submitted<Input className="flex-1" type="date" value={day} onChange={e=>setDay(e.target.value)}/></label>
       </div>
+
+      {result && "error" in result && !error && (
+        <div className="flex flex-wrap items-center gap-3 text-sm" role="status">
+          Department names are temporarily unavailable.
+          <Button size="sm" variant="outline" onClick={() => setRetryCatalog(n => n+1)}>Retry department lookup</Button>
+        </div>
+      )}
 
       {error && (
         <ApiErrorBanner
@@ -141,10 +164,15 @@ function CitizenDashboardContent(props: WorkspaceProps) {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h3 className="text-base font-semibold text-heading">
-                          {CATEGORY_LABELS[report.category]}
+                          {CATEGORY_LABELS[report.approved_category ?? report.category]}
                         </h3>
                         <ReportStatusBadge status={report.status} />
                       </div>
+                      {report.approved_category && report.approved_category !== report.category && (
+                        <p className="text-sm text-muted-foreground">
+                          Submitted as {CATEGORY_LABELS[report.category]} · corrected by verifier
+                        </p>
+                      )}
                       <p className="text-xs font-medium text-muted-foreground">
                         {cityLabel(report.city)} · {report.ward === "unmapped" ? "Ward unavailable" : "Ward " + report.ward}
                       </p>

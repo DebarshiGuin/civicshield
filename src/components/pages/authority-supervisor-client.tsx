@@ -102,7 +102,7 @@ function SupervisorContent(props: WorkspaceProps) {
 
       {error ? null : loading ? (
         <LoadingState label="Loading supervisor queue…" />
-      ) : tickets.length === 0 ? (
+      ) : !search.trim() && viewFilter === "all" && tickets.length === 0 ? (
         <EmptyState
           title="No escalations or complaints"
           description="Tickets with missed deadlines or citizen complaints appear here."
@@ -135,7 +135,7 @@ function SupervisorContent(props: WorkspaceProps) {
             />
           </Card>
 
-          <div className="space-y-5 min-w-0">
+          <div key={selectedId} className="motion-enter space-y-5 min-w-0">
             {selectedTicket ? (
               <>
                 <Card>

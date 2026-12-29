@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Profile, ProfileInput } from "@/lib/contracts";
+import { Profile, ProfilePatch } from "@/lib/contracts";
 import { safeApi } from "@/lib/ui/api";
 import { useSession } from "@/lib/ui/use-session";
 import { initials, ROLE_LABELS } from "@/lib/ui/format";
@@ -48,21 +48,10 @@ function Settings({saved,preferences}:{preferences:boolean;saved:(p:Profile)=>vo
       event.preventDefault();
       if(busy) return;
       const {name,city,appearance}=data;
-      const input=ProfileInput.safeParse({name,city,appearance});
+      const input=ProfilePatch.safeParse(preferences ? {city,appearance} : {name});
       if(!input.success) return setError("Use a display name of 2–60 characters without control characters or angle brackets.");
       setBusy(true);
-      // PATCH requires all fields. Preserve edits saved on the other page.
-      const latest = await safeApi<Profile>("profile");
-      if ("error" in latest) {setBusy(false);return setError(latest.error.message);}
-      const current = latest.data;
-      if (current.email !== data.email || current.role !== data.role) {
-        setBusy(false);
-        return setError("Account changed. Reload before saving.");
-      }
-      const changes = preferences
-        ? {name:current.name,city,appearance}
-        : {name:input.data.name,city:current.city,appearance:current.appearance};
-      const result=await safeApi<Profile>("profile",{method:"PATCH",body:JSON.stringify(changes)});
+      const result=await safeApi<Profile>("profile",{method:"PATCH",body:JSON.stringify(input.data)});
       setBusy(false);
       if("error" in result) return setError(result.error.message);
       setSuccess(true);setError("");setData(result.data);saved(result.data);

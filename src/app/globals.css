@@ -295,3 +295,86 @@ select option {
 @media (pointer: coarse) {
   :root { --spacing-compact: 2.75rem; }
 }
+
+/* Motion follows the interaction. Only non-sensitive navigation can animate out. */
+:root {
+  --motion-fast: 120ms;
+  --motion-control: 170ms;
+  --motion-panel: 220ms;
+  --motion-map: 300ms;
+  --ease-out-ui: cubic-bezier(.2, .7, .2, 1);
+}
+
+@keyframes enter-content {
+  from { opacity: .35; translate: 0 3px; }
+}
+@keyframes enter-panel {
+  from { opacity: .5; translate: 0 12px; }
+}
+@keyframes reveal-photo {
+  from { opacity: .2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, input, select, textarea, nav a, [role="menuitem"], summary) {
+    transition: background-color var(--motion-fast), border-color var(--motion-fast),
+      color var(--motion-fast), box-shadow var(--motion-fast);
+  }
+  button:not(.leaflet-control) {
+    transition: background-color var(--motion-fast), border-color var(--motion-fast),
+      color var(--motion-fast), scale var(--motion-fast) var(--ease-out-ui);
+  }
+  button:enabled:active { scale: .98; }
+  header nav a { transition: border-color var(--motion-control), color var(--motion-fast); }
+  header button[aria-expanded] > .lucide-chevron-down {
+    transition: rotate var(--motion-control) var(--ease-out-ui);
+  }
+  header button[aria-expanded=true] > .lucide-chevron-down { rotate: 180deg; }
+  /* Pre-paint resolution is synchronous. Only subsequent changes crossfade. */
+  html[data-interactive] :where(body, header, .bg-surface, .bg-background, .bg-surface-muted):not(button, dialog, .menu-surface) {
+    transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+  }
+  .motion-enter, main > .space-y-5, :is(#service,#operations,#routing):not([hidden]),
+  [role="alert"], [role="status"]:not(.sr-only), details[open] > div,
+  dialog[open]:not(header dialog) {
+    animation: enter-content var(--motion-control) var(--ease-out-ui);
+  }
+  dialog[open].map-panel {
+    animation: enter-panel var(--motion-panel) var(--ease-out-ui);
+  }
+  .photo-preview, .motion-status { animation: reveal-photo var(--motion-control) ease-out; }
+  header .menu-surface { --offset: 0 -4px; --duration: var(--motion-control); }
+  header :is(.menu-surface,dialog) {
+    transition: opacity var(--duration), translate var(--duration) var(--ease-out-ui),
+      display var(--duration) allow-discrete, overlay var(--duration) allow-discrete;
+  }
+  header dialog { --offset: 24px 0; --duration: var(--motion-panel); }
+  header .menu-surface[hidden], header dialog:not([open]) {
+    opacity: 0;
+    translate: var(--offset);
+    pointer-events: none;
+  }
+  @starting-style {
+    header .menu-surface:not([hidden]), header dialog[open] {
+      opacity: 0;
+      translate: var(--offset);
+    }
+  }
+}
+/* Only animate the entrance of new layers. Leaflet owns their transforms. */
+@media (prefers-reduced-motion: no-preference) {
+  .map-reveal,
+  .leaflet-container .hazard-marker,
+  .leaflet-container .location-indicator {
+    animation: map-reveal var(--motion-control) var(--ease-out-ui);
+  }
+  .leaflet-container .hazard-marker {
+    transition: stroke var(--motion-fast), stroke-width var(--motion-fast), fill var(--motion-fast);
+  }
+}
+@keyframes map-reveal {
+  from { opacity: 0; }
+}
+.leaflet-container .hazard-marker:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}

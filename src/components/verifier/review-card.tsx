@@ -48,6 +48,7 @@ export function ReportReviewItem({
   async function submitDecision(decision: "approve" | "reject") {
     setError(null);
     const shouldPublish = decision === "approve" ? publishPublic : false;
+    if (submitting || (shouldPublish && photo && (!confirmed || !report.photo_id))) return;
     const correction=category!==report.category && decision==="approve" ? {category,reason:correctionReason}:undefined;
     const publication=shouldPublish ? {precision,summary,photo}:undefined;
     const signature = JSON.stringify({correction,publication})+ `report-review:${report.id}:${decision}:${shouldPublish}:${reason.trim()}`;
@@ -124,13 +125,13 @@ export function ReportReviewItem({
             <ApiErrorBanner error={error} context="Report review failed" />
           )}
           <label className="grid gap-2 text-sm font-medium">Category for routing
-            <Select value={category} disabled={submitting} onChange={e=>setCategory(e.target.value as PublicHazard["category"])}>
+            <Select value={category} disabled={submitting} onChange={e=>{confirm(false);setCategory(e.target.value as PublicHazard["category"]);}}>
               {Object.entries(CATEGORY_LABELS).filter(([key])=>key!=="other"||key===report.category).map(([key,label])=>
                 <option value={key} key={key}>{label}</option>)}
             </Select>
           </label>
           {category!==report.category&&<label className="grid gap-2 text-sm">Why change the category?
-            <Textarea required maxLength={1000} value={correctionReason} onChange={e=>setCorrectionReason(e.target.value)}/>
+            <Textarea required disabled={submitting} maxLength={1000} value={correctionReason} onChange={e=>setCorrectionReason(e.target.value)}/>
           </label>}
           <div className="space-y-1">
             <Label htmlFor={`review-reason-${report.id}`}>
@@ -151,7 +152,7 @@ export function ReportReviewItem({
               className="mt-0.5 h-4 w-4 accent-primary shrink-0"
               checked={publishPublic}
               disabled={submitting}
-              onChange={(e) => setPublishPublic(e.target.checked)}
+              onChange={(e) => {confirm(false);setPublishPublic(e.target.checked);}}
             />
             <span className="space-y-0.5">
               <span className="inline-flex items-center gap-1 font-medium">
@@ -166,10 +167,10 @@ export function ReportReviewItem({
 
           {publishPublic&&<fieldset className="space-y-3 border-l-2 border-primary pl-3 text-sm" disabled={submitting}>
             <label className="grid gap-1">Public summary
-              <Textarea maxLength={1000} value={summary} onChange={e=>setSummary(e.target.value)} placeholder="Describe the hazard without identifying anyone."/>
+              <Textarea maxLength={1000} value={summary} onChange={e=>{confirm(false);setSummary(e.target.value);}} placeholder="Describe the hazard without identifying anyone."/>
             </label>
             <label className="grid gap-1">Public location
-              <Select value={precision} onChange={e=>setPrecision(e.target.value as typeof precision)}>
+              <Select value={precision} onChange={e=>{confirm(false);setPrecision(e.target.value as typeof precision);}}>
                 <option value="generalised">Approximate area</option><option value="exact">Exact pin and ward</option>
                 <option value="withheld">Withheld · no map pin</option>
               </Select>
@@ -232,7 +233,8 @@ export function ProofReviewForm({
 
   async function submitDecision(decision: "approve" | "reject") {
     setError(null);
-    const sig = JSON.stringify(photo)+ `proof-review:${ticketId}:${proof.id}:${decision}:${reason.trim()}`;
+    if (submitting || (decision === "approve" && published && photo && !confirmed)) return;
+    const sig = JSON.stringify(published ? photo : null)+ `proof-review:${ticketId}:${proof.id}:${decision}:${reason.trim()}`;
     const parsed = ProofReview.safeParse({
       request_id: getRequestId(sig),
       proof_id: proof.id, repair_photo:decision==="approve" && published ? photo??undefined : undefined,
@@ -294,7 +296,10 @@ export function ProofReviewForm({
           {error && (
             <ApiErrorBanner error={error} context="Proof review failed" />
           )}
-          {published&&<PhotoReview id={proof.media_id} masks={photo} change={setPhoto} confirm={confirm} confirmed={confirmed}/>}
+          {published && <fieldset disabled={submitting}>
+            <legend className="sr-only">Public repair photo</legend>
+            <PhotoReview id={proof.media_id} masks={photo} change={setPhoto} confirm={confirm} confirmed={confirmed}/>
+          </fieldset>}
           <Label htmlFor={`proof-reason-${proof.id}`}>
             Independent proof review reason (required)
           </Label>
@@ -308,7 +313,7 @@ export function ProofReviewForm({
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              disabled={submitting || (!!photo && !confirmed)}
+              disabled={submitting || (published && !!photo && !confirmed)}
               onClick={() => submitDecision("approve")}
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />

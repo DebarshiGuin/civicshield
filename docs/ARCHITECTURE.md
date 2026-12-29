@@ -66,3 +66,7 @@ Keep primary actions near their scope. Use compact rows for queues, text labels 
 Account defaults apply at Google sign-in. Per-device appearance and per-tab city, filters, zoom per city and coarse map region are convenience settings. The browser never saves the GPS fix as a preference. Drafts stay in memory. The production worker handles network failure for a bare home navigation and leaves other requests alone. It writes no caches and does not force a running page to update.
 
 Profile and Preferences use the same authenticated endpoint. Each save reads the latest complementary fields before sending the existing full payload. Concurrent writes remain last-write-wins. The hazard and repair forms share a native rear-camera hint and a separate unrestricted file-picker source for supported image formats. Both feed the same bounded image preparation, review and private upload path.
+
+### Interaction timing
+
+Use the shared motion tokens in `src/app/globals.css`. Controls respond in 120 ms, menus in 170 ms and navigation drawers in 220 ms. Map movements are short and interruptible. Keep animations off security decisions, remove withdrawn content immediately and honor reduced motion in both CSS and Leaflet. Always expose progress and completion in text.

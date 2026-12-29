@@ -8,19 +8,24 @@ import { sanitizeImage, derivative } from "./image";
 
 const bucket = "civicshield-media";
 
-// Mark rows unusable under lock first. A failed cleanup can safely be retried.
-async function cleanup(subject: string, failed: string | null) {
+// Link and retirement use the same database lock. Never remove metadata
+// until Storage confirms deletion. Timed-out claims expire for safe replay.
+export async function sweepMedia(subject: string | null, failed: string | null) {
+  const rows = z.array(z.object({ id: z.uuid(), object_key: z.string() })).max(100).parse(
+    await rpc("civic_retire", { subject_id: subject, failed_id: failed })
+  );
+  if (!rows.length) return 0;
+  const { error } = await db().storage.from(bucket).remove(rows.map(row => row.object_key));
+  if (error) throw error;
+  const count = await rpc("civic_finish_retirement", { claims: rows.map(row => row.id) });
+  if (count !== rows.length) throw new ApiError("UNAVAILABLE", "Cleanup incomplete");
+  return count;
+}
+
+// An opportunistic sweep must never change the result of the primary request.
+export async function cleanup(subject: string | null, failed: string | null) {
   try {
-    const rows = z.array(z.object({ id: z.uuid(), object_key: z.string() })).parse(
-      await rpc("civic_retire", { subject_id: subject, failed_id: failed })
-    );
-    if (!rows.length) return;
-    const client = db();
-    const { error } = await client.storage.from(bucket).remove(rows.map(row => row.object_key));
-    if (error) throw error;
-    const deleted = await client.from("media").delete().eq("uploader_id", subject)
-      .eq("retiring", true).in("id", rows.map(row => row.id));
-    if (deleted.error) throw deleted.error;
+    await sweepMedia(subject, failed);
   } catch (error) {
     diagnostic("mediaCleanup",error);
   }

@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 type QueueActions = Pick<
   ReturnType<typeof useQueue>,
-  "loading" | "reload" | "loadingMore" | "loadMore" | "hasMore" | "notice"
+  "loading" | "reload" | "loadingMore" | "loadMore" | "hasMore" | "notice" | "moreError"
 >;
 
 export function QueueHeader({
@@ -39,6 +39,9 @@ export function QueueHeader({
         </h1>
         <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p>
         {queue.hasMore && <p className="text-sm">Counts show loaded matches. More results are available.</p>}
+        {queue.moreError && <p className="text-sm text-danger" role="alert">
+          Could not load more records. {queue.moreError.message}
+        </p>}
         {queue.notice && <p role="status">{queue.notice}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -49,7 +52,7 @@ export function QueueHeader({
             disabled={queue.loadingMore}
             onClick={queue.loadMore}
           >
-            {queue.loadingMore ? "Loading…" : "Load older records"}
+            {queue.loadingMore ? "Loading…" : queue.moreError ? "Retry loading more" : "Load more"}
           </Button>
         )}
         <Button
@@ -105,11 +108,13 @@ export function TicketQueue({
   tickets,
   selected,
   onSelect,
+  disabled = false,
   label,
 }: {
   tickets: Ticket[];
   selected: string | null;
   onSelect: (id: string) => void;
+  disabled?: boolean;
   label: string;
 }) {
   return (
@@ -126,6 +131,7 @@ export function TicketQueue({
           <li key={ticket.id}>
             <button
               type="button"
+              disabled={disabled}
               aria-pressed={active}
               onClick={() => onSelect(ticket.id)}
               className={cn(

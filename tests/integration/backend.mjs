@@ -15,9 +15,10 @@ if (process.argv[2] === "--prepare") {
 }
 const origin = "http://localhost:3122";
 
+const cronSecret = randomUUID();
 const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3122"], {
   stdio: "inherit",
-  env: { ...process.env, APP_ORIGIN: origin, PUBLIC_API_SECRET: (randomUUID()+randomUUID()).replaceAll("-",""),
+  env: { ...process.env, CRON_SECRET: cronSecret, APP_ORIGIN: origin, PUBLIC_API_SECRET: (randomUUID()+randomUUID()).replaceAll("-",""),
     SUPABASE_PUBLISHABLE_KEY: local.ANON_KEY, SUPABASE_URL: local.API_URL, SUPABASE_SECRET_KEY: local.SERVICE_ROLE_KEY },
 });
 const clients = [];
@@ -119,6 +120,16 @@ try {
   await other("profile",400,patch({...change,role:"admin"}));
   await other("profile",400,patch({...change,id:citizen.uid}));
   await other("profile?id="+citizen.uid,400);
+  const firstName = await other("profile",200,patch({name:"Pilot author"}));
+  assert.equal(firstName.configured,false);
+  await other("profile",400,patch({city:"bardhaman"}));
+  await other("profile",400,patch({}));
+  await other("profile",403,{...patch({name:"Unrelated actor"}),headers:{"x-civic-actor":randomUUID()}});
+  const settings={city:"bardhaman",appearance:"light"};
+  await Promise.all([other("profile",200,patch(settings)),other("profile",200,patch({name:"Writer"}))]);
+  assert.deepEqual(await other("profile"),{...firstName,...settings,name:"Writer",configured:true});
+  assert.equal((await other("profile",200,patch({name:"Reader"}))).appearance,"light");
+  assert.equal((await other("profile",200,patch({city:"durgapur",appearance:"system"}))).name,"Reader");
   const saved=await other("profile",200,patch(change));
   assert.equal(saved.name,change.name);
   assert.equal(saved.role,"citizen");
@@ -134,6 +145,9 @@ try {
   const drainage = await login("drainage");
   const supervisor = await login("supervisor");
   const admin = await login("admin");
+  await admin("profile",403,patch({name:"Cannot rename"}));
+  await guest("cron/media",401);
+  await citizen("cron/media",401,{headers:{authorization:"Bearer "+randomUUID()}});
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
   function file(ticket = "", bytes = png, mimeType = "image/png") {
     return { method: "POST", multipart: { purpose: ticket ? "proof" : "report",
@@ -168,6 +182,7 @@ try {
   });
   await citizen("reports", 404, post(reportBody(randomUUID())));
 
+  await citizen("media",403,{...file(),headers:{"x-civic-actor":randomUUID()}});
   const orphan = await citizen("media", 200, file());
   assert.match(orphan.id,/^[0-9a-f-]{36}$/);
   const staleKey = sql(`update public.media set created_at=now()-interval '2 days'
@@ -228,7 +243,11 @@ try {
   await verifier(reportReview(report.id), 400, post(review("approve", { reason: " " })));
   await verifier(reportReview(report.id),400,post(review("approve")));
   await verifier(reportReview(report.id),400,post(review("reject",{publish_public:true})));
-  const approve = review("approve",{correction:{category:"pothole",reason:"Isolated hole in the road"},publish_public:true,publication:{precision:"generalised",summary:"Road damage",photo:null}});
+  const justification="Isolated hole in the road. ".padEnd(960,"x")+" Final reason preserved in full.".padEnd(40,"!");
+  await verifier(reportReview(report.id),400,post(review("approve",{
+    publish_public:false,correction:{category:"pothole",reason:justification+"!"}
+  })));
+  const approve = review("approve",{correction:{category:"pothole",reason:justification},publish_public:true,publication:{precision:"generalised",summary:"Road damage",photo:null}});
   const [approved, repeated] = await Promise.all([verifier(reportReview(report.id), 200, post(approve)),
     verifier(reportReview(report.id), 200, post(approve))]);
   assert.deepEqual(repeated, approved);
@@ -267,6 +286,17 @@ try {
   await drainage(path, 404);
   const approvedCase=await citizen(path);
   assert.equal(approvedCase.report.category,"damaged_road");
+  assert.equal(approvedCase.ticket.category,"pothole");
+  assert.equal(approvedCase.report.approved_category,"pothole");
+  assert.ok(approvedCase.events.find(e=>e.kind==="category_corrected").description.endsWith(justification));
+  assert.equal((await citizen("reports?category=damaged_road")).length,0);
+  assert.equal((await citizen("reports?q=damaged%20road"))[0].approved_category,"pothole");
+  assert.ok((await citizen("reports?q=pothole")).some(r=>r.id===report.id));
+  await citizen("reports?category=pothole&sort=oldest&limit=1");
+  assert.ok(citizen.cursor);
+  const correctedPage=await citizen("reports?category=pothole&sort=oldest&limit=1&cursor="+citizen.cursor);
+  assert.equal(correctedPage[0].category,"damaged_road");
+  assert.equal(correctedPage[0].approved_category,"pothole");
   assert.equal(approvedCase.events.filter(e=>e.kind==="category_corrected").length,1);
   assert.equal(approvedCase.events.filter(e=>e.kind!=="category_corrected").length,3);
   const work = action => post({ action, description: "Synthetic road repair", request_id: randomUUID() });
@@ -364,7 +394,39 @@ try {
   const rule = await admin("admin/rules", 200, post({ city: "durgapur", category: "pothole", ward: "inactive", department_id: extra.id }));
   assert.deepEqual(Object.keys(rule).sort(),["category","city","department_id","id","ward"]);
   assert.deepEqual(await admin("admin/rules", 200, post(rule)),rule);
+  assert.deepEqual((await citizen("catalog")).wards,[]);
+  const wards = (await admin("catalog")).wards;
+  assert.ok(wards.some(w=>w.city==="durgapur" && w.ward==="inactive"));
+  assert.ok(wards.every(w=>Object.keys(w).length===2));
+  await admin("admin/rules",400,post({...rule,ward:"typo"}));
+  await admin("admin/rules",400,post({...rule,city:"bardhaman"}));
+
+  // Close through real workflow APIs. The local fixture staffer is assigned
+  // to a department whose only case is closed before it is deactivated.
+  const retired = (await another("inactive", "approve")).ticket;
+  const retiredPath = details(retired.id);
+  assert.equal(retired.department_id,extra.id);
+  sql(`select civic_private.provision('${drainage.uid}','staff','${extra.id}',true,'Temporary test assignment');`);
+  for (const action of ["acknowledge","start"]) await drainage(retiredPath+"/work",200,work(action));
+  const retiredPhoto=await drainage("media",200,file(retired.id));
+  await drainage(retiredPath+"/proof",200,proofBody(retiredPhoto.id));
+  const retiredProof=(await verifier(retiredPath)).proofs[0];
+  assert.equal((await verifier(retiredPath+"/proof-review",200,decide("approve",retiredProof.id))).status,"closed");
+  sql(`select civic_private.provision('${drainage.uid}','staff','${department_id}',true,'Restore test assignment');`);
   await admin("admin/departments", 200, post({ ...extra, active: false }));
+  const appeal = await citizen(retiredPath+"/reopen",200,post(reason()));
+  const decision = reopen("approve",appeal.id);
+  const retiredReopen = await verifier(retiredPath+"/reopen-review",200,decision);
+  assert.deepEqual(await verifier(retiredPath+"/reopen-review",200,decision),retiredReopen);
+  assert.equal(retiredReopen.status,"unassigned");
+  assert.equal(retiredReopen.department_id,null);
+  assert.equal(retiredReopen.resolve_due_at,null);
+  await verifier(retiredPath+"/assign",403,assign());
+  assert.equal((await admin(retiredPath+"/assign",200,assign())).status,"assigned");
+  const recovered = await citizen(retiredPath);
+  assert.equal(recovered.proofs[0].media_id,retiredPhoto.id);
+  assert.ok(recovered.events.some(e=>e.kind==="manual_routing" && e.description.includes(extra.id)));
+  assert.equal((await admin("catalog")).departments.find(d=>d.id===extra.id).active,false);
   assert.equal((await another("inactive", "approve")).ticket.status, "unassigned");
   await admin("admin/deadlines", 200, post({ priority: "medium", ack_hours: 10, resolve_hours: 20 }));
   assert.equal((await citizen(path)).ticket.ack_due_at, reopened.ack_due_at);
@@ -485,6 +547,19 @@ try {
   sql("update media set created_at=now()-interval '2 days' where uploader_id=(select id from demo_identities where handle='citizen2')");
   await other("media",200,file());
   assert.equal(sql("select count(*) from media where uploader_id=(select id from demo_identities where handle='citizen2')"),"1");
+  // Simulate a crashed worker. No return visit from this uploader.
+  const abandoned=sql("update media set created_at=now()-interval '2 days' where uploader_id=(select id from demo_identities where handle='citizen2') returning object_key");
+  const sweep = {headers:{authorization:"Bearer "+cronSecret}};
+  assert.equal(sql("select count(*) from civic_retire(null,null)"),"1");
+  assert.equal((await guest("cron/media",200,sweep)).removed,0);
+  assert.ok((await database.storage.from("civicshield-media").download(abandoned)).data);
+  sql("update media set cleanup_after=now()-interval '1 minute' where retiring");
+  const sweeps=await Promise.all([guest("cron/media",200,sweep),guest("cron/media",200,sweep)]);
+  assert.equal(sweeps[0].removed+sweeps[1].removed,1);
+  assert.ok((await database.storage.from("civicshield-media").download(abandoned)).error);
+  assert.equal(sql("select count(*) from media where uploader_id=(select id from demo_identities where handle='citizen2')"),"0");
+  await citizen(mediaPath);
+  await citizen("media/"+retiredPhoto.id);
   sql("update civic_private.areas set enabled=false where city='bardhaman';");
   await checkCron();
   sql(`select civic_private.provision('${admin.uid}','citizen',null,true,'Revoke authority');`);

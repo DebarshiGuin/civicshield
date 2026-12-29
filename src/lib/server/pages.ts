@@ -9,7 +9,7 @@ import {
 import { config } from "./config";
 import { rpc } from "./db";
 import { ApiError, fail, guard, ok } from "./http";
-import { actor } from "./session";
+import { requestActor } from "./session";
 
 const paging = {
   limit: z.string().regex(/^([1-9]\d?|100)$/).optional().transform(v => Number(v ?? 100)),
@@ -65,7 +65,7 @@ export function page(scope: unknown[], cursor: string | undefined, limit: number
 
 export function queue(resource: "reports" | "tickets") {
   return (request: Request) => guard(resource, async () => {
-    const user = await actor();
+    const user = await requestActor(request);
     const states = resource === "reports" ? ReportStatus : TicketStatus.or(z.literal("reopen_pending"));
     const {limit,cursor,status,...filters} = query(request,z.strictObject({
       ...paging, status:states.optional(), q:z.string().trim().min(1).max(100).regex(/^[^\p{Cc}\p{Cs}]+$/u).optional(),

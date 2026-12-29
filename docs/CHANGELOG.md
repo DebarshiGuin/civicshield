@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2 — Stability candidate
+
+- Revalidate map content after backgrounding, keep selection and zoom stable and support keyboard cycling of overlapping pins.
+- Protect in-flight and unsaved evidence, tie publication to the current preview and reconcile matching retries after reload.
+- Separate profile and preference writes, retain authorized rows on pagination errors and distinguish missed deadlines from active overdue work.
+- Recover reopened cases with retired departments through manual assignment. Validate wards, preserve correction reasons and bound cleanup of abandoned uploads.
+- Apply shared interaction timings and reduced motion. [Migration 11 and scheduler setup](DEPLOYMENT.md) are required.
+
 ## 0.3.1 — Reporting and account usability
 
 - Restore the dark tile filter, remember zoom per city and retry missing tiles without resetting the map.

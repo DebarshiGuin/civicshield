@@ -27,11 +27,13 @@ export function ManualAssignForm({
   ticket,
   departments,
   onAssigned,
+  onBusy,
 }: {
   reassign?: boolean;
   ticket: Ticket;
   departments: Catalog["departments"];
   onAssigned: (message: string) => void;
+  onBusy?: (busy: boolean) => void;
 }) {
   const activeDepts = departments.filter(
     (d) => d.active && d.id !== ticket.department_id
@@ -59,6 +61,7 @@ export function ManualAssignForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     const sig = `assign:${ticket.id}:${departmentId}:${priority}:${reason.trim()}`;
     const parsed = Assign.safeParse({
@@ -76,12 +79,14 @@ export function ManualAssignForm({
       });
       return;
     }
+    onBusy?.(true);
     setSubmitting(true);
     const res = await postJson<Ticket>(
       `tickets/${ticket.id}/assign`,
       parsed.data
     );
     setSubmitting(false);
+    onBusy?.(false);
     if ("error" in res) {
       setError(res.error);
       return;

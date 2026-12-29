@@ -2,5 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "npm ci",
+  "crons": [{ "path": "/api/cron/media", "schedule": "0 2 * * *" }],
   "buildCommand": "npm run build"
 }

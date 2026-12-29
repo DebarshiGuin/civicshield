@@ -84,6 +84,9 @@ function AdminContent(props: WorkspaceProps) {
   const [chosenDept, setRuleDeptId] = useState("");
   const activeDepartments = catalog?.departments.filter((d) => d.active) ?? [];
   const ruleDeptId = chosenDept || activeDepartments[0]?.id || "";
+  const wards = (catalog?.wards ?? []).filter(w => w.city === ruleCity)
+    .map(w => w.ward).sort((a,b) => a.localeCompare(b, "en", {numeric:true}));
+  const validWard = wards.includes(ruleWard);
   const [ruleMsg, setRuleMsg] = useState<string | null>(null);
   const [ruleErr, setRuleErr] = useState<{
     code: string;
@@ -121,6 +124,7 @@ function AdminContent(props: WorkspaceProps) {
 
   async function saveDepartment(e: React.FormEvent) {
     e.preventDefault();
+    if (saving || schedRunning) return;
     setDeptErr(null);
     setDeptMsg(null);
     const parsed = DepartmentUpsert.safeParse({
@@ -151,8 +155,13 @@ function AdminContent(props: WorkspaceProps) {
 
   async function saveRule(e: React.FormEvent) {
     e.preventDefault();
+    if (saving || schedRunning) return;
     setRuleErr(null);
     setRuleMsg(null);
+    if (!validWard) {
+      setRuleErr({code:"BAD_REQUEST",message:"Choose a configured ward for this city."});
+      return;
+    }
     if (!activeDepartments.some((d) => d.id === ruleDeptId)) {
       setRuleErr({
         code: "BAD_REQUEST",
@@ -175,11 +184,12 @@ function AdminContent(props: WorkspaceProps) {
       return;
     }
     setSaving(true);
-    const res = await postJson("admin/rules", parsed.data);
+    const res = await postJson<{id:string}>("admin/rules", parsed.data);
     setSaving(false);
     if ("error" in res) {
       setRuleErr(res.error);
     } else {
+      setRuleId(res.data.id);
       setRuleMsg("Routing rule saved.");
       reload();
     }
@@ -187,6 +197,7 @@ function AdminContent(props: WorkspaceProps) {
 
   async function saveDeadline(e: React.FormEvent) {
     e.preventDefault();
+    if (saving || schedRunning) return;
     setDlErr(null);
     setDlMsg(null);
     const parsed = DeadlineInput.safeParse({
@@ -208,6 +219,8 @@ function AdminContent(props: WorkspaceProps) {
     if ("error" in res) {
       setDlErr(res.error);
     } else {
+      setDlAck(null);
+      setDlResolve(null);
       setDlMsg("Deadline rule updated.");
       reload();
     }
@@ -253,7 +266,8 @@ function AdminContent(props: WorkspaceProps) {
     : matchingRules;
 
   return (
-    <div className="space-y-5">
+    <fieldset className="min-w-0 space-y-5" disabled={saving || schedRunning}>
+      <legend className="sr-only">Administration controls</legend>
       <QueueHeader
         title="Administration"
         description="Manage service teams, routing rules and response deadlines."
@@ -261,6 +275,7 @@ function AdminContent(props: WorkspaceProps) {
         refreshLabel="Refresh catalog"
       />
 
+      {saving && <p role="status" className="text-sm">Saving changes…</p>}
       <p className="text-sm text-muted-foreground">Reporting · {areas ? areas.map(a=>cityLabel(a.slug)+(a.reporting_enabled?" enabled":" paused")).join(" · ")||"Status unavailable":"Checking cities…"}</p>
       {error && (
         <ApiErrorBanner
@@ -287,7 +302,7 @@ function AdminContent(props: WorkspaceProps) {
               </Button>
             ))}
           </div>
-          <div id="service" hidden={section !== "service"} className="grid items-start gap-6 lg:grid-cols-2">
+          <div id="service" hidden={section !== "service"} className="motion-enter grid items-start gap-6 lg:grid-cols-2">
             <Card id="departments" className="min-w-0 scroll-mt-32">
               <CardHeader>
                 <div className="flex items-center gap-2">
@@ -321,6 +336,7 @@ function AdminContent(props: WorkspaceProps) {
                 </ul>
                 <form
                   onSubmit={saveDepartment}
+                  onChange={() => {setDeptMsg(null);setDeptErr(null);}}
                   className="space-y-3 border-t border-border pt-4"
                 >
                   {deptMsg && <Alert variant="success">{deptMsg}</Alert>}
@@ -418,6 +434,7 @@ function AdminContent(props: WorkspaceProps) {
                 </div>
                 <form
                   onSubmit={saveDeadline}
+                  onChange={() => {setDlMsg(null);setDlErr(null);}}
                   className="space-y-3 border-t border-border pt-4"
                 >
                   {dlMsg && <Alert variant="success">{dlMsg}</Alert>}
@@ -471,7 +488,7 @@ function AdminContent(props: WorkspaceProps) {
             </Card>
           </div>
 
-          <Card id="routing" hidden={section !== "routing"} className="min-w-0 scroll-mt-32">
+          <Card id="routing" hidden={section !== "routing"} className="motion-enter min-w-0 scroll-mt-32">
             <CardHeader>
               <div className="flex items-center gap-2">
                 <RouteIcon
@@ -539,6 +556,7 @@ function AdminContent(props: WorkspaceProps) {
               </div>
               <form
                 onSubmit={saveRule}
+                onChange={() => {setRuleMsg(null);setRuleErr(null);}}
                 className="space-y-3 border-t border-border pt-4"
               >
                 <div className="space-y-1.5">
@@ -577,11 +595,10 @@ function AdminContent(props: WorkspaceProps) {
                     <Select
                       id="rule-city"
                       value={ruleCity}
-                      onChange={(e) =>
-                        setRuleCity(
-                          e.target.value as "durgapur" | "bardhaman"
-                        )
-                      }
+                      onChange={(e) => {
+                        setRuleCity(e.target.value as "durgapur" | "bardhaman");
+                        setRuleWard("");
+                      }}
                     >
                       <option value="durgapur">{CITY_LABELS.durgapur}</option>
                       <option value="bardhaman">{CITY_LABELS.bardhaman}</option>
@@ -589,13 +606,17 @@ function AdminContent(props: WorkspaceProps) {
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="rule-ward">Ward</Label>
-                    <Input
-                      id="rule-ward"
-                      required
-                      placeholder="Verified ward reference"
-                      value={ruleWard}
+                    <Select
+                      id="rule-ward" required disabled={!wards.length}
+                      value={validWard ? ruleWard : ""}
                       onChange={(e) => setRuleWard(e.target.value)}
-                    />
+                    >
+                      <option value="" disabled>{wards.length ? "Choose a ward" : "No wards available"}</option>
+                      {wards.map(ward => <option key={ward} value={ward}>{ward}</option>)}
+                    </Select>
+                    {ruleWard && !validWard && <p role="status" className="text-sm text-muted-foreground">
+                      The saved ward is unavailable. Choose a configured ward before saving.
+                    </p>}
                   </div>
                   <div className="space-y-1">
                     <Label htmlFor="rule-category">Category</Label>
@@ -637,14 +658,14 @@ function AdminContent(props: WorkspaceProps) {
                     </Select>
                   </div>
                 </div>
-                <Button type="submit" size="sm" disabled={saving || schedRunning}>
+                <Button type="submit" size="sm" disabled={!validWard || saving || schedRunning}>
                   Save routing rule
                 </Button>
               </form>
             </CardContent>
           </Card>
 
-          <div id="operations" hidden={section !== "operations"} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <div id="operations" hidden={section !== "operations"} className="motion-enter grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <Card id="assignment" className="min-w-0 scroll-mt-32">
               <CardHeader>
                 <div className="flex items-center gap-2">
@@ -696,6 +717,7 @@ function AdminContent(props: WorkspaceProps) {
                             key={selectedTicket.id}
                             ticket={selection.detail.ticket}
                             departments={catalog.departments}
+                            onBusy={setSaving}
                             onAssigned={queue.completed}
                           />
                         </>
@@ -748,7 +770,7 @@ function AdminContent(props: WorkspaceProps) {
           </div>
         </div>
       ) : null}
-    </div>
+    </fieldset>
   );
 }
 
