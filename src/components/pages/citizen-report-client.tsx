@@ -447,6 +447,8 @@ function ReportFormContent() {
         </div>
       )}
 
+      {/* The locked form is inert during submission. Keep progress audible. */}
+      <span className="sr-only" role="status">{submitting ? submitLabel : ""}</span>
       <form
         onSubmit={event => handleSubmit(onSubmit)(event)}
         aria-busy={submitting}

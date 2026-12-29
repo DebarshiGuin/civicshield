@@ -207,7 +207,11 @@ for (const mode of ["reduce","no-preference"] as const) {
       const trigger=page.getByRole("button",{name:width>=1024?/Appearance/:"Open menu"});
       await trigger.press("Enter");
       await expect(page.getByRole("radio",{name:"System"})).toBeVisible();
-      if(mode==="no-preference") await expect(page.locator("html")).toHaveAttribute("data-moved","yes");
+      if(mode==="no-preference") {
+        const surface=page.locator(width>=1024?"header .menu-surface:not([hidden])":"header dialog[open]");
+        await expect(surface).toHaveCSS("transition-duration",width>=1024?/^0\.17s/:/^0\.22s/);
+        await expect(page.locator("html")).toHaveAttribute("data-moved","yes");
+      }
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();
       await trigger.press("Enter");

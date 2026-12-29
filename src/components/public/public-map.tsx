@@ -49,7 +49,9 @@ function reducedMotion() {
 // Let Leaflet jump directly for distant moves. A forced pan across two
 // cities can otherwise request many tiles that never become useful.
 function moveOptions() {
-  return reducedMotion() ? { animate: false } : { pan: { duration: 0.3 } };
+  if (reducedMotion()) return { animate: false };
+  const ms = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-map"));
+  return { pan: { duration: (ms || 300) / 1000 } };
 }
 
 function MapController({

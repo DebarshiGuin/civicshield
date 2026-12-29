@@ -744,7 +744,7 @@ export function PublicMapApp() {
           <dialog
             ref={drawer}
             aria-label="Published hazards"
-            className="fixed inset-x-0 bottom-0 top-auto mx-auto h-[86dvh] max-h-dvh w-full max-w-2xl overflow-hidden rounded-t-xl bg-surface p-0 pb-[env(safe-area-inset-bottom)] backdrop:bg-black/40"
+            className="map-panel fixed inset-x-0 bottom-0 top-auto mx-auto h-[86dvh] max-h-dvh w-full max-w-2xl overflow-hidden rounded-t-xl bg-surface p-0 pb-[env(safe-area-inset-bottom)] backdrop:bg-black/40"
             onCancel={(event) => {
               event.preventDefault();
               setMobilePanelOpen(false);

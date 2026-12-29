@@ -308,6 +308,9 @@ select option {
 @keyframes enter-content {
   from { opacity: .35; translate: 0 3px; }
 }
+@keyframes enter-panel {
+  from { opacity: .5; translate: 0 12px; }
+}
 @keyframes reveal-photo {
   from { opacity: .2; }
 }
@@ -335,10 +338,12 @@ select option {
   dialog[open]:not(header dialog) {
     animation: enter-content var(--motion-control) var(--ease-out-ui);
   }
+  dialog[open].map-panel {
+    animation: enter-panel var(--motion-panel) var(--ease-out-ui);
+  }
   .photo-preview, .motion-status { animation: reveal-photo var(--motion-control) ease-out; }
+  header .menu-surface { --offset: 0 -4px; --duration: var(--motion-control); }
   header :is(.menu-surface,dialog) {
-    --offset: 0 -4px;
-    --duration: var(--motion-control);
     transition: opacity var(--duration), translate var(--duration) var(--ease-out-ui),
       display var(--duration) allow-discrete, overlay var(--duration) allow-discrete;
   }

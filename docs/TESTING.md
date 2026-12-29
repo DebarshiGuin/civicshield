@@ -10,12 +10,19 @@ npm run check
 npx playwright install --with-deps --only-shell chromium
 npm run test:e2e
 supabase start --exclude studio,edge-runtime,logflare,vector,supavisor
-supabase db reset --local --no-seed --version 20261225000100
-supabase db push --local --dry-run
-supabase db push --local --yes
 psql_local() {
   docker exec -i supabase_db_civicshield psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
 }
+psql_local < scripts/check-deployment.sql
+supabase db reset --local --no-seed --version 20261225000100
+supabase db push --local --dry-run
+supabase db reset --local --no-seed --version 20261226000100
+node tests/integration/upgrade-failure.mjs
+supabase db reset --local --no-seed --version 20261226000200
+psql_local < tests/integration/test-seed.sql
+node tests/integration/upgrade-failure.mjs stability
+supabase db push --local --dry-run
+supabase db push --local --yes
 psql_local < scripts/check-deployment.sql
 psql_local < tests/integration/test-seed.sql
 psql_local < tests/integration/test-seed.sql
@@ -27,6 +34,7 @@ Wait for the installed five-minute job before any manual sweep. Run `psql_local 
 
 ```sh
 node tests/integration/check-activation.mjs
+node tests/integration/plans.mjs
 node tests/integration/backend.mjs
 node tests/integration/recovery.mjs
 node tests/integration/browser.mjs
@@ -47,7 +55,7 @@ The upgrade starts at the eighth version. The activation rehearsal also runs the
 
 ### Operational checks for v0.3
 
-The disposable CI stack lists the two pending versions from ledger eight, stops at nine and injects an error before version ten commits. It checks that the new tables, column and RPC rolled back before applying the original migration through the CLI. Keep this test on the loopback stack.
+The disposable CI stack lists the three pending versions from ledger eight, stops at nine and injects an error before version ten commits. It checks that the new tables, column and RPC rolled back before applying the original migration through the CLI. Keep this test on the loopback stack.
 
 The database job also runs EXPLAIN ANALYZE on the queue query with 1,000 temporary cases and measures warmed HTTP responses at concurrency four (areas and authenticated tickets) and two (masked WebP). Timings include client overhead. Small sample percentiles describe the CI run only. Do not load-test the hosted pilot. The backup replay covers selected rows and linked object bytes, not full Auth or project recovery.
 

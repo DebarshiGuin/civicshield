@@ -42,6 +42,7 @@ test("freeze the reviewed report, preserve a failed retake and reset evidence an
   const submit=page.getByRole("button",{name:"Submit report"});
   await submit.click();
   await expect(page.locator("form fieldset[inert]").first()).toBeAttached();
+  await expect(page.locator('span.sr-only[role=status]').filter({hasText:"Uploading photo"})).toHaveCount(1);
   for(const id of ["report-city","report-category","report-description","loc-lat","loc-lng","report-photo","report-photo-camera"])
     await expect(page.locator("#"+id)).toBeDisabled();
   pending.resolve();
