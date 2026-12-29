@@ -644,7 +644,6 @@ function ReportFormContent() {
           </Button>
         </div>
         </fieldset>
-        <span role="status" className="sr-only">{submitting ? submitLabel : ""}</span>
       </form>
     </div>
   );
