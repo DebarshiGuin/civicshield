@@ -54,3 +54,7 @@ The database job also runs EXPLAIN ANALYZE on the queue query with 1,000 tempora
 ### Camera and account acceptance
 
 The authenticated browser suite checks the rear-camera hint, gallery fallback, cancellation, preview and removal. File injection exercises the preparation pipeline. It cannot verify a device camera. On a physical phone, repeat capture, cancellation, replacement and permission denial in the browser and installed app. Confirm that choosing a saved photo still works. Test with disposable accounts and non-personal images. Verify separate Profile and Preferences saves survive reload, including a system theme change.
+
+### Stability checks
+
+CI verifies a clean eleven-version install and an upgrade from ten with seeded local data. It injects a transaction failure before applying migration 11 and checks rollback. The SLA comparison includes 2,000 tickets, 6,000 past cycles and 12,000 historical misses. The browser workflow drops a committed complaint response, reloads and retries with the same request ID. Authenticated interaction tests use disposable sessions and controlled fixture responses for timing, image and queue failures. Public tests cover stale tabs, cursor retries, overlapping markers, saved zoom and interrupted menus under both motion preferences.

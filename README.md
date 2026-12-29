@@ -81,7 +81,7 @@ The [test guide](docs/TESTING.md) covers migrations, pgTAP, real HTTP and the fi
 
 Open the HTTPS site, then use **Install** when offered or the browser’s installation menu. On iPhone or iPad use Safari’s Share menu and **Add to Home Screen** where supported. Choose Appearance in the header or mobile menu.
 
-Maps, evidence and submissions require connectivity. After initial setup the worker can show a retry page for the home URL. It stores no case data or tiles. Keep an interrupted form open, check for a receipt and reconnect before retrying. Closing a page can lose an unfinished draft.
+Maps, evidence and submissions require connectivity. After initial setup the worker can show a retry page for the home URL. It stores no case data or tiles. Keep an interrupted form open, check for a receipt and reconnect before retrying. Closing a page can lose an unfinished draft. Matching retries in the same tab can reuse a pending request ID for up to an hour. See [retry limits](docs/SECURITY.md).
 
 ## Scope and credits
 

@@ -189,3 +189,32 @@ test("coincident pins cycle with Enter, Space and pointer without replacing the 
   await expect(page.getByText("Reviewed pothole")).toBeVisible();
   await expect(marker).toBeFocused();
 });
+
+for (const mode of ["reduce","no-preference"] as const) {
+  test("interrupted menus restore focus and respect motion preference: "+mode,async({page})=>{
+    await page.emulateMedia({reducedMotion:mode});
+    await page.route("**/api/public/hazards**", r=>r.fulfill({json:{data:{items:[],next_cursor:null}}}));
+    await page.addInitScript(()=>{
+      document.addEventListener("transitionrun", event=>{
+        if(event.propertyName==="opacity" && event.target instanceof HTMLElement &&
+          event.target.matches("header .menu-surface, header dialog"))
+          document.documentElement.dataset.moved="yes";
+      });
+    });
+    await page.goto("/");
+    for(const width of [1440,768,390]){
+      await page.setViewportSize({width,height:820});
+      const trigger=page.getByRole("button",{name:width>=1024?/Appearance/:"Open menu"});
+      await trigger.press("Enter");
+      await expect(page.getByRole("radio",{name:"System"})).toBeVisible();
+      if(mode==="no-preference") await expect(page.locator("html")).toHaveAttribute("data-moved","yes");
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await trigger.press("Enter");
+      await expect(page.getByRole("radio",{name:"System"})).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      if(mode==="reduce") await expect(page.locator("html")).not.toHaveAttribute("data-moved","yes");
+    }
+  });
+}
