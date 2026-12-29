@@ -1,6 +1,6 @@
 # Master specification
 
-Scope follows the CivicShield master prompt over the proposal. Mentor demo by 22 Dec, review 23 Dec 2026. Study cities Durgapur and Bardhaman; sample wards and departments are synthetic. Academic demo only.
+The original academic demonstration covered Durgapur and Burdwan with sample wards and simulated departments. The team planned the demonstration for 22 December 2026 and the mentor review for 23 December.
 
 ## Vertical slice
 1. Citizen signs in with configured access secret and predefined handle; submits required photo, category, city, ward, description, GPS accuracy or manual pin. Report UUID is reference. Own reports and tickets only.
@@ -11,5 +11,11 @@ Scope follows the CivicShield master prompt over the proposal. Mentor demo by 22
 6. Admin manages departments, routing and deadline configuration. No external notifications, no real municipal claims, no OAuth/email/SMS, no ML or duplicate matching.
 
 ## Scope by phase
-A: foundation schema/seed, authentication, read APIs, shared contracts, explicit unavailable mutation routes, fixture and UI guidance, CI config, docs.
-Gemini: UI only, explicit fixture mode for unfinished endpoints. B: transactional writes, scheduler, complete integration/security tests. C: release validation, Vercel native deployment, rollback and real device acceptance. P0 login/report/photo/verification/routing/work/proof/tracking; P1 complaints/escalations/admin.
+
+Stage A covered the schema, seed data, authentication, read APIs, shared contracts, CI and documentation. The frontend used explicit fixtures for unfinished endpoints.
+
+Stage B covered transactional writes, scheduling, integration and security tests.
+
+Stage C covered release validation, Vercel deployment, rollback and device acceptance.
+
+The first priority was sign-in, reporting, photos, verification, routing, repair evidence and tracking. Complaints, escalations and administration followed.

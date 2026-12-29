@@ -50,6 +50,18 @@ Approving a report creates a ticket. Publishing it is a separate decision.
 
 Reporter identities stay off the public map. [How publication and withdrawal work](docs/SECURITY.md)
 
+## What’s left to implement
+
+| Feature | Current behavior in v0.3.2 |
+| --- | --- |
+| Duplicate detection | Each approved report creates its own case. Matching nearby reports by location, description and photo is future work. |
+| Status notifications | Citizens check **My reports** for updates. The app records missed deadlines internally but sends no external alerts. |
+| More sign-in options | Google is the only sign-in method. Email and phone sign-in are under consideration. |
+
+### Pilot checks still pending
+
+The five workspaces are implemented. Before handling live cases, provision [authorized accounts](docs/V02_BACKEND.md#first-administrator-and-staff) and complete the [five-role walkthrough](docs/DEMO.md#role-walkthrough) with test data. Verify Google sign-in and report submission end to end, then [check camera capture, GPS and installation on a phone](docs/DEMO.md#physical-phone-acceptance).
+
 ## Run locally
 
 Use Node.js 24, npm, Docker and Supabase CLI 2.75.0. From the repository root, start a disposable development environment.
@@ -77,4 +89,4 @@ Stop the development server before running `npm run check`. See the [test guide]
 
 ---
 
-Final-year project by [Debarshi Guin](https://github.com/DebarshiGuin). AI tools assisted implementation and review. [Development history](docs/archive/README.md)
+Final-year project by [Debarshi Guin](https://github.com/DebarshiGuin). [Development history](docs/archive/README.md)
