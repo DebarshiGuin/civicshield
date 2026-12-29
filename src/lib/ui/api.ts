@@ -27,6 +27,10 @@ import {
 let activeActor: string | null = null;
 export function setActiveActor(id: string | null) { activeActor = id; }
 
+export function actorHeaders(): Record<string, string> {
+  return activeActor ? {"X-Civic-Actor":activeActor} : {};
+}
+
 export const sessionExpired = "civicshield:session-expired";
 
 const successSchemas: Record<string, z.ZodType> = {
@@ -101,7 +105,7 @@ export async function safeApi<T>(
       cache: "no-store",
       headers: {
         ...(!isFormData ? { "Content-Type": "application/json" } : {}),
-        ...(activeActor && method !== "GET" && path !== "session" ? {"X-Civic-Actor":activeActor} : {}),
+        ...(path === "me" || path === "session" || path.startsWith("public/") ? {} : actorHeaders()),
         ...options.headers,
       },
     });

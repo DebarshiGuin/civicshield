@@ -448,7 +448,7 @@ function ReportFormContent() {
       )}
 
       <form
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={event => handleSubmit(onSubmit)(event)}
         aria-busy={submitting}
         noValidate
       >

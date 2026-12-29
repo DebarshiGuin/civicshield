@@ -52,3 +52,13 @@ export async function clearSession() {
   if (error && error.name !== "AuthSessionMissingError")
     throw new ApiError("UNAVAILABLE","Remote sign-out unavailable");
 }
+
+// A stale tab must never continue its work under a different session.
+// Clients without this optional precondition still require full authentication.
+export async function requestActor(request: Request) {
+  const user = await actor();
+  const expected = request.headers.get("X-Civic-Actor");
+  if (expected !== null && expected !== user.id)
+    throw new ApiError("FORBIDDEN", "Account changed. Reload before continuing.");
+  return user;
+}

@@ -8,7 +8,10 @@ import { safeApi, sessionExpired, setActiveActor } from "@/lib/ui/api";
 const channelName = "civicshield-session";
 
 export function notifySessionChange() {
-  if (typeof BroadcastChannel === "undefined") return;
+  if (typeof BroadcastChannel === "undefined") {
+    try { localStorage.setItem(channelName, String(Date.now())); } catch { /* Storage blocked */ }
+    return;
+  }
   const channel = new BroadcastChannel(channelName);
   channel.postMessage("refresh");
   channel.close();
@@ -48,13 +51,18 @@ export function useSession() {
       typeof BroadcastChannel === "undefined"
         ? null
         : new BroadcastChannel(channelName);
+    const changed = (event: StorageEvent) => {
+      if (event.key === channelName) refresh();
+    };
     if (channel) channel.onmessage = refresh;
+    else window.addEventListener("storage", changed);
     window.addEventListener(sessionExpired, expire);
     window.addEventListener("pageshow", restore);
     return () => {
       active = false;
       controller.abort();
       channel?.close();
+      window.removeEventListener("storage", changed);
       window.removeEventListener(sessionExpired, expire);
       window.removeEventListener("pageshow", restore);
     };
@@ -72,6 +80,9 @@ export function useSession() {
     setActiveActor(null);
     forgetAttempts();
     try { sessionStorage.removeItem("civicshield:selected-city"); sessionStorage.removeItem("civicshield.map.filters"); sessionStorage.removeItem("civicshield.region.durgapur"); sessionStorage.removeItem("civicshield.region.bardhaman"); sessionStorage.removeItem("civicshield.zoom.durgapur"); sessionStorage.removeItem("civicshield.zoom.bardhaman"); } catch { /* optional settings */ }
+    window.dispatchEvent(new CustomEvent(sessionExpired, {
+      detail: {code:"UNAUTHENTICATED",message:"Signed out."},
+    }));
     notifySessionChange();
     window.location.replace("/login");
     return true;

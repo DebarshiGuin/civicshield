@@ -178,7 +178,25 @@ try {
   console.log("Checking complaint and reopen");
   await citizen.goto("/citizen/" + path);
   await citizen.locator("#complaint-reason").fill("Synthetic complaint for supervisor");
+  // Drop the first response only AFTER the real database commit.
+  const complaintUrl = "**/api/" + path + "/complaints";
+  let firstId;
+  await citizen.route(complaintUrl, async route => {
+    firstId = route.request().postDataJSON().request_id;
+    const committed = await route.fetch();
+    assert.ok(committed.ok());
+    await route.abort("failed");
+  }, {times:1});
+  await button(citizen, "Submit complaint").click();
+  await expect(citizen.getByText(/Request failed|Check your connection/i).first()).toBeVisible();
+  await citizen.reload();
+  await citizen.getByText("Logged complaints (1)").waitFor();
+  await citizen.locator("#complaint-reason").fill("Synthetic complaint for supervisor");
+  const retried = citizen.waitForRequest(complaintUrl);
   await submit(citizen, button(citizen, "Submit complaint"), path + "/complaints");
+  assert.ok(firstId);
+  assert.equal((await retried).postDataJSON().request_id, firstId);
+  await citizen.reload();
   await citizen.getByText("Logged complaints (1)").waitFor();
   await citizen.locator("#reopen-reason").fill("Synthetic recurrence");
   await submit(citizen, button(citizen, "Request reopen"), path + "/reopen");

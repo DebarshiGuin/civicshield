@@ -6,7 +6,7 @@ import {
   SchedulerResult, Ticket, UploadResult, Work,
 } from "@/lib/contracts";
 import { allowed, type Permission } from "@/lib/contracts/permissions";
-import { actor } from "./session";
+import { requestActor } from "./session";
 import { cleanup } from "./media";
 import { rpc } from "./db";
 import { fail, guard, json, ok, requireOrigin } from "./http";
@@ -32,9 +32,7 @@ export function mutation(op: keyof typeof routes) {
   const admin = permission === "catalogEdit" || permission === "scheduler";
   return (req: Request, context: { params: Promise<{ id?: string }> }) => guard(op, async () => {
     requireOrigin(req);
-    const user = await actor();
-    if (req.headers.has("X-Civic-Actor") && req.headers.get("X-Civic-Actor") !== user.id)
-      return fail("FORBIDDEN", "Account changed. Reload before continuing.");
+    const user = await requestActor(req);
     if (!allowed(user.role, permission)) return fail("FORBIDDEN", "Role cannot perform this action");
     const parsed = input.safeParse(await json(req));
     if (!parsed.success) return fail("BAD_REQUEST", "Invalid fields for " + op);

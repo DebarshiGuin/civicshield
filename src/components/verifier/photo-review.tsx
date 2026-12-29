@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Redactions } from "@/lib/contracts";
 import { requestDeadline } from "@/lib/ui/deadline";
-import { sessionExpired } from "@/lib/ui/api";
+import { actorHeaders, sessionExpired } from "@/lib/ui/api";
 import { Button } from "../ui/button";
 
 export function PhotoReview({id,masks,change,confirm,confirmed}:{
@@ -21,7 +21,7 @@ export function PhotoReview({id,masks,change,confirm,confirmed}:{
       const deadline = requestDeadline(20_000, ctrl.signal);
       try {
         const res = await fetch("/api/media/preview", {
-          method: "POST", headers: {"Content-Type":"application/json"},
+          method: "POST", headers: {...actorHeaders(), "Content-Type":"application/json"},
           body: JSON.stringify({id, masks}), cache: "no-store", signal: deadline.signal,
         });
         if (ctrl.signal.aborted) return;
