@@ -1,6 +1,6 @@
 # Security
 
-Google is the sole production identity provider. The [v0.2 guide](V02_BACKEND.md) covers activation and role provisioning. The server binds the PKCE callback to a short-lived browser nonce, verifies Supabase claims and checks the corresponding Auth session, OAuth method, Google identity, account status and current role in PostgreSQL. Role changes are owner-only and audited. Supabase cookies are HttpOnly, SameSite=Lax and Secure over HTTPS. Session deletion revokes the local Auth session. Mutations require the exact configured Origin. Keep the Auth provider's rate limits enabled.
+Google is the sole production identity provider. The [operator guide](V02_BACKEND.md) covers activation and role provisioning. The server binds the PKCE callback to a short-lived browser nonce, verifies Supabase claims and checks the corresponding Auth session, OAuth method, Google identity, account status and current role in PostgreSQL. Role changes are owner-only and audited. Supabase cookies are HttpOnly, SameSite=Lax and Secure over HTTPS. Session deletion revokes the local Auth session. Mutations require the exact configured Origin. Keep the Auth provider's rate limits enabled.
 
 Public endpoints expose approved fields only. Existing markers use a 0.005 degree grid. A verifier may approve an exact pin and ward, use the grid or withhold both pin and ward. Do not identify people in public summaries or department names. Reviewers should withhold any unsafe material. Time, landmarks and even approximate areas may identify a site.
 

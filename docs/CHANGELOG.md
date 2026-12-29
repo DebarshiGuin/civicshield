@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.3.2 — Stability candidate
+## 0.3.2 — Stability and evidence handling
+
+[Release tag](https://github.com/DebarshiGuin/civicshield/tree/v0.3.2) · [Merged changes](https://github.com/DebarshiGuin/civicshield/pull/22) · [CI results](https://github.com/DebarshiGuin/civicshield/actions/runs/52520132341)
 
 - Revalidate map content after backgrounding, keep selection and zoom stable and support keyboard cycling of overlapping pins.
 - Protect in-flight and unsaved evidence, tie publication to the current preview and reconcile matching retries after reload.

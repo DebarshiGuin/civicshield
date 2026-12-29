@@ -1,10 +1,45 @@
 # Local development
 
-Use Node 24 and the repository lockfile. Use Docker and Supabase CLI 2.75.0 for disposable integration tests. Never connect the test harness to hosted infrastructure.
+[Documentation](README.md) · [Test guide](TESTING.md) · [Operator guide](V02_BACKEND.md)
 
-1. Run `npm ci`. Start a new local project with `supabase start`. The ten ordered migrations create the schema and private bucket. Automatic seeding is disabled.
-2. Copy `.env.example` to `.env.local`. Set `APP_ORIGIN=http://localhost:3000`. Supply the local API URL in `SUPABASE_URL` and the matching local publishable/anon and secret/service keys in `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`. Generate a separate 32-byte random hex string for `PUBLIC_API_SECRET`. Keep all values server-side and out of logs.
-3. Run `npm run dev`. The map should load with no published hazards. An unconfigured server returns an error. Reporting requires a reviewed polygon.
-4. For interactive sign-in configure an isolated development Auth project following [Google setup](V02_BACKEND.md). Use localhost as the app origin and that project's Auth callback. Keep test sessions and fixtures on the disposable local stack only.
+Use Node.js 24, npm, Docker and Supabase CLI 2.75.0 to match the [CI workflow](../.github/workflows/ci.yml). Run commands at the repository root. Keep development and tests on a disposable stack with its own credentials.
 
-See [testing](TESTING.md) for repeatable browser, database and HTTP verification without Google credentials.
+## Start the local stack
+
+```sh
+npm ci
+supabase start
+cp .env.example .env.local
+```
+
+On Windows PowerShell, use `Copy-Item .env.example .env.local` for the last step. Skip the copy if you already have a local configuration.
+
+Supabase applies the [ordered migrations](../supabase/migrations/) to a fresh database and creates the private evidence bucket. Automatic seeding is disabled. Keep the URL and keys printed by `supabase start` private.
+
+## Configure the server
+
+Fill in `.env.local` using the local project’s output. Keep these variables server-side.
+
+| Variable | Local value |
+| --- | --- |
+| `APP_ORIGIN` | `http://localhost:3000` |
+| `SUPABASE_URL` | Local API URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Local publishable or anon key |
+| `SUPABASE_SECRET_KEY` | Local secret or service role key |
+| `PUBLIC_API_SECRET` | Independent 32-byte random value encoded as 64 hexadecimal characters |
+
+Generate the last value locally and keep it out of logs and version control.
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Leave `CRON_SECRET` empty for ordinary local work. The [scheduled media cleanup](V02_BACKEND.md#abandoned-uploads) uses a separate production secret.
+
+## Start the app
+
+Run `npm run dev` and open [localhost:3000](http://localhost:3000). An empty map is expected on a fresh stack. A configuration error needs investigation even when the map tiles load.
+
+- **Sign-in** requires a separate development OAuth configuration. Follow the [Google setup](V02_BACKEND.md#configure-google-and-supabase) with the local origin and the development project’s callback.
+- **Reporting** requires an enabled service area with reviewed geometry. See [coverage and routing](V02_BACKEND.md#coverage-routing-and-quotas).
+- **Automated tests** use isolated identities and fixtures. Stop the development server before following the [test guide](TESTING.md). Never point the harness at a hosted database.

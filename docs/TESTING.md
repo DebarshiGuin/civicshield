@@ -47,22 +47,22 @@ node tests/integration/browser.mjs
 
 Keep these results separate from hosted acceptance and [physical-device testing](DEMO.md).
 
-### Frontend checks
+## Frontend checks
 
 Public Chromium cases cover keyboard appearance selection, cold reloads, mobile dialogs, loaded cluster counts, saved filters, manifest icon dimensions, offline home navigation, empty Cache Storage and failed offline private requests. Authenticated cases include draft cancellation, explicit pin resets and admin section changes. Use a production build on localhost or HTTPS to check service workers. Verify the platform install prompt, standalone launch, safe areas and camera on physical devices separately.
 
 The upgrade starts at the eighth version. The activation rehearsal also runs the route expansion twice against both disposable ward sets. HTTP tests check account isolation, filtered cursor replay, category correction, withheld locations, derivative access and withdrawal. The real browser workflow reviews an image preview before publication. Physical camera quality, redaction judgement, hosted sign-in and production recovery still require independent checks.
 
-### Operational checks for v0.3
+## Operational checks for v0.3
 
 The disposable CI stack lists the three pending versions from ledger eight, stops at nine and injects an error before version ten commits. It checks that the new tables, column and RPC rolled back before applying the original migration through the CLI. Keep this test on the loopback stack.
 
 The database job also runs EXPLAIN ANALYZE on the queue query with 1,000 temporary cases and measures warmed HTTP responses at concurrency four (areas and authenticated tickets) and two (masked WebP). Timings include client overhead. Small sample percentiles describe the CI run only. Do not load-test the hosted pilot. The backup replay covers selected rows and linked object bytes, not full Auth or project recovery.
 
-### Camera and account acceptance
+## Camera and account acceptance
 
 The authenticated browser suite checks the rear-camera hint, gallery fallback, cancellation, preview and removal. File injection exercises the preparation pipeline. It cannot verify a device camera. On a physical phone, repeat capture, cancellation, replacement and permission denial in the browser and installed app. Confirm that choosing a saved photo still works. Test with disposable accounts and non-personal images. Verify separate Profile and Preferences saves survive reload, including a system theme change.
 
-### Stability checks
+## Stability checks
 
 CI verifies a clean eleven-version install and an upgrade from ten with seeded local data. It injects a transaction failure before applying migration 11 and checks rollback. The SLA comparison includes 2,000 tickets, 6,000 past cycles and 12,000 historical misses. The browser workflow drops a committed complaint response, reloads and retries with the same request ID. Authenticated interaction tests use disposable sessions and controlled fixture responses for timing, image and queue failures. Public tests cover stale tabs, cursor retries, overlapping markers, saved zoom and interrupted menus under both motion preferences.

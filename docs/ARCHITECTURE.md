@@ -1,17 +1,18 @@
 # Architecture
 
-CivicShield uses a single full-stack Next.js application. The browser calls same-origin route handlers; those handlers validate requests and enforce permissions before using a server-side database client. Database functions own transactional workflow changes. The scheduler runs in PostgreSQL rather than in a browser or Vercel function.
+CivicShield uses a single full-stack Next.js application. The browser calls same-origin route handlers that validate requests and enforce permissions. Database functions apply workflow changes in transactions. PostgreSQL checks deadlines every five minutes. A separate daily Vercel job handles [abandoned uploads](V02_BACKEND.md#abandoned-uploads).
 
 ```mermaid
 flowchart TD
-  UI[Browser: React pages and forms] -->|HTTPS /api| API[Next.js route handlers on Vercel]
+  UI[React pages and forms] -->|HTTPS /api| API[Next.js route handlers on Vercel]
   API --> AUTH[Supabase Auth and Zod validation]
   API --> MAP[Rate-limited public map projection]
   MAP --> DB
   AUTH --> DAL[Server-only data access]
   DAL -->|Scoped reads and transactional RPCs| DB[(Supabase PostgreSQL + PostGIS)]
   DAL -->|Private uploads and signed links| STORE[Supabase Storage]
-  CRON[pg_cron every five minutes] --> DB
+  CRON[pg_cron] -->|Check deadlines every five minutes| DB
+  CLEAN[Vercel Cron] -->|Daily media cleanup| API
   UI -->|Map tiles only| OSM[OpenStreetMap]
   GH[GitHub repository] --> CI[GitHub Actions tests]
   GH -->|Reviewed main commits| VERCEL[Vercel Git deployment]
@@ -22,13 +23,13 @@ flowchart TD
 
 | Layer | Implementation | Responsibility |
 | --- | --- | --- |
-| Presentation | `src/app/`, `src/components/` | Public map, Google sign-in, five role dashboards, forms and timelines |
-| Client integration | `src/lib/ui/`, `src/lib/contracts/` | Typed API calls, session/workspace state, request IDs and display formatting |
-| API and contracts | `src/app/api/`, `src/lib/contracts/` | HTTP endpoints, shared schema validation and documented workflow transitions |
-| Server | `src/lib/server/` | Server configuration, session and origin checks, scoped reads, private media and RPC invocation |
-| Persistence | `supabase/migrations/` | Tables, constraints, PostGIS geography, service-only RPCs and Cron |
-| Automated test data | `tests/integration/test-seed.sql`, `tests/integration/test-auth.mjs` | Disposable local Supabase only |
-| Validation and operations | `tests/`, `supabase/tests/`, `scripts/`, `.github/` | Unit, browser, integration and database tests, deployment checks and CI |
+| Presentation | [`src/app/`](../src/app/), [`src/components/`](../src/components/) | Public map, Google sign-in, five role dashboards, forms and timelines |
+| Client integration | [`src/lib/ui/`](../src/lib/ui/), [`src/lib/contracts/`](../src/lib/contracts/) | Typed API calls, session/workspace state, request IDs and display formatting |
+| API and contracts | [`src/app/api/`](../src/app/api/), [`src/lib/contracts/`](../src/lib/contracts/) | HTTP endpoints, shared schema validation and documented workflow transitions |
+| Server | [`src/lib/server/`](../src/lib/server/) | Configuration, sessions, origin checks, private media and database calls |
+| Persistence | [`supabase/migrations/`](../supabase/migrations/) | Tables, constraints, PostGIS geography, service-only RPCs and Cron |
+| Automated test data | [`tests/integration/test-seed.sql`](../tests/integration/test-seed.sql), [`tests/integration/test-auth.mjs`](../tests/integration/test-auth.mjs) | Disposable local Supabase only |
+| Validation and operations | [`tests/`](../tests/), [`supabase/tests/`](../supabase/tests/), [`scripts/`](../scripts/), [`.github/`](../.github/) | Unit, browser, integration and database tests, deployment checks and CI |
 
 ## A report request, end to end
 
@@ -65,7 +66,9 @@ Keep primary actions near their scope. Use compact rows for queues, text labels 
 
 Account defaults apply at Google sign-in. Per-device appearance and per-tab city, filters, zoom per city and coarse map region are convenience settings. The browser never saves the GPS fix as a preference. Drafts stay in memory. The production worker handles network failure for a bare home navigation and leaves other requests alone. It writes no caches and does not force a running page to update.
 
-Profile and Preferences use the same authenticated endpoint. Each save reads the latest complementary fields before sending the existing full payload. Concurrent writes remain last-write-wins. The hazard and repair forms share a native rear-camera hint and a separate unrestricted file-picker source for supported image formats. Both feed the same bounded image preparation, review and private upload path.
+Profile and Preferences share the [authenticated profile endpoint](API_CONTRACTS.md). A profile save sends the display name alone. Preferences send city and appearance together. The database updates only the submitted section, while older clients can still send the full payload.
+
+The hazard and repair forms share a native rear-camera hint and a separate unrestricted file-picker source for supported image formats. Both feed the same bounded image preparation, review and private upload path.
 
 ### Interaction timing
 

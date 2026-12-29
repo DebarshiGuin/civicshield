@@ -1,67 +1,73 @@
 # Project overview
 
+[Documentation](README.md) · [Role walkthrough](DEMO.md#role-walkthrough) · [Technical architecture](ARCHITECTURE.md)
+
 ## Problem statement
 
-Reporting a public infrastructure hazard does not guarantee that it will be examined, assigned, repaired or tracked. A report may remain pending, be sent to an unsuitable department, or be marked resolved without evidence. CivicShield models the complete reporting and accountability process in a single web application.
+A resident who reports a pothole needs to know who took responsibility, when a repair is due and what evidence supports closure. CivicShield gives the resident a timeline and separates the department doing the work from the verifier who decides whether it is complete.
 
 ## Objectives
 
-1. Accept a structured, location-based hazard report with photographic evidence.
-2. Separate report verification from department repair work.
-3. Assign approved hazards using configurable rules, with a manual fallback.
-4. Track responsibility, service-level deadlines and the history of each case.
-5. Require independent review of repair evidence before closure.
-6. Provide complaint, reopening and escalation mechanisms for unresolved problems.
+- Let residents submit a location and a photograph, then follow a case through review.
+- Assign approved hazards to the responsible department and record missed deadlines.
+- Require independent review of repairs and keep a path open for complaints and reopening.
 
 ## Scope and actors
 
-CivicShield supports Durgapur and Burdwan with owner-approved service boundaries. The [catalogue](../src/lib/categories.ts) groups 18 choices by roads, water, electrical and other public infrastructure. The old Other category remains readable on historical records. Visitors see reviewed public content only. The server determines report coverage and routing from the submitted pin.
+The pilot covers 43 wards in Durgapur and 35 in Burdwan, West Bengal. The [category catalogue](../src/lib/categories.ts) offers 18 choices. Older cases can still display the retired “Other” category. Burdwan retains the internal identifier `bardhaman`.
 
-| Actor | Responsibilities |
+The submitted pin determines the service area and ward. An ambiguous ward or missing rule sends the ticket to an administrator. The current pilot routes 15 categories per ward. Pipe leaks, fallen trees and unsafe public structures require manual assignment. See the [routing configuration](DATABASE.md#03-upgrade).
+
+Anyone can browse published cases. Google sign-in creates a citizen account by default. The database owner [provisions authority roles](V02_BACKEND.md#first-administrator-and-staff) separately.
+
+| Role | Responsibility |
 | --- | --- |
-| Citizen | Submit reports, track own cases, raise complaints and request reopening |
-| Verifier | Approve/reject reports, review repair proof and reopening requests |
-| Department staff | Acknowledge assigned work, record progress and submit repair evidence |
-| Supervisor | Inspect escalations and complaint-linked tickets; transfer eligible escalated active work |
-| Administrator | Manage departments, routing and SLA rules; initially assign unassigned work; trigger manual deadline checks |
+| Citizen | Submit a report, follow its timeline, file a complaint or request reopening |
+| Verifier | Review reports, publication choices, repair evidence and reopening requests |
+| Department staff | Acknowledge assigned work, record progress and upload repair evidence |
+| Supervisor | Review complaints and deadline misses, then transfer eligible escalated work when needed |
+| Administrator | Assign unrouted work, manage departments, routing and deadlines, and run manual deadline checks |
 
 ## Case lifecycle
 
+A rejected report retains the reason and creates no ticket. Approval preserves the original report and creates one hazard and one ticket. A verifier separately decides what can appear on the public map.
+
 ```mermaid
 flowchart TD
-  A[Citizen submits report and photo] --> B[Verifier reviews report]
-  B -->|Reject| C[Rejected report with reason]
-  B -->|Approve| D[Create hazard and ticket in transaction]
-  D --> E{Matching active department?}
-  E -->|Yes| F[Assigned]
-  E -->|No| U[Unassigned]
-  U -->|Admin assigns| F
-  F --> G[Acknowledged]
-  G --> H[In progress]
-  H --> I[Proof pending]
-  I -->|Reject proof| H
-  I -->|Accept proof| J[Closed]
-  J --> K[Citizen requests reopening]
-  K -->|Verifier approves| H
-  K -->|Verifier rejects| J
+  A[Citizen submits a report] --> B{Verifier decision}
+  B -->|Reject| C[Record reason]
+  B -->|Approve| D{Unique active route?}
+  D -->|No| E[Administrator assigns ticket]
+  D -->|Yes| F[Department receives ticket]
+  E --> F
+  F --> G[Staff acknowledge and start work]
+  G --> H[Staff submit repair evidence]
+  H --> I{Verifier accepts proof?}
+  I -->|No| J[Continue work]
+  J --> H
+  I -->|Yes| K[Close ticket]
 ```
 
-A report and ticket are separate records. Rejected reports do not create tickets. Approval preserves the original report and creates one hazard and one ticket. Only the verifier can accept proof and close work; staff cannot close their own tickets. A complaint does not automatically reopen a ticket or change its deadline status.
+**After closure**, the citizen can request reopening. If a verifier approves, work resumes with the active department. If that department has retired, the administrator must reassign the ticket. Prior evidence and events stay in the timeline. A complaint alone does not reopen the ticket or change its deadlines.
 
 ## Accountability and SLA
 
-The migration initializes three priority levels:
+The default service-level agreement (SLA) sets two deadlines for each priority.
 
 | Priority | Acknowledge within | Resolve within |
 | --- | ---: | ---: |
-| Low | 48 hours | 336 hours (14 days) |
-| Medium (default) | 24 hours | 168 hours (7 days) |
+| Low | 48 hours | 14 days |
+| Medium (default) | 24 hours | 7 days |
 | High | 4 hours | 24 hours |
 
-Deadlines are stored as snapshots when work is assigned. The database scheduler checks every five minutes. Each missed acknowledgement or resolution is recorded once per ticket cycle and appears to the supervisor, without replacing the workflow status. Late actions still count as misses. An eligible transfer or approved reopening begins a new cycle while retaining the prior audit history.
+Each assignment stores the deadlines in force at that time. Every five minutes, PostgreSQL checks for missed deadlines, including actions completed late. A supervisor sees each miss once per cycle, alongside the current work status. An eligible transfer or approved reopening starts a new cycle and preserves the previous history.
+
+## Install and reconnect
+
+Open the [pilot](https://civicshield-pwa.vercel.app/) over HTTPS and choose **Install** if your browser offers it. On supported iPhones and iPads, use Safari’s **Share** menu and **Add to Home Screen**. The **Appearance** menu follows the device theme by default. **My profile** manages the citizen’s display name. **Preferences** sets the city and appearance used at sign-in.
+
+Maps, evidence and submissions require connectivity. After the first visit, the app can show a retry page when the home page is unreachable. It does not cache cases or map tiles. Keep an interrupted form open, reconnect and check for a receipt before retrying. A matching retry in the same tab can reuse a request ID for up to an hour. Closing the tab can lose the draft. See [retry and privacy limits](SECURITY.md).
 
 ## Implementation status
 
-- Implemented: five workspaces, persistent reports, private photos, verification, deterministic routing, work updates, proof review, closure, complaints, reopening, supervisor transfers, SLA escalation and admin configuration.
-- Release gates include Google sign-in, owner-approved coverage and separate physical-device acceptance. See [operations](V02_BACKEND.md) and [testing](TESTING.md).
-- CivicShield has no municipal dispatch integration. Multimodal duplicate detection and notification delivery remain outside this milestone.
+This is an academic pilot with simulated departments and no municipal dispatch. Live processing depends on separately authorized operators. [Hosted sign-in, role and phone checks](DEMO.md) are separate from [automated verification](TESTING.md). Duplicate detection and notifications remain future work.

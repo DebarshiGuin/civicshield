@@ -1,63 +1,58 @@
-# CivicShield
+<p align="center">
+  <img src="public/shield-192.png" width="72" height="72" alt="">
+</p>
 
-[![CivicShield CI](https://github.com/DebarshiGuin/civicshield/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DebarshiGuin/civicshield/actions/workflows/ci.yml)
-[![Latest version tag](https://img.shields.io/github/v/tag/DebarshiGuin/civicshield?filter=v*&sort=semver)](https://github.com/DebarshiGuin/civicshield/tags)
+<h1 align="center">CivicShield</h1>
 
-[Open the pilot](https://civicshield-pwa.vercel.app/) · [Technical documentation](docs/README.md) · [Changelog](docs/CHANGELOG.md)
+<p align="center">
+  Report a street hazard, follow the repair and see who verified the work.<br>
+  <strong>Durgapur &amp; Burdwan, West Bengal</strong> · 78 wards · 18 hazard categories
+</p>
 
-A pothole report is only useful if someone can find it, take responsibility and show what changed. CivicShield tracks hazards in **Durgapur and Burdwan, West Bengal**, from the first photograph to independent review of the repair.
+<p align="center">
+  <a href="https://civicshield-pwa.vercel.app/"><strong>Explore the map</strong></a> &nbsp; · &nbsp;
+  <a href="docs/README.md">Documentation</a> &nbsp; · &nbsp;
+  <a href="docs/DEMO.md#role-walkthrough">Test all five roles</a> &nbsp; · &nbsp;
+  <a href="docs/CHANGELOG.md">Changelog</a>
+</p>
 
-**Academic pilot.** The eight departments are simulated. CivicShield has no municipal affiliation and does not dispatch emergency services.
+<p align="center">
+  <a href="https://github.com/DebarshiGuin/civicshield/actions/workflows/ci.yml"><img src="https://github.com/DebarshiGuin/civicshield/actions/workflows/ci.yml/badge.svg?branch=main" alt="CivicShield CI on main"></a>
+  <a href="https://github.com/DebarshiGuin/civicshield/tree/v0.3.2"><img src="https://img.shields.io/badge/pilot-v0.3.2-245AC8" alt="Pilot v0.3.2"></a>
+</p>
 
-![CivicShield showing two sample hazards on the Durgapur map](docs/assets/map.webp)
+[![Durgapur public map with a reported pothole and a drain repair in progress](docs/assets/map.webp)](https://civicshield-pwa.vercel.app/)
 
-*Local Chromium capture with test records. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).*
+*Local preview with sample cases. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).*
 
-## How a case moves
+> **Academic pilot.** CivicShield uses simulated departments. The project has no municipal affiliation and cannot dispatch emergency services.
 
-Visitors can browse explicitly published hazards without signing in. Verifiers write public summaries and decide whether to show an exact pin, approximate area or no location. Public photos require separate review. Private originals stay in restricted Storage. Map clusters describe loaded results only.
+## From a pothole to a verified repair
 
-Choose one of 18 categories, confirm the hazard pin and attach evidence. **Take photo** requests the rear camera on supported phones. **Choose image** opens the gallery or file browser. Device and browser settings determine which picker opens. Both paths use the same local preparation and server-side sanitisation.
+Anyone can browse the public map. Sign in with Google to submit a report and follow its private timeline in **My reports**.
 
-In the account menu, **My profile** shows verified details and lets citizens edit their display name. **Preferences** saves the city and sign-in appearance. The header appearance control changes this device immediately. Neither screen changes permissions.
+1. **Report the hazard.** Choose a category, mark the spot and take a photo or select one from your device. You can place the pin manually if you decline location access.
+2. **Review and route.** A verifier checks the report. On approval, CivicShield uses the pin, ward and category to assign a ticket. An administrator handles cases without a matching department.
+3. **Track the work.** Department staff acknowledge the ticket, post updates and submit a repair photo. Supervisors see missed deadlines and complaints.
+4. **Verify the repair.** A verifier can return the work or accept the evidence and close the ticket. The citizen can request reopening if the problem persists.
 
-```mermaid
-flowchart LR
-  A[Report] --> B{Verifier}
-  B -->|Reject| C[Reason recorded]
-  B -->|Approve| D[Route ticket]
-  D --> E[Department repair]
-  E --> F{Proof review}
-  F -->|Return| E
-  F -->|Accept| G[Closed]
-  G -->|Approved reopening| E
-```
+[Case lifecycle and deadlines](docs/PROJECT.md#case-lifecycle) · [Five-role walkthrough](docs/DEMO.md#role-walkthrough)
 
-| Role | Responsibility |
+## What appears on the map?
+
+Approving a report creates a ticket. Publishing it is a separate decision.
+
+| Public map | Private case record |
 | --- | --- |
-| Citizen | Confirm a hazard pin, attach evidence, track personal cases and request a review or reopening |
-| Verifier | Decide reports, publication, repair proof and reopening requests |
-| Department staff | Acknowledge assigned work, record progress and submit repair evidence |
-| Supervisor | Inspect complaints and escalations, transfer eligible overdue work |
-| Administrator | Assign unrouted tickets and maintain departments, routing and deadlines |
+| A verifier’s summary and approved case details | The citizen’s original description and submission history |
+| An approved exact pin, approximate area or no location | The submitted coordinates used to check service coverage |
+| Separately reviewed photos with sensitive areas masked as needed | Original evidence restricted to authorized viewers |
 
-PostGIS checks the submitted pin against approved municipal boundaries and derives the ward. The pilot covers 43 Durgapur wards and 35 Burdwan wards. Ambiguous wards and missing matches require manual assignment. The stable Burdwan identifier is `bardhaman`. The scheduler checks deadlines every five minutes.
-
-## Architecture
-
-| Layer | Components |
-| --- | --- |
-| Interface | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS, Lucide, Leaflet |
-| Requests | Same-origin Node.js 24 handlers, React Hook Form, Zod |
-| Identity and evidence | Google via Supabase Auth, private Supabase Storage, time-limited image links |
-| Persistence | PostgreSQL transactions, PostGIS, pg_cron |
-| Delivery | GitHub Actions, Vercel Git integration |
-
-The browser calls the application server. Each protected operation checks identity and scope before database access. Transactional functions enforce state changes and record events. See [architecture](docs/ARCHITECTURE.md), [schema](docs/DATABASE.md), [API contracts](docs/API_CONTRACTS.md) and [security](docs/SECURITY.md).
+Reporter identities stay off the public map. [How publication and withdrawal work](docs/SECURITY.md)
 
 ## Run locally
 
-Use Node 24, npm, Docker and Supabase CLI 2.75.0 for a disposable development stack.
+Use Node.js 24, npm, Docker and Supabase CLI 2.75.0. From the repository root, start a disposable development environment.
 
 ```sh
 npm ci
@@ -65,26 +60,21 @@ supabase start
 cp .env.example .env.local
 ```
 
-Set `APP_ORIGIN=http://localhost:3000`, local `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` and an independent 32-byte random hex `PUBLIC_API_SECRET`. Keep these values server-side. Run `npm run dev` and open [localhost](http://localhost:3000). New installations start with reporting disabled. Follow [local setup](docs/DEVELOPMENT.md) and the [operator guide](docs/V02_BACKEND.md) for OAuth, boundary approval and authority identities.
+[Configure the local environment](docs/DEVELOPMENT.md#configure-the-server), then run `npm run dev` and open [localhost:3000](http://localhost:3000). A fresh database starts with reporting disabled. The [operator guide](docs/V02_BACKEND.md) covers Google sign-in, city boundaries and authority accounts.
 
-Stop the development server before testing.
+Stop the development server before running `npm run check`. See the [test guide](docs/TESTING.md) for browser, database and integration tests.
 
-```sh
-npm run check
-npx playwright install --with-deps --only-shell chromium
-npm run test:e2e
-```
+## Inside the repository
 
-The [test guide](docs/TESTING.md) covers migrations, pgTAP, real HTTP and the five-role browser workflow on isolated data. Simulated Google records cannot validate live Google consent. Both CI jobs run on pull requests to main and on main pushes. Vercel deploys main automatically. Database changes require separate review. See [deployment and recovery](docs/DEPLOYMENT.md).
+| Area | Where to start |
+| --- | --- |
+| Map and workspaces | [Next.js App Router](src/app/) · [React components](src/components/) · [Leaflet map](src/components/public/public-map.tsx) |
+| Requests and permissions | [Route handlers](src/app/api/) · [TypeScript and Zod contracts](src/lib/contracts/) · [Server access checks](src/lib/server/) |
+| Location and workflow | [PostgreSQL and PostGIS migrations](supabase/migrations/) · [Database model](docs/DATABASE.md) |
+| Verification and delivery | [Application tests](tests/) · [Database tests](supabase/tests/) · [GitHub Actions](.github/workflows/ci.yml) · [Vercel deployment](docs/DEPLOYMENT.md) |
 
-## Install and reconnect
+[Architecture](docs/ARCHITECTURE.md) · [API reference](docs/API_CONTRACTS.md) · [Install on a phone](docs/PROJECT.md#install-and-reconnect)
 
-Open the HTTPS site, then use **Install** when offered or the browser’s installation menu. On iPhone or iPad use Safari’s Share menu and **Add to Home Screen** where supported. Choose Appearance in the header or mobile menu.
+---
 
-Maps, evidence and submissions require connectivity. After initial setup the worker can show a retry page for the home URL. It stores no case data or tiles. Keep an interrupted form open, check for a receipt and reconnect before retrying. Closing a page can lose an unfinished draft. Matching retries in the same tab can reuse a pending request ID for up to an hour. See [retry limits](docs/SECURITY.md).
-
-## Scope and credits
-
-Hosted processing requires separately authorized operators. Device testing and live multi-role acceptance are [manual checks](docs/DEMO.md). Future work includes evaluating duplicate detection and notifications after pilot validation.
-
-Final-year project by [Debarshi Guin](https://github.com/DebarshiGuin). AI tools assisted implementation and review. [Historical records](docs/archive/README.md) preserve early development context.
+Final-year project by [Debarshi Guin](https://github.com/DebarshiGuin). AI tools assisted implementation and review. [Development history](docs/archive/README.md)

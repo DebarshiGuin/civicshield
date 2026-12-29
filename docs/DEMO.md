@@ -12,12 +12,21 @@ Use isolated accounts and synthetic evidence in a disposable project for all mut
 
 ## Role walkthrough
 
-1. **Visitor** — Open the map, deny location, select a city manually and filter the markers. Compare a generalized marker with an explicitly approved public record. Confirm reporter identity and original files remain private.
-2. **Citizen** — Sign in with Google. Choose an approved location, enter a fictional hazard and attach a non-personal image. Submit once. Save the reference, refresh and show the pending report. Confirm it is absent from the public map.
-3. **Verifier** — Inspect the private image and approve the report with a reason. For a safe example, write a moderated summary and explicitly allow approximate publication. Withhold the photo unless reviewed. Show the generalized marker in the visitor profile. Show department assignment or explain the manual fallback.
-4. **Staff** — Acknowledge the assigned ticket, start work, add progress and upload an after-photo. Staff cannot close their own work. Switch to the verifier to review the current proof and approve closure with a reason.
-5. **Citizen** — Refresh the timeline. File a complaint and request reopening. Show the verifier reviewing the current request. Reopening preserves the previous proof and events.
-6. **Supervisor and administrator** — Show complaint visibility and a separate overdue case if available. Distinguish an escalation from a work status change. Show the admin routing and deadline controls. Do not edit active rules just for the presentation.
+Use a single case for the main sequence. Record its reference so every tester can identify the same ticket. Choose a covered pin and a category with a matching rule, such as a pothole, for the first run.
+
+| Step | Action | Expected result |
+| --- | --- | --- |
+| 1 · Visitor | Deny location access, select the city and filter the map. | Browsing works without sign-in. Private reports and reporter details stay hidden. |
+| 2 · Citizen | Sign in, mark the hazard, attach a test image and submit once. Reload **My reports**. | The report keeps its reference and stays pending. The visitor sees no new marker. |
+| 3 · Verifier | Check the original, approve with a reason and publish a safe summary at an approximate location. Withhold the photo. | A ticket reaches the expected department. The visitor sees the reviewed summary and an approximate pin, without the original image. |
+| 4 · Department staff | Acknowledge the ticket, start work, post progress and submit a repair photo. | The timeline records progress. The ticket waits for independent review. Staff cannot close it. |
+| 5 · Verifier | Review the latest proof and accept it with a reason. | The ticket closes. The citizen can see the decision after refreshing the timeline. |
+| 6 · Citizen | File a complaint. Then request reopening. | The complaint alone leaves the ticket closed. The reopening request awaits a verifier. |
+| 7 · Supervisor | Find the complaint and inspect a separate overdue case if available. | The complaint links to the right ticket. A missed deadline appears separately from the work status. |
+| 8 · Verifier | Approve the pending reopening while the original department is active. | Work resumes with the same department. Prior proof and events remain in the timeline. |
+| 9 · Administrator | Inspect the department, ward rule and deadlines for the case. | The configuration explains the original assignment. Leave the rules unchanged. |
+
+If any step fails, record the role, step, expected result and observed result. Remove personal details, credentials and signed links from any supporting screenshots.
 
 ## Additional acceptance checks
 

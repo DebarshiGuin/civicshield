@@ -6,6 +6,8 @@ For cutover, verify Vercel Settings → Environments → Production → Branch T
 
 ## Existing v0.3.1 pilot
 
+This procedure covers the upgrade from v0.3.1 to v0.3.2. If the database already records migration 11, skip the upgrade and use the [monitoring checklist](#pilot-monitoring-and-recovery).
+
 The v0.3.2 app needs migration 11. Apply it before deploying the app. The old app can run against the upgraded database during cutover. No planned outage or change to reporting flags is required. A short table lock is needed for the new media column and index. Schedule a quiet period and stop on lock timeout.
 
 1. Verify the PR, both CI jobs, project reference, live SHA, ten-version ledger through `20261226000200`, and a linked dry run with **only** [20261228000100_stability.sql](../supabase/migrations/20261228000100_stability.sql) pending. Use `supabase migration list --linked` and `supabase db push --linked --dry-run` from a trusted operator machine. Record row counts, Storage inventory, routing, permissions and current scheduler receipts.

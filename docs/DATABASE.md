@@ -1,5 +1,8 @@
 # Database
-Apply all SQL files in supabase/migrations in filename order. There are no production seeds. The isolated automated harness owns its own synthetic data. All app tables RLS on, anonymous/authenticated grants revoked; server-only service_role bypass is explicitly controlled by DAL. Bucket private, no public policies.
+
+Apply [migrations](../supabase/migrations/) in filename order following the [deployment guide](DEPLOYMENT.md). Only the isolated test harness uses synthetic seed data.
+
+Application tables have row-level security enabled. Anonymous and authenticated roles have no direct table grants. The server checks the caller’s scope before using service credentials. Evidence stays in a private bucket.
 
 ```mermaid
 erDiagram
